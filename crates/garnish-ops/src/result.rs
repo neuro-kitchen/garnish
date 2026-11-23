@@ -19,6 +19,9 @@ pub struct TestResult {
     /// The denominator's degrees of freedom (F).
     pub df2: Option<f64>,
     pub p_value: f64,
+    /// The p-value adjusted for multiple comparisons, when the test was one of several.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub p_adjusted: Option<f64>,
     pub alternative: Alternative,
     /// What the test estimates (a mean, a difference of means), with its confidence interval.
     pub estimate: Option<f64>,
@@ -38,6 +41,7 @@ impl TestResult {
             df: None,
             df2: None,
             p_value,
+            p_adjusted: None,
             alternative: Alternative::TwoSided,
             estimate: None,
             ci: None,
@@ -48,7 +52,7 @@ impl TestResult {
 }
 
 /// One row per result: `comparison` (what was compared, e.g. `ko vs wt`), `test`, `statistic_name`,
-/// `statistic`, `df`, `df2`, `p_value`, `estimate`, `ci_low`, `ci_high`, `effect_name`, `effect`,
+/// `statistic`, `df`, `df2`, `p_value`, `p_adjusted`, `estimate`, `ci_low`, `ci_high`, `effect_name`, `effect`,
 /// `n` (sizes joined: `12, 14`). Missing numbers are NaN, missing names empty.
 pub fn results_table(rows: &[(String, TestResult)]) -> OpsResult<Table> {
     let number = |f: &dyn Fn(&TestResult) -> Option<f64>| {
@@ -63,6 +67,7 @@ pub fn results_table(rows: &[(String, TestResult)]) -> OpsResult<Table> {
         ("df", number(&|r| r.df)),
         ("df2", number(&|r| r.df2)),
         ("p_value", number(&|r| Some(r.p_value))),
+        ("p_adjusted", number(&|r| r.p_adjusted)),
         ("estimate", number(&|r| r.estimate)),
         ("ci_low", number(&|r| r.ci.map(|c| c.0))),
         ("ci_high", number(&|r| r.ci.map(|c| c.1))),
