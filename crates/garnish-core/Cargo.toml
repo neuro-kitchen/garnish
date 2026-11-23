@@ -1,6 +1,6 @@
 [package]
 name = "garnish-core"
-description = "Core types of garnish: the base data shape, the error type, and the compute layer (kitchen-compute) with run-time device choice"
+description = "Core types of garnish: tables (Polars data frames with column roles and units), the error type"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,6 +14,8 @@ default = []
 schema = ["dep:schemars"]
 
 [dependencies]
+# The one crate that names Polars (kitchen.toml [rules]); re-exported as `garnish_core::polars`
+polars.workspace = true
 schemars = { workspace = true, optional = true }
 serde.workspace = true
 thiserror.workspace = true

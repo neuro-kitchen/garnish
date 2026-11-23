@@ -1,6 +1,11 @@
 //! Core types of garnish: what every other crate shares, and nothing domain-specific.
 //!
-//! - [`Shape`]: the base data's dimensions.
+//! - [`Table`]: garnish's base data: a Polars data frame, with what statistics and figures need to
+//!   know about each column (its [`Role`], unit and label). Read through plain accessors
+//!   ([`Table::values`], [`Table::labels`], [`Table::groups`]), so operations and figures are
+//!   written against slices, not against Polars' API.
+//! - [`polars`]: the one Polars every garnish crate uses (until kitchen-table takes this role).
+//! - [`Shape`]: the dimensions of array data (the generic formats of `garnish-io`).
 //! - [`CoreError`] / [`CoreResult`]: the error every crate's own error wraps.
 //! - [`init`]: called first by every front end (CLI, app, Python module, web worker).
 //!
@@ -9,9 +14,14 @@
 
 mod error;
 mod shape;
+mod table;
 
 pub use error::{CoreError, CoreResult};
 pub use shape::Shape;
+pub use table::{ColumnData, ColumnMeta, Group, Role, Table};
+
+/// Polars, as garnish builds it (CSV, Parquet, lazy frames): the only crate that names it.
+pub use polars;
 
 /// The prefix of garnish's environment variables (`GARNISH_*`).
 pub const ENV_PREFIX: &str = "GARNISH";

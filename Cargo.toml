@@ -82,8 +82,12 @@ kitchen-shell = "0.0.8"
 # ---- Numbers ----
 num-traits = "0.2.19"
 
-# ---- Tables: Polars only through kitchen-table (kitchen.toml [rules] forbids naming polars). Add
-# `kitchen-table` above when the first crate needs data frames ----
+# ---- Tables: Polars, named only by garnish-core (kitchen.toml [rules]) until kitchen-table exists;
+# every other crate uses `garnish_core::polars` or, better, `Table`'s plain accessors ----
+polars = { version = "0.55.2", default-features = false, features = ["lazy", "fmt", "csv", "parquet", "dtype-slim"] }
+
+# ---- Statistics: probability distributions (CDFs and quantiles for p-values and intervals) ----
+statrs = "0.18.0"
 
 # ---- Formats ----
 zarrs = { version = "0.23.14", default-features = false, features = ["blosc", "crc32c", "gzip", "sharding", "zstd"] }

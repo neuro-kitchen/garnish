@@ -83,7 +83,9 @@ crates = ["xtask"]
 # through kitchen-table (one feature set, one version); CubeCL through kitchen-compute's re-export
 # is preferred, but the kernel crates name it for `#[cube]`, so it is not listed here.
 forbidden = [
-    { crate = "polars", use = "kitchen-table" },
+    # Until kitchen-table exists, garnish-core is the one crate that names Polars (it re-exports it
+    # as `garnish_core::polars`, the role kitchen-table will take)
+    { crate = "polars", use = "kitchen-table", allowed_in = ["garnish-core"] },
 ]
 # Crates under another licence (third_party/: an upstream's code). Only the crates listed in
 # `dependents` may depend on them: separate programs (plugins/cli/) that the front ends run as a
