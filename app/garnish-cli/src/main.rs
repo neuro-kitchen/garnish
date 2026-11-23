@@ -5,9 +5,12 @@ use clap::{Parser, Subcommand};
 use garnish_cli::commands;
 
 #[derive(Parser, Debug)]
-#[command(name = "garnish", version, about = "Statistics and figures for scientific results, from Arrow and Polars tables")]
+#[command(
+    name = "garnish",
+    version,
+    about = "Statistics and figures for scientific results, from Arrow and Polars tables"
+)]
 struct Cli {
-
     /// Show debug logs
     #[arg(short, long, global = true)]
     verbose: bool,
@@ -20,7 +23,7 @@ struct Cli {
 enum Command {
     /// What this build can do: version, formats, operations
     Doctor,
-    /// Run a pipeline spec (.toml or .json) over a file
+    /// Run an analysis (.toml or .json) over a table, writing each step's result table
     Run(commands::run::RunArgs),
     /// Check a pipeline spec, or print its JSON Schema
     Spec(commands::spec::SpecArgs),
