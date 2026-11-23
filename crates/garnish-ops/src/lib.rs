@@ -15,6 +15,7 @@ pub use error::{OpsError, OpsResult};
 
 pub mod anova;
 pub mod corrections;
+pub mod correlation;
 pub mod describe;
 pub mod dist;
 pub mod nonparametric;
