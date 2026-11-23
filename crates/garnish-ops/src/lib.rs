@@ -13,6 +13,7 @@ mod error;
 
 pub use error::{OpsError, OpsResult};
 
+pub mod anova;
 pub mod describe;
 pub mod dist;
 pub mod result;
