@@ -14,6 +14,9 @@ pub enum PipelineError {
     UnknownOp { node: String, op: String, known: String },
     #[error("node '{node}': parameter '{param}': {message}")]
     Parameter { node: String, param: String, message: String },
+    /// The operation itself failed (too few values, a column that is not there).
+    #[error("node '{node}': {message}")]
+    Op { node: String, message: String },
 }
 
 pub type PipelineResult<T> = Result<T, PipelineError>;

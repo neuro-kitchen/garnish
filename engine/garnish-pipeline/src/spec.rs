@@ -1,13 +1,20 @@
-//! The pipeline spec: what a pipeline file holds (TOML or JSON).
+//! The pipeline spec: what an analysis file holds (TOML or JSON). Each node reads tables (the
+//! input table, or other nodes' results) and gives one.
 //!
 //! ```toml
 //! schema_version = 1
 //!
 //! [[nodes]]
-//! id = "calibrated"
-//! op = "scale"
+//! id = "summary"
+//! op = "describe"
 //! inputs = ["input"]
-//! params = { factor = 0.195, offset = 0.0 }
+//! params = { value = "rate", by = ["condition"] }
+//!
+//! [[nodes]]
+//! id = "post_hoc"
+//! op = "pairwise"
+//! inputs = ["input"]
+//! params = { value = "rate", by = ["condition"], test = "welch", correction = "holm" }
 //! ```
 //!
 //! Change the format only together with [`SCHEMA_VERSION`] and a migration step (the session

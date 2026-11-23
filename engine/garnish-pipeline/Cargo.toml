@@ -1,6 +1,6 @@
 [package]
 name = "garnish-pipeline"
-description = "garnish pipelines: graphs of operations as data (a versioned spec), validated and run on any compute target"
+description = "garnish analyses: steps over tables as data (a versioned spec), validated and run: describe, test, compare, correlate"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,10 +10,11 @@ repository.workspace = true
 
 [features]
 default = ["run"]
-# Running a spec; off for crates that only read and edit specs (the session document)
-run = ["dep:garnish-ops"]
+# Running an analysis on tables; off for crates that only read and edit specs (the session document)
+run = ["dep:garnish-ops", "dep:garnish-core"]
 
 [dependencies]
+garnish-core = { workspace = true, optional = true }
 garnish-ops = { workspace = true, optional = true }
 schemars.workspace = true
 serde.workspace = true
