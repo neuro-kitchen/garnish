@@ -19,3 +19,7 @@ statrs.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+# Reads the SciPy / statsmodels reference values (tests/fixtures/reference.json)
+serde_json.workspace = true

@@ -2,5 +2,6 @@
 //! Run one module: `cargo xtask test -- <module>::`.
 
 mod common;
+mod reference;
 mod scale;
 // xtask new-op: modules are registered above this line
