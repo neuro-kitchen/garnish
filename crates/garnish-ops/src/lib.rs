@@ -1,6 +1,9 @@
-//! garnish operations, on the host. One concept per module (`mod.rs`); every operation has a test
+//! garnish statistics, on the host. One concept per module (`mod.rs`); every operation has a test
 //! in `tests/it/` that compares it with a reference (a direct computation, or SciPy's /
-//! statsmodels' results kept as fixtures).
+//! statsmodels' results kept as fixtures, `tests/fixtures/`).
+//!
+//! The statistics work on slices (`&[f64]`), so each formula is checked on its own; the
+//! `*_table` functions apply them to a [`garnish_core::Table`] by group and return result tables.
 //!
 //! New operation: `cargo xtask new-op <name>` (writes the two files and registers them below).
 //!
@@ -10,5 +13,6 @@ mod error;
 
 pub use error::{OpsError, OpsResult};
 
+pub mod dist;
 pub mod scale;
 // xtask new-op: modules are registered above this line

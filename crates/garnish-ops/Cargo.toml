@@ -1,6 +1,6 @@
 [package]
 name = "garnish-ops"
-description = "garnish operations, each tested against a reference"
+description = "garnish statistics: descriptive statistics, tests, corrections, correlation and regression, each checked against SciPy and statsmodels"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,5 +14,8 @@ default = []
 [dependencies]
 garnish-core.workspace = true
 num-traits.workspace = true
+# Distributions: CDFs and quantiles for p-values and confidence intervals
+statrs.workspace = true
+serde.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
