@@ -13,6 +13,7 @@ mod error;
 
 pub use error::{OpsError, OpsResult};
 
+pub mod describe;
 pub mod dist;
 pub mod scale;
 // xtask new-op: modules are registered above this line
