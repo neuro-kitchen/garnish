@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use garnish in your work, please cite it as below."
+type: software
+title: "garnish: Statistics and figures for scientific results, from Arrow and Polars tables"
+abstract: >-
+  Statistics and figures for scientific results, from Arrow and Polars tables.
+authors:
+  - name: "Jesús Peñaloza"
+repository-code: "https://github.com/neuro-kitchen/garnish"
+license:
+  - MIT
+  - Apache-2.0
+version: 0.0.1
+keywords:
+  - Rust
+  - Python

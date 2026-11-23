@@ -1,0 +1,31 @@
+[project]
+name = "garnish-dev"
+version = "0.0.1"
+description = "Development environment of the garnish repository (playground scripts, tests); the Python package is bindings/python"
+readme = "README.md"
+authors = [{ name = "jesusdpa1" }]
+requires-python = ">=3.12"
+dependencies = [
+    "garnish",
+    "numpy>=2.5.4",
+    "matplotlib>=3.11.2",
+]
+
+[tool.uv]
+# Not a package itself: it installs garnish (bindings/python) editable, built by maturin
+package = false
+
+[tool.uv.sources]
+garnish = { path = "bindings/python", editable = true }
+
+[tool.ruff]
+src = ["bindings/python/python"]
+line-length = 120
+
+[dependency-groups]
+dev = [
+    "maturin>=1.16.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.4",
+    "scipy>=1.18.1",
+]

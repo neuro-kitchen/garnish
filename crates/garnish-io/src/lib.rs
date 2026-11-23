@@ -1,0 +1,88 @@
+//! garnish formats. A [`Format`] opens a file as a [`Source`] of the base data; [`Formats`] is the
+//! registry the front ends open files through. The generic formats are registered by
+//! [`Formats::builtin`]; the domain (`garnish-plot`) and plugins add theirs with
+//! [`Formats::register`], before the generic ones when they are more specific.
+//!
+//! Formats read in pieces (`read`): a file is never assumed to fit in memory, and a browser page
+//! hands over its files the same way (a `Source` over the page's `File`s, in `garnish-engine-web`).
+
+mod error;
+mod raw;
+
+use std::path::Path;
+
+use garnish_core::Shape;
+
+pub use error::{IoError, IoResult};
+pub use raw::RawF32;
+
+/// Data opened from a file: its shape, read in pieces.
+pub trait Source: Send {
+    fn shape(&self) -> &Shape;
+
+    /// `len` values from flat position `start` (row-major over [`Source::shape`]).
+    fn read(&mut self, start: usize, len: usize) -> IoResult<Vec<f32>>;
+}
+
+/// A file format: whether it can open a path, and opening it.
+pub trait Format: Send + Sync {
+    /// Short name, as the CLI's `--format` takes it.
+    fn name(&self) -> &'static str;
+
+    /// Whether this format reads `path` (by extension, or by looking at its first bytes).
+    fn accepts(&self, path: &Path) -> bool;
+
+    fn open(&self, path: &Path) -> IoResult<Box<dyn Source>>;
+}
+
+/// The formats the front ends open files with, tried in order.
+#[derive(Default)]
+pub struct Formats {
+    formats: Vec<Box<dyn Format>>,
+}
+
+impl Formats {
+    /// The generic formats of this crate.
+    pub fn builtin() -> Self {
+        let mut formats = Self::default();
+        for format in Self::builtin_list() {
+            formats.register(format);
+        }
+        formats
+    }
+
+    /// The generic formats, for a registry that puts other formats first.
+    pub fn builtin_list() -> Vec<Box<dyn Format>> {
+        vec![Box::new(RawF32)]
+    }
+
+    /// Adds `format` after the ones registered so far.
+    pub fn register(&mut self, format: Box<dyn Format>) {
+        self.formats.push(format);
+    }
+
+    /// Adds `format` before every other, for a format more specific than the generic ones.
+    pub fn register_first(&mut self, format: Box<dyn Format>) {
+        self.formats.insert(0, format);
+    }
+
+    pub fn names(&self) -> Vec<&'static str> {
+        self.formats.iter().map(|f| f.name()).collect()
+    }
+
+    /// Opens `path` with the first format that accepts it, or the one called `name`.
+    pub fn open(&self, path: &Path, name: Option<&str>) -> IoResult<Box<dyn Source>> {
+        let format = match name {
+            Some(name) => self
+                .formats
+                .iter()
+                .find(|f| f.name() == name)
+                .ok_or_else(|| IoError::UnknownFormat { name: name.to_string(), known: self.names().join(", ") })?,
+            None => self.formats.iter().find(|f| f.accepts(path)).ok_or_else(|| IoError::NoFormat {
+                path: path.display().to_string(),
+                known: self.names().join(", "),
+            })?,
+        };
+        format.open(path)
+    }
+}

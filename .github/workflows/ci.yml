@@ -1,0 +1,143 @@
+# Checks pull requests. Copied as is by the template (no project names): everything project-specific
+# comes from kitchen.toml through `cargo xtask`.
+#
+# GitHub runners have no GPU, so tests run on the CubeCL CPU runtime only (<PREFIX>_TEST_RUNTIMES=cpu;
+# CUDA and wgpu are compiled in but not exercised). The full suite on wgpu and CUDA runs locally on a
+# GPU machine before a release.
+#
+# How much runs depends on where the pull request goes, so one change is not built over and over:
+# - into a versions/* branch (day-to-day work): the light run (layers, `cargo check`, docs build);
+# - into main (the release pull request), or started by hand: the full run (tests, Python);
+# - draft pull requests: nothing, until they are marked ready.
+# Documentation alone (Markdown, CITATION.cff, assets/, playground/, benchmark results) runs only
+# the docs build.
+name: ci
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  changes:
+    name: What changed
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    outputs:
+      full: ${{ github.event_name == 'workflow_dispatch' || github.base_ref == 'main' }}
+      rust: ${{ steps.classify.outputs.rust }}
+      python: ${{ steps.classify.outputs.python }}
+      docs: ${{ steps.classify.outputs.docs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: classify
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$BASE...$HEAD")
+          else
+            echo "changes cannot be listed: running everything"
+            printf 'rust=true\npython=true\ndocs=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$files"
+          # Code is everything but documentation, the site, examples and recorded results
+          code=$(echo "$files" | grep -vE '\.md$|^CITATION\.cff$|^docs/|^assets/|^playground/|^benchmarks/[^/]+/results/' || true)
+          rust=false; python=false; docs=false
+          if echo "$code" | grep -qvE '^bindings/python/(python|tests)/|^pyproject\.toml$|^uv\.lock$|^$'; then rust=true; python=true; fi
+          if echo "$code" | grep -qE '^bindings/python/|^pyproject\.toml$|^uv\.lock$'; then python=true; fi
+          if echo "$files" | grep -qE '^docs/|^bindings/python/python/|^CHANGELOG\.md$'; then docs=true; fi
+          echo "rust=$rust python=$python docs=$docs"
+          printf 'rust=%s\npython=%s\ndocs=%s\n' "$rust" "$python" "$docs" >> "$GITHUB_OUTPUT"
+
+  rust:
+    name: Rust (layers, check; CPU-runtime tests in the full run)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      # ~/.local/share/tracel: the LLVM bundle the CPU runtime downloads at build time
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-directories: ~/.local/share/tracel
+      # Read only by a project that computes on the GPU (kitchen.toml `gpu`)
+      - name: Tests on the CPU runtime only (<PREFIX>_TEST_RUNTIMES=cpu, prefix from kitchen.toml)
+        run: |
+          prefix=$(sed -n 's/^env_prefix *= *"\(.*\)"/\1/p' kitchen.toml)
+          echo "${prefix}_TEST_RUNTIMES=cpu" >> "$GITHUB_ENV"
+      # The app's GUI stack (GPUI) builds against these system libraries on Linux
+      - name: System libraries for the app
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev
+      - name: Every crate in its layer (kitchen.toml)
+        run: cargo xtask check-layers
+      - name: Check the workspace
+        run: cargo check --workspace --all-targets
+      - name: Tests (the one build, CPU runtime)
+        if: needs.changes.outputs.full == 'true'
+        run: cargo xtask test
+
+  python:
+    name: Python (build, tests)
+    needs: changes
+    if: needs.changes.outputs.python == 'true' && needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-directories: ~/.local/share/tracel
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - name: CPU runtime only
+        run: |
+          prefix=$(sed -n 's/^env_prefix *= *"\(.*\)"/\1/p' kitchen.toml)
+          echo "${prefix}_RUNTIME=cpu" >> "$GITHUB_ENV"
+          echo "${prefix}_TEST_RUNTIMES=cpu" >> "$GITHUB_ENV"
+      - name: Development environment
+        run: uv sync
+      - name: Build and install the extension
+        working-directory: bindings/python
+        run: uv run --project ../.. maturin develop --profile validate
+      - name: Tests
+        run: uv run python -m pytest bindings/python/tests -q
+
+  docs:
+    name: Docs (site builds)
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Install
+        working-directory: docs
+        run: bun install
+      - name: Build the site
+        working-directory: docs
+        run: bun run build

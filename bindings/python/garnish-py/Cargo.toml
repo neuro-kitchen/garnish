@@ -1,0 +1,28 @@
+[package]
+name = "garnish-py"
+description = "garnish._native: the one Python extension module; the binding crates register into it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "_native"
+# rlib as well: the `stub_gen` binary links it
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["plot"]
+plot = ["dep:garnish-py-plot"]
+# Set by maturin when it builds the wheel; off for `cargo` builds of the workspace (linker)
+extension-module = ["pyo3/extension-module"]
+
+[dependencies]
+garnish-py-core.workspace = true
+garnish-py-plot = { workspace = true, optional = true }
+# abi3: one wheel per platform serves every CPython >= 3.10
+pyo3 = { workspace = true, features = ["abi3-py310"] }
+pyo3-stub-gen.workspace = true

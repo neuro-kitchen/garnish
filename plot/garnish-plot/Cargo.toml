@@ -1,0 +1,21 @@
+[package]
+name = "garnish-plot"
+description = "garnish plot: the domain, on the generic library (its formats, operations and pipeline nodes)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["run"]
+# Its pipeline operations (on a device); off for crates that only read its formats
+run = ["garnish-pipeline/run"]
+
+[dependencies]
+garnish-core.workspace = true
+garnish-io.workspace = true
+garnish-pipeline = { workspace = true, default-features = false }
+serde.workspace = true
+thiserror.workspace = true

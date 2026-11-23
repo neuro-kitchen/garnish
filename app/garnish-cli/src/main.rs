@@ -1,0 +1,54 @@
+//! `garnish`: a thin command line over the library. Each command lives in its own module with its
+//! own arguments (`commands/`); this file only parses, dispatches, and ends the process.
+
+use clap::{Parser, Subcommand};
+use garnish_cli::commands;
+
+#[derive(Parser, Debug)]
+#[command(name = "garnish", version, about = "Statistics and figures for scientific results, from Arrow and Polars tables")]
+struct Cli {
+
+    /// Show debug logs
+    #[arg(short, long, global = true)]
+    verbose: bool,
+
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand, Debug)]
+enum Command {
+    /// What this build can do: version, formats, operations
+    Doctor,
+    /// Run a pipeline spec (.toml or .json) over a file
+    Run(commands::run::RunArgs),
+    /// Check a pipeline spec, or print its JSON Schema
+    Spec(commands::spec::SpecArgs),
+    /// Create, show or change a session document
+    Session(commands::session::SessionArgs),
+    /// Serve the agents' tools (Model Context Protocol) over stdin/stdout
+    Mcp,
+}
+
+fn main() {
+    garnish::init();
+    let cli = Cli::parse();
+    let level = if cli.verbose { tracing::Level::DEBUG } else { tracing::Level::WARN };
+    tracing_subscriber::fmt().with_max_level(level).with_writer(std::io::stderr).init();
+
+    let result = match cli.command {
+        Command::Doctor => commands::doctor::run(),
+        Command::Run(args) => commands::run::run(args),
+        Command::Spec(args) => commands::spec::run(args),
+        Command::Session(args) => commands::session::run(args),
+        Command::Mcp => commands::mcp(),
+    };
+    let status = match result {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("error: {e:#}");
+            1
+        }
+    };
+    std::process::exit(status);
+}

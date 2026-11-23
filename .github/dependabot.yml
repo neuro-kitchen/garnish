@@ -1,0 +1,46 @@
+# Weekly version updates; security updates are on in the repository settings and come separately.
+# Minor and patch updates are grouped into one pull request per ecosystem, majors come one by one.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      cargo-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # pyo3-stub-gen 0.23 supports pyo3 0.27 – 0.30; numpy follows pyo3's minor version
+      - dependency-name: pyo3
+        versions: [">=0.31"]
+      - dependency-name: numpy
+        versions: [">=0.31"]
+      # Upgraded together by hand, never one at a time: gpui-kit is pinned exactly and must match
+      # kitchen-ui's; the kitchen-* crates come from one kitchen release (one `Theme` global, one
+      # CubeCL)
+      - dependency-name: gpui-kit
+      - dependency-name: "kitchen-*"
+      - dependency-name: cubecl
+
+  # The development environment (uv.lock at the root)
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      python-minor-patch:
+        update-types: [minor, patch]
+
+  # Actions are pinned to commit SHAs; Dependabot updates the SHA and the version comment
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]

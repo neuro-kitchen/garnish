@@ -1,0 +1,18 @@
+[package]
+name = "garnish-ops"
+description = "garnish operations, each tested against a reference"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+
+[dependencies]
+garnish-core.workspace = true
+num-traits.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

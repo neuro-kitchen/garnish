@@ -1,0 +1,24 @@
+[build-system]
+requires = ["maturin>=1.16,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "garnish"
+dynamic = ["version"]
+description = "Statistics and figures for scientific results, from Arrow and Polars tables"
+readme = "README.md"
+authors = [{ name = "jesusdpa1" }]
+license = "MIT OR Apache-2.0"
+# Listed so the sdist packs them (PyPI rejects a declared License-File that is missing)
+license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
+requires-python = ">=3.10"
+dependencies = ["numpy>=2.2"]
+
+[project.urls]
+Repository = "https://github.com/neuro-kitchen/garnish"
+
+[tool.maturin]
+manifest-path = "garnish-py/Cargo.toml"
+module-name = "garnish._native"
+python-source = "python"
+features = ["extension-module"]

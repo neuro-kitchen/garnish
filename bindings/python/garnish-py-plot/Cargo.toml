@@ -1,0 +1,15 @@
+[package]
+name = "garnish-py-plot"
+description = "Python bindings of garnish-plot: the `garnish.plot` submodule"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+garnish-plot.workspace = true
+pyo3.workspace = true
+pyo3-stub-gen.workspace = true

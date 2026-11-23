@@ -1,0 +1,11 @@
+# Committed: the commands every contributor uses. `cargo xtask …` runs the project's own tasks
+# (xtask/), which pass the one profile and feature set so nothing is rebuilt twice:
+#   cargo xtask build | test [-- <filters>] | check-layers | new-op <name> | release-check <tag>
+# `cargo vb` / `cargo vt` are the short forms of build and test.
+#
+# Local overrides (a [patch.crates-io] pointing kitchen-ui at a checkout) do not go here: put them
+# in a `.cargo/config.toml` in the folder that holds this checkout, which cargo also reads.
+[alias]
+xtask = "run --quiet --package xtask --"
+vb = "xtask build"
+vt = "xtask test"

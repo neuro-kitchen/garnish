@@ -1,0 +1,97 @@
+# Builds the documentation site (docs/, Starlight) and deploys it to GitHub Pages, with the viewer
+# (the app in a browser, app/<px>-app-web/build.sh) at /viewer/. Runs on pushes to main that change
+# the site or the web app, or by hand. The `github-pages` environment only accepts main.
+# Copied as is by the template: the web app's folder is found by its build.sh.
+name: docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "CHANGELOG.md"
+      - "assets/img/**"
+      - "app/*-app-web/**"
+      - "engine/*-engine-web/**"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  app:
+    name: Build the app for the browser
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Find the web app
+        run: echo "WEB_APP=$(dirname app/*-app-web/build.sh)" >> "$GITHUB_ENV"
+      - name: Tools (the nightly build.sh pins, wasm-bindgen of Cargo.lock's version, binaryen, brotli, clang)
+        run: |
+          toolchain=$(sed -n 's/^TOOLCHAIN="${[A-Z0-9_]*_WEB_TOOLCHAIN:-\(nightly-[0-9-]*\)}"$/\1/p' "$WEB_APP/build.sh")
+          rustup toolchain install "$toolchain" --profile minimal --component rust-src --target wasm32-unknown-unknown
+          bindgen=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
+          cargo install wasm-bindgen-cli --version "$bindgen" --locked
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends brotli clang llvm
+          # binaryen from its release, pinned: Ubuntu's package is too old for the module's features
+          curl -sSfL -o /tmp/binaryen.tgz https://github.com/WebAssembly/binaryen/releases/download/version_130/binaryen-version_130-x86_64-linux.tar.gz
+          echo "0a18362361ad05465118cd8eeb72edaeec89de6894bc283576ef4e07aa3babcc  /tmp/binaryen.tgz" | sha256sum -c -
+          tar -xzf /tmp/binaryen.tgz -C /tmp && echo /tmp/binaryen-version_130/bin >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: web-app
+      - name: Build
+        run: "$WEB_APP/build.sh"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-app
+          path: ${{ env.WEB_APP }}/dist
+          if-no-files-found: error
+
+  build:
+    name: Build the site
+    needs: app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Install
+        working-directory: docs
+        run: bun install
+      - name: Build
+        working-directory: docs
+        run: bun run build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-app
+          path: docs/dist/viewer
+      # Pages serves no Brotli files: the plain ones are enough
+      - name: Leave out the compressed copies
+        run: find docs/dist/viewer -name '*.br' -delete
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: docs/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

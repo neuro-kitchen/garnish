@@ -1,0 +1,16 @@
+[package]
+name = "garnish-view"
+description = "garnish views: min/max envelopes and pyramids of the data for display, local or remote"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+
+[dependencies]
+garnish-core.workspace = true
+serde.workspace = true

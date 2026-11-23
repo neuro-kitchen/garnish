@@ -1,0 +1,20 @@
+[package]
+name = "garnish-io"
+description = "garnish formats: reading and writing the project's data, with a registry the domain and plugins add formats to"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+
+[dependencies]
+# The types only: reading a file needs no GPU
+garnish-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

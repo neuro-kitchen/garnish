@@ -1,0 +1,36 @@
+name: Wrong or different results
+description: It runs, but the output differs from its reference
+labels: ["results"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        garnish aims to match its references (SciPy, statsmodels, or a direct computation), up to
+        rounding.
+  - type: textarea
+    id: compare
+    attributes:
+      label: What you compared
+      description: The garnish call and the reference call, with their parameters.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: difference
+    attributes:
+      label: How large is the difference
+      description: Max absolute / relative error. A plot helps.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "garnish version"
+      placeholder: "0.0.1"
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Data
+      description: How to get data that shows it (synthetic is best). Do not attach data you may not share.

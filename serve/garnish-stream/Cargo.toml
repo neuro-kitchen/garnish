@@ -1,0 +1,23 @@
+[package]
+name = "garnish-stream"
+description = "garnish network sessions: the project's requests and answers, served over QUIC with kitchen-net's authority and pairing"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+
+# Who may connect (the server's certificate authority, pairing, TLS for QUIC) comes from kitchen-net
+# (kitchen, branch feat/network); this crate holds only what is garnish's own: the messages
+# and the engine that answers them, so it works the same behind a server and in a browser worker.
+[dependencies]
+garnish-io.workspace = true
+garnish-session.workspace = true
+garnish-view.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,19 @@
+[package]
+name = "garnish-core"
+description = "Core types of garnish: the base data shape, the error type, and the compute layer (kitchen-compute) with run-time device choice"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+# JSON Schema of the serialisable types, for documents that publish one
+schema = ["dep:schemars"]
+
+[dependencies]
+schemars = { workspace = true, optional = true }
+serde.workspace = true
+thiserror.workspace = true

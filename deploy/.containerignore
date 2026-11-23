@@ -1,0 +1,21 @@
+# Build context of deploy/Containerfile (the repository root): sources only. Local-only folders and
+# files must never reach an image: data, environments, secrets, notes.
+.env
+.env.*
+.envrc
+.claude/
+.worktrees/
+.garnish-auth/
+.git/
+.venv/
+**/.venv/
+**/__pycache__/
+**/*.so
+target/
+docs/node_modules/
+docs/dist/
+bindings/python/dist/
+playground/
+data/
+.data/
+*.zarr/

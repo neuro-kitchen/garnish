@@ -1,0 +1,14 @@
+# A garnish plugin: what it provides. The app and `garnish` read this file.
+name = "my-plugin"
+version = "0.1.0"
+description = "What the plugin adds, in one line"
+license = "MIT OR Apache-2.0"
+# The garnish versions it was written for (semver requirement)
+garnish = ">=0.0.1"
+
+[[ops]]
+name = "my_op"
+file = "ops/my_op.py"
+
+[[recipes]]
+file = "recipes/example.json"

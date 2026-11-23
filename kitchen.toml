@@ -1,0 +1,93 @@
+# The project's own description, read by `cargo xtask` (build, test, check-layers, new-op).
+# Everything the architecture promises in ARCHITECTURE.md is written here as data and checked by
+# `cargo xtask check-layers` in CI. Nothing here is free text.
+
+[project]
+name = "garnish"
+# Crate prefix: crates are `garnish-*`
+prefix = "garnish"
+# Environment variables are `GARNISH_*` (kitchen-compute's prefix, set in garnish-core::init)
+env_prefix = "GARNISH"
+# Computes on the GPU (CubeCL kernels through kitchen-compute); `cargo xtask new-op` writes a
+# kernel when true, a host operation when false
+gpu = false
+domain = "plot"
+# The licence of every crate not listed under [rules.isolated]
+license = "MIT OR Apache-2.0"
+
+[template]
+# Which kitchen-template this project started from: `cargo xtask template-diff` compares against it
+source = "https://github.com/neuro-kitchen/kitchen-template"
+version = "0.2.0"
+
+[build]
+# Built by their own tools, not by `cargo build --workspace`: the Python extension (maturin),
+# the browser builds (wasm32, build.sh), the desktop app (its own job: system GUI libraries)
+exclude = ["garnish-py", "garnish-app", "garnish-app-web", "garnish-engine-web"]
+# The one development profile (see Cargo.toml): every build and test uses it
+profile = "validate"
+
+# Layers, lowest first. A crate may depend on crates in its own layer or below, never above.
+# Every workspace crate must be in exactly one layer (or under [rules.isolated]); a new crate that
+# is in none fails `check-layers` until it is placed.
+[[layers]]
+name = "core"
+# The base data type, its shape and units, the error type; kitchen-compute re-exported
+crates = ["garnish-core"]
+
+[[layers]]
+name = "library"
+# Kernels and formats; verified downloads
+crates = ["garnish-ops", "garnish-io", "garnish-hub"]
+
+[[layers]]
+name = "engine"
+# The pipeline, the session document, views of the data
+crates = ["garnish-pipeline", "garnish-session", "garnish-view"]
+
+[[layers]]
+name = "domain"
+crates = ["garnish-plot"]
+
+[[layers]]
+name = "facade"
+# One crate re-exporting the library for users (`garnish::ops::…`)
+crates = ["garnish"]
+
+[[layers]]
+name = "serve"
+crates = ["garnish-stream"]
+
+[[layers]]
+name = "frontend-core"
+# What front ends share; app-core knows no domain (that arrives as a plugin)
+crates = ["garnish-app-core", "garnish-mcp", "garnish-engine-web"]
+
+[[layers]]
+name = "plugins"
+# A domain inside the app: implements garnish-app-core's AppPlugin
+crates = ["garnish-app-plot"]
+
+[[layers]]
+name = "frontends"
+# Programs and extension modules: they register plugins and call garnish-core::init first
+crates = ["garnish-cli", "garnish-app", "garnish-app-web", "garnish-py", "garnish-py-core", "garnish-py-plot"]
+
+[[layers]]
+name = "tools"
+# Never published
+crates = ["xtask"]
+
+[rules]
+# Dependencies no workspace crate may name directly, and what to use instead. Polars comes only
+# through kitchen-table (one feature set, one version); CubeCL through kitchen-compute's re-export
+# is preferred, but the kernel crates name it for `#[cube]`, so it is not listed here.
+forbidden = [
+    { crate = "polars", use = "kitchen-table" },
+]
+# Crates under another licence (third_party/: an upstream's code). Only the crates listed in
+# `dependents` may depend on them: separate programs (plugins/cli/) that the front ends run as a
+# process, never link.
+isolated = [
+    # { crate = "garnish-upstream-example", license = "GPL-3.0-only", dependents = ["garnish-cli-example"] },
+]

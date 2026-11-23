@@ -1,0 +1,29 @@
+[package]
+name = "garnish-app-core"
+description = "The garnish app without a domain: the workbench over the session document, and the AppPlugin interface the domain arrives through"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+
+[dependencies]
+garnish-core.workspace = true
+# Generic formats; domain formats come from plugins
+garnish-io.workspace = true
+# Pipeline operations; domain operations come from plugins
+garnish-pipeline = { workspace = true, features = ["run"] }
+# The session document, its commands and undo
+garnish-session.workspace = true
+# GPUI (pinned in the workspace) and the shared UI of the neuro-kitchen apps: kitchen-ui (tokens,
+# widgets, the parameter editor) and kitchen-shell (the frame, command registry, menus, search,
+# jobs). The workbench below starts on gpui-kit alone; move it into kitchen-shell's frame
+# (`Shell`, `ShellSpec`) as dsp-kitchen's app does once it has more than one screen.
+gpui-kit.workspace = true
+kitchen-ui.workspace = true
+kitchen-shell.workspace = true
+tracing.workspace = true

@@ -1,0 +1,28 @@
+[package]
+name = "garnish-cli"
+description = "garnish from the command line: pipelines, sessions, devices, and the agents' tools (MCP)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "garnish"
+path = "src/main.rs"
+
+[features]
+default = []
+
+[dependencies]
+garnish.workspace = true
+garnish-plot = { workspace = true, features = ["run"] }
+garnish-mcp.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

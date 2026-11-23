@@ -1,0 +1,64 @@
+# cargo-deny: supply-chain checks in CI (`cargo deny check`, supply-chain.yml) and locally.
+# - advisories: no crate with a known vulnerability (RustSec), none yanked;
+# - licenses: only the licences listed; crates under another licence (third_party/) are named one
+#   by one under `exceptions`, and kitchen.toml [rules.isolated] keeps them out of linked crates;
+# - bans: no wildcard versions, one gpui-kit and one wgpu (two would mean two `Theme` globals or
+#   two GPU stacks);
+# - sources: crates.io only.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+# An unmaintained crate is an error when the project depends on it directly; deep in the GUI and
+# CubeCL stacks it is the upstream's to replace
+unmaintained = "workspace"
+ignore = [
+    # Each entry: { id = "RUSTSEC-…", reason = "how it is reached and why it does not apply" }
+]
+
+[licenses]
+version = 2
+confidence-threshold = 0.93
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "CC0-1.0",
+    "BSL-1.0",
+    "MPL-2.0",
+    "CDLA-Permissive-2.0",
+    "0BSD",
+    "Unicode-DFS-2016",
+]
+# One line per crate under its upstream's licence (and the program that runs it), e.g.
+# { crate = "garnish-upstream-example", allow = ["GPL-3.0-only"] },
+exceptions = []
+
+# No licence field in its manifest; its LICENSE file is the Apache License 2.0 (in both projects)
+[[licenses.clarify]]
+crate = "cfg_block"
+expression = "Apache-2.0"
+license-files = [{ path = "LICENSE", hash = 0xfb72a18 }]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+    { crate = "gpui-kit", deny-multiple-versions = true },
+    { crate = "wgpu", deny-multiple-versions = true },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = []
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

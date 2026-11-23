@@ -1,0 +1,25 @@
+[package]
+name = "garnish-app"
+description = "The garnish desktop app: the workbench (garnish-app-core) with the plugins it is built with"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["plot"]
+# The domain inside the app (plugins/app/garnish-app-plot)
+plot = ["dep:garnish-app-plot"]
+
+[dependencies]
+garnish-core.workspace = true
+garnish-app-core.workspace = true
+garnish-app-plot = { workspace = true, optional = true }
+garnish-session.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+gpui-kit.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

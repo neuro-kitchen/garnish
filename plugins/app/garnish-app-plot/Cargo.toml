@@ -1,0 +1,17 @@
+[package]
+name = "garnish-app-plot"
+description = "plot in the garnish app: its formats, operations and panels, as an AppPlugin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+garnish-app-core.workspace = true
+garnish-plot = { workspace = true, features = ["run"] }
+garnish-io.workspace = true
+garnish-pipeline = { workspace = true, features = ["run"] }
+garnish-session.workspace = true
+gpui-kit.workspace = true

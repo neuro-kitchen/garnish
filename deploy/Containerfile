@@ -1,0 +1,37 @@
+# The garnish command line in a container, for batch runs:
+#
+#   podman build -f deploy/Containerfile -t garnish .
+#   podman run --rm -v ./data:/data garnish doctor
+#   podman run --rm -v ./data:/data garnish run spec.toml in.f32 -o out.f32
+# `garnish serve` (sessions over the network, the web page) joins
+# with the server built on kitchen-net (kitchen branch feat/network), as dsp-kitchen's and lucem's
+# images do.
+#
+# Base images pinned by digest: update RUST_DIGEST / DEBIAN_DIGEST deliberately.
+ARG RUST_VERSION=1.99
+ARG DEBIAN=bookworm
+ARG RUST_DIGEST=sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
+ARG DEBIAN_DIGEST=sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+
+FROM docker.io/library/rust:${RUST_VERSION}-${DEBIAN}@${RUST_DIGEST} AS build
+WORKDIR /src
+COPY . .
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked -p garnish-cli \
+    && install -D -m 0755 target/release/garnish /out/garnish
+
+FROM docker.io/library/debian:${DEBIAN}-slim@${DEBIAN_DIGEST} AS base
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /out/garnish /usr/local/bin/
+RUN useradd --create-home --uid 10001 garnish && install -d -o garnish -g garnish /data
+WORKDIR /data
+VOLUME /data
+# Compiled kernels and autotune decisions persist here (kitchen-compute `configure_runtime`)
+ENV XDG_CACHE_HOME=/home/garnish/.cache XDG_RUNTIME_DIR=/tmp
+RUN install -d -o garnish -g garnish /home/garnish/.cache
+VOLUME /home/garnish/.cache
+ENTRYPOINT ["garnish"]
+CMD ["doctor"]

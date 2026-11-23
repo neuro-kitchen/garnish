@@ -1,0 +1,179 @@
+[workspace]
+resolver = "2"
+# Folders are the layers of kitchen.toml (ARCHITECTURE.md): `cargo xtask check-layers` holds every
+# crate to its layer.
+members = [
+    # Library
+    "crates/garnish",
+    "crates/garnish-core",
+    "crates/garnish-io",
+    "crates/garnish-ops",
+    # Pipeline engine and the session document (what the app, the command line and an agent edit)
+    "engine/garnish-pipeline",
+    "engine/garnish-session",
+    # The engine in a browser worker (WebAssembly; empty on other targets)
+    "engine/garnish-engine-web",
+    # The domain
+    "plot/garnish-plot",
+    # Upstream code under its own licence: one crate per upstream project (third_party/README.md)
+    # "third_party/<upstream>",
+    # The project's catalog of published artifacts (downloads: kitchen-hub)
+    "hub/garnish-hub",
+    # Serving and viewing (transport: kitchen-net)
+    "serve/garnish-stream",
+    "serve/garnish-view",
+    # Front ends
+    "app/garnish-cli",
+    "app/garnish-mcp",
+    "app/garnish-app-core",
+    "app/garnish-app",
+    "app/garnish-app-web",
+    # Plugins: app/ domain plugins of the app; cli/ separate programs the command line runs
+    "plugins/app/garnish-app-plot",
+    # Bindings: garnish-py is the one extension; the binding crates register into it
+    "bindings/python/garnish-py",
+    "bindings/python/garnish-py-core",
+    "bindings/python/garnish-py-plot",
+    # Never published
+    "xtask",
+]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.95"
+authors = ["jesusdpa1"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/neuro-kitchen/garnish"
+readme = "README.md"
+
+[workspace.dependencies]
+# ---- Workspace crates (path + version: publishable) ----
+garnish = { path = "crates/garnish", version = "0.0.1" }
+garnish-core = { path = "crates/garnish-core", version = "0.0.1", default-features = false }
+garnish-io = { path = "crates/garnish-io", version = "0.0.1", default-features = false }
+garnish-ops = { path = "crates/garnish-ops", version = "0.0.1", default-features = false }
+garnish-pipeline = { path = "engine/garnish-pipeline", version = "0.0.1", default-features = false }
+garnish-session = { path = "engine/garnish-session", version = "0.0.1", default-features = false }
+garnish-plot = { path = "plot/garnish-plot", version = "0.0.1", default-features = false }
+garnish-hub = { path = "hub/garnish-hub", version = "0.0.1" }
+garnish-stream = { path = "serve/garnish-stream", version = "0.0.1", default-features = false }
+garnish-view = { path = "serve/garnish-view", version = "0.0.1", default-features = false }
+garnish-mcp = { path = "app/garnish-mcp", version = "0.0.1" }
+garnish-app-core = { path = "app/garnish-app-core", version = "0.0.1", default-features = false }
+garnish-app-plot = { path = "plugins/app/garnish-app-plot", version = "0.0.1", default-features = false }
+garnish-py-core = { path = "bindings/python/garnish-py-core", default-features = false }
+garnish-py-plot = { path = "bindings/python/garnish-py-plot", default-features = false }
+
+# ---- neuro-kitchen shared crates (github.com/neuro-kitchen/kitchen), from crates.io ----
+# All from one kitchen release: kitchen-ui and kitchen-shell share one `Theme` global. Working on kitchen at the same time:
+# put a [patch.crates-io] in a `.cargo/config.toml` in the folder that holds both checkouts (cargo
+# reads it from the parent folders too), e.g. `kitchen-ui = { path = "kitchen/crates/kitchen-ui" }`.
+kitchen-ui = "0.0.8"
+kitchen-shell = "0.0.8"
+# In kitchen, not yet on crates.io: kitchen-net (a server's certificate authority, pairing with a
+# short code, TLS for QUIC: branch feat/network) and kitchen-hub (verified downloads and the model
+# cache). Turn them on with the first server or download; until then garnish-stream and garnish-hub
+# carry only the project's own part.
+# kitchen-net = "0.0.8"
+# kitchen-hub = "0.0.8"
+# kitchen-table = "0.0.1"
+
+# ---- Numbers ----
+num-traits = "0.2.19"
+
+# ---- Tables: Polars only through kitchen-table (kitchen.toml [rules] forbids naming polars). Add
+# `kitchen-table` above when the first crate needs data frames ----
+
+# ---- Formats ----
+zarrs = { version = "0.23.14", default-features = false, features = ["blosc", "crc32c", "gzip", "sharding", "zstd"] }
+memmap2 = "0.9.12"
+flate2 = "1.1.11"
+
+# ---- Command line ----
+clap = { version = "4.6.7", features = ["derive", "cargo", "env"] }
+anstream = "1.0.0"
+anstyle = "1.0.14"
+
+# ---- UI (GPUI through gpui-kit). Pinned exactly: gpui-kit pins a weekly GPUI snapshot; update it
+# together with kitchen-ui (the two must share one gpui-kit) ----
+gpui-kit = { version = "=0.10.0", features = ["syntect"] }
+wgpu = "30.0.1"
+sysinfo = { version = "0.40.3", default-features = false, features = ["system"] }
+rfd = "0.18.0"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+
+# ---- Python ----
+pyo3 = "0.30.1"
+numpy = "0.30.0"
+pyo3-stub-gen = "0.23.2"
+
+# ---- Serving: QUIC (kitchen-net brings TLS, the authority and pairing), protobuf on the wire ----
+quinn = "0.11.12"
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
+rcgen = "0.14.10"
+prost = "0.14.6"
+prost-build = "0.14.6"
+protox = "0.10.0"
+
+# ---- Agents (MCP): the official Rust SDK ----
+rmcp = { version = "3.9.0", default-features = false, features = ["server", "macros", "transport-io"] }
+
+# ---- The browser (WebAssembly) ----
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = "0.3"
+web-time = "1.1.0"
+
+# ---- Downloads (until garnish-hub moves onto kitchen-hub) ----
+ureq = "3.5.1"
+sha2 = "0.11.1"
+hex = "0.4.3"
+dirs = "7.0.0"
+
+# ---- Common ----
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+toml = "1.2.1"
+# settings.toml and the like: edits that keep the user's comments
+toml_edit = "0.25.19"
+schemars = "1.2.3"
+thiserror = "2.0.21"
+anyhow = "1.0.104"
+rayon = "1.12.0"
+tokio = { version = "1.54.1", features = ["full"] }
+async-channel = "2.5.0"
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+
+# The one development build: tests, benchmarks, the CLI and the Python extension all use
+# `--profile validate` (`cargo xtask build` / `cargo xtask test` pass it), with the crates' default
+# features (wgpu, cuda and cpu together). Another profile or feature set recompiles CubeCL and wgpu
+# from scratch. Our crates lightly optimized, incremental, with debug assertions and overflow
+# checks; dependencies fully optimized and cached. GPU kernels are compiled by CubeCL at run time,
+# so device timings do not depend on this profile.
+[profile.validate]
+inherits = "release"
+opt-level = 1
+codegen-units = 256
+incremental = true
+debug-assertions = true
+overflow-checks = true
+debug = "line-tables-only"
+
+[profile.validate.package."*"]
+opt-level = 3
+debug-assertions = false
+overflow-checks = false
+
+# Line tables only (panics and backtraces still name file and line): full debug info filled
+# dsp-kitchen's target/ with 363 GB. For a debugger session: CARGO_PROFILE_DEV_DEBUG=full.
+[profile.dev]
+debug = "line-tables-only"
+# Our crates lightly optimized (canvas and decoding paths run every frame); the same dev profile in
+# every neuro-kitchen project, so one compiler cache serves them all
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
