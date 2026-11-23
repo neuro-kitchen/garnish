@@ -1,6 +1,6 @@
 [package]
 name = "garnish-io"
-description = "garnish formats: reading and writing the project's data, with a registry the domain and plugins add formats to"
+description = "garnish formats: tables (CSV, TSV, Parquet) with their columns' roles and units, and the generic array formats"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

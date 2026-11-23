@@ -1,5 +1,12 @@
-//! garnish formats. A [`Format`] opens a file as a [`Source`] of the base data; [`Formats`] is the
-//! registry the front ends open files through. The generic formats are registered by
+//! garnish formats.
+//!
+//! - [`read_table`] / [`write_table`]: tables (CSV, TSV, Parquet), garnish's data, with their
+//!   columns' roles, units and labels in a sidecar (`<table>.columns.json`).
+//! - [`Format`] / [`Formats`]: array data opened as a [`Source`], read in pieces (the template's
+//!   generic formats, for tools that hand garnish arrays rather than tables).
+//!
+//! A [`Format`] opens a file as a [`Source`] of the base data; [`Formats`] is the registry the front
+//! ends open files through. The generic formats are registered by
 //! [`Formats::builtin`]; the domain (`garnish-plot`) and plugins add theirs with
 //! [`Formats::register`], before the generic ones when they are more specific.
 //!
@@ -8,6 +15,7 @@
 
 mod error;
 mod raw;
+mod tables;
 
 use std::path::Path;
 
@@ -15,6 +23,7 @@ use garnish_core::Shape;
 
 pub use error::{IoError, IoResult};
 pub use raw::RawF32;
+pub use tables::{TableFormat, columns_path, read_table, write_table};
 
 /// Data opened from a file: its shape, read in pieces.
 pub trait Source: Send {
