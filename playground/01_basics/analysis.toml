@@ -1,0 +1,20 @@
+# garnish run analysis.toml rates.csv -o results/
+schema_version = 1
+
+[[nodes]]
+id = "summary"
+op = "describe"
+inputs = ["input"]
+params = { value = "rate", by = ["condition", "genotype"] }
+
+[[nodes]]
+id = "stimulus_effect"
+op = "ttest"
+inputs = ["input"]
+params = { value = "rate", by = "condition" }
+
+[[nodes]]
+id = "genotypes"
+op = "pairwise"
+inputs = ["input"]
+params = { value = "rate", by = ["condition", "genotype"], test = "welch", correction = "holm" }

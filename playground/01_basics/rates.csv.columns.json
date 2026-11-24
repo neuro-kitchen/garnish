@@ -1,0 +1,6 @@
+{
+  "animal": { "role": "id" },
+  "condition": { "role": "group" },
+  "genotype": { "role": "group" },
+  "rate": { "role": "measure", "unit": "Hz", "label": "firing rate" }
+}

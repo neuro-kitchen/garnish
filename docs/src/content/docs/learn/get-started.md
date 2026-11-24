@@ -4,12 +4,14 @@ description: Install garnish, run a first operation.
 ---
 ```bash
 pip install garnish
-garnish doctor           # what this build can do: formats, operations
+garnish describe rates.csv --value rate --by condition
+garnish plot figure.json rates.csv -o rates.pdf
 ```
 
 ```python
-import numpy as np
 import garnish
+from garnish.plot import ggplot, aes, geom_bar, geom_errorbar
 
-y = garnish.ops.scale(np.arange(8.0), factor=0.5, offset=-1.0)
+garnish.ops.ttest_ind([4.1, 5.0, 3.8], [6.2, 5.9, 7.1])
+(ggplot(aes(x="condition", y="rate")) + geom_bar() + geom_errorbar()).save("rates.csv", "rates.pdf")
 ```

@@ -4,6 +4,20 @@ Every neuro-kitchen project has the same shape. This shape comes from what dsp-k
 learned building the same kind of tool twice. This file explains the shape. `kitchen.toml` states
 it as data, and `cargo xtask check-layers` checks it on every pull request.
 
+## In garnish
+
+- **Tables are the base data.** `garnish-core::Table` is a Polars data frame plus each column's role
+  (measure, group, id), unit and label. Statistics and figures read it through plain accessors
+  (`values`, `labels`, `groups`), so only `table.rs` follows Polars' API, and `garnish-core` is the
+  one crate allowed to name Polars (kitchen.toml), until kitchen-table takes that role.
+- **Statistics work on slices** (`&[f64]`) and are checked against SciPy and statsmodels
+  (`crates/garnish-ops/tests/fixtures`); the `*_table` functions apply them per group.
+- **A figure is data** (`garnish-plot::spec`), built in ggplot's grammar. Its statistics are
+  `garnish-ops`' own, so a figure's error bars and the analysis' table agree. Every layer's computed
+  data comes back as a table, and the spec travels inside the SVG.
+- **Rendering is a scene** (shapes in pixels) that SVG draws now, from which PDF and PNG are made in
+  pure Rust (svg2pdf, resvg), and that GPUI will draw for the interactive view.
+
 ## Two tiers
 
 | Tier | Where | What |

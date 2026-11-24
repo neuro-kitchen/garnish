@@ -1,0 +1,13 @@
+animal,condition,genotype,rate
+a1,baseline,wt,4.1
+a2,baseline,wt,5.0
+a3,baseline,wt,3.8
+a4,baseline,ko,5.2
+a5,baseline,ko,4.6
+a6,baseline,ko,5.9
+a1,stimulus,wt,6.2
+a2,stimulus,wt,7.4
+a3,stimulus,wt,5.9
+a4,stimulus,ko,9.1
+a5,stimulus,ko,8.3
+a6,stimulus,ko,10.2
