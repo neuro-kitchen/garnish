@@ -4,7 +4,7 @@
   "sources": ["data/example.f32"],
   "pipeline": {
     "schema_version": 1,
-    "nodes": [{ "id": "calibrated", "op": "scale", "inputs": ["input"], "params": { "factor": 0.5 } }]
+    "nodes": [{ "id": "summary", "op": "describe", "inputs": ["input"], "params": { "value": "rate" } }]
   },
-  "views": [{ "id": "main", "node": "calibrated" }]
+  "views": [{ "id": "main", "node": "summary" }]
 }

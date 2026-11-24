@@ -22,6 +22,5 @@ pub mod nonparametric;
 pub mod pairwise;
 pub mod rank;
 pub mod result;
-pub mod scale;
 pub mod ttest;
 // xtask new-op: modules are registered above this line

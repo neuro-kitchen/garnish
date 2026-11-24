@@ -108,7 +108,7 @@ mod tests {
     fn node(id: &str, inputs: &[&str]) -> Node {
         Node {
             id: id.into(),
-            op: "scale".into(),
+            op: "describe".into(),
             inputs: inputs.iter().map(|s| s.to_string()).collect(),
             params: Default::default(),
         }

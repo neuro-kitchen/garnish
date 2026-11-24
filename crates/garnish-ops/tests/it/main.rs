@@ -3,5 +3,4 @@
 
 mod common;
 mod reference;
-mod scale;
 // xtask new-op: modules are registered above this line

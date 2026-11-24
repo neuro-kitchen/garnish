@@ -6,8 +6,9 @@
 //!
 //! ```no_run
 //! garnish::init();
-//! let scaled = garnish::ops::scale::scale(&[1.0f32, 2.0], garnish::ops::scale::Scale { factor: 2.0, offset: 0.0 });
-//! assert_eq!(scaled, [2.0, 4.0]);
+//! let rates = [4.1, 5.0, 3.8, 6.2];
+//! let summary = garnish::ops::describe::summarize(&rates, 0, Default::default()).unwrap();
+//! assert_eq!(summary.n, 4);
 //! ```
 
 pub use garnish_core as core;
