@@ -1,9 +1,11 @@
 //! One module per command, each with its own arguments.
 
 pub mod doctor;
+pub mod plot;
 pub mod run;
 pub mod session;
 pub mod spec;
+pub mod stats;
 
 /// `garnish mcp`: the agents' tools over stdio until the client goes away.
 pub fn mcp() -> anyhow::Result<()> {

@@ -23,6 +23,12 @@ struct Cli {
 enum Command {
     /// What this build can do: version, formats, operations
     Doctor,
+    /// Describe a measured column per group: n, mean, SD, SEM, CI, median, quartiles
+    Describe(commands::stats::DescribeArgs),
+    /// Test whether groups differ (t-tests, ANOVA, rank tests, pairwise)
+    Test(commands::stats::TestArgs),
+    /// Draw a figure (.json) from a table, as SVG, PDF or PNG
+    Plot(commands::plot::PlotArgs),
     /// Run an analysis (.toml or .json) over a table, writing each step's result table
     Run(commands::run::RunArgs),
     /// Check a pipeline spec, or print its JSON Schema
@@ -41,6 +47,9 @@ fn main() {
 
     let result = match cli.command {
         Command::Doctor => commands::doctor::run(),
+        Command::Describe(args) => commands::stats::describe(args),
+        Command::Test(args) => commands::stats::test(args),
+        Command::Plot(args) => commands::plot::run(args),
         Command::Run(args) => commands::run::run(args),
         Command::Spec(args) => commands::spec::run(args),
         Command::Session(args) => commands::session::run(args),
