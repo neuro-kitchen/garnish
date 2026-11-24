@@ -1,6 +1,7 @@
 //! garnish plot: figures as a grammar of graphics (ggplot's idioms) over tables, drawing the
 //! analysis' own statistics, rendered in pure Rust.
 //!
+//! - [`build`]: each layer's stat and position, giving marks; any layer's data as a table.
 //! - [`scale`]: data to pixels (linear, log10, bands) and nice ticks.
 //! - [`spec`]: the figure as data (aesthetics, layers of geoms, stats and positions, scales,
 //!   labels, theme); [`builder`]: the same in ggplot's idioms (`figure() + geom_point()`).
@@ -18,10 +19,14 @@
 //! Domain types that grew into `garnish-core` in earlier projects (recordings and time in
 //! dsp-kitchen) belong here.
 
+pub mod build;
 pub mod builder;
+mod error;
 pub mod scale;
 pub mod spec;
 
+pub use build::{Built, build};
+pub use error::{PlotError, PlotResult};
 pub use spec::{Aes, Figure, Geom, Interval, Layer, Position, Stat, ThemeName};
 
 use garnish_io::Formats;
