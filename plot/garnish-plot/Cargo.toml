@@ -1,6 +1,6 @@
 [package]
 name = "garnish-plot"
-description = "garnish plot: the domain, on the generic library (its formats, operations and pipeline nodes)"
+description = "garnish figures: a grammar of graphics (ggplot idioms) over tables, statistics from garnish-ops, rendered to SVG, PDF and PNG in pure Rust"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,7 +15,12 @@ run = ["garnish-pipeline/run"]
 
 [dependencies]
 garnish-core.workspace = true
+# The statistics a figure draws (summaries, box plots) are the analysis' own
+garnish-ops.workspace = true
 garnish-io.workspace = true
 garnish-pipeline = { workspace = true, default-features = false }
 serde.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

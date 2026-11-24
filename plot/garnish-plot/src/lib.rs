@@ -1,4 +1,8 @@
-//! garnish plot: what makes garnish more than generic processing.
+//! garnish plot: figures as a grammar of graphics (ggplot's idioms) over tables, drawing the
+//! analysis' own statistics, rendered in pure Rust.
+//!
+//! - [`spec`]: the figure as data (aesthetics, layers of geoms, stats and positions, scales,
+//!   labels, theme); [`builder`]: the same in ggplot's idioms (`figure() + geom_point()`).
 //!
 //! The domain is built on the layers below (core, library, engine) and reaches the front ends only
 //! through registration points, never by them naming its types:
@@ -12,6 +16,11 @@
 //!
 //! Domain types that grew into `garnish-core` in earlier projects (recordings and time in
 //! dsp-kitchen) belong here.
+
+pub mod builder;
+pub mod spec;
+
+pub use spec::{Aes, Figure, Geom, Interval, Layer, Position, Stat, ThemeName};
 
 use garnish_io::Formats;
 
