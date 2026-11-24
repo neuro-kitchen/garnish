@@ -1,6 +1,7 @@
 //! garnish plot: figures as a grammar of graphics (ggplot's idioms) over tables, drawing the
 //! analysis' own statistics, rendered in pure Rust.
 //!
+//! - [`scale`]: data to pixels (linear, log10, bands) and nice ticks.
 //! - [`spec`]: the figure as data (aesthetics, layers of geoms, stats and positions, scales,
 //!   labels, theme); [`builder`]: the same in ggplot's idioms (`figure() + geom_point()`).
 //!
@@ -18,6 +19,7 @@
 //! dsp-kitchen) belong here.
 
 pub mod builder;
+pub mod scale;
 pub mod spec;
 
 pub use spec::{Aes, Figure, Geom, Interval, Layer, Position, Stat, ThemeName};
