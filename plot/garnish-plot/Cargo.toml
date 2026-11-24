@@ -10,8 +10,11 @@ repository.workspace = true
 
 [features]
 default = ["run"]
-# Its pipeline operations (on a device); off for crates that only read its formats
+# Its pipeline operations; off for crates that only read its formats
 run = ["garnish-pipeline/run"]
+# Figures to PDF (vector) and PNG (pixels), from their SVG
+pdf = ["dep:svg2pdf"]
+png = ["dep:resvg"]
 
 [dependencies]
 garnish-core.workspace = true
@@ -23,4 +26,6 @@ serde.workspace = true
 # The figure's spec, kept inside the SVGs it draws
 serde_json.workspace = true
 thiserror.workspace = true
+resvg = { workspace = true, optional = true }
+svg2pdf = { workspace = true, optional = true }
 

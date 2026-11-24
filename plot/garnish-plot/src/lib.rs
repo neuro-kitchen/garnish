@@ -5,6 +5,7 @@
 //! - [`layout`]: computed layers to a [`scene::Scene`] of shapes in pixels, in a [`theme`].
 //! - [`scale`]: data to pixels (linear, log10, bands) and nice ticks.
 //! - [`svg`]: scenes as SVG, the figure's spec kept inside; [`render_svg`] does it all.
+//! - [`export`]: SVG to PDF and PNG (features `pdf`, `png`), by a path's extension.
 //! - [`spec`]: the figure as data (aesthetics, layers of geoms, stats and positions, scales,
 //!   labels, theme); [`builder`]: the same in ggplot's idioms (`figure() + geom_point()`).
 //!
@@ -24,6 +25,7 @@
 pub mod build;
 pub mod builder;
 mod error;
+pub mod export;
 pub mod layout;
 pub mod scale;
 pub mod scene;

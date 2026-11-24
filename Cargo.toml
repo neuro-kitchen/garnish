@@ -86,8 +86,13 @@ num-traits = "0.2.19"
 # every other crate uses `garnish_core::polars` or, better, `Table`'s plain accessors ----
 polars = { version = "0.55.2", default-features = false, features = ["lazy", "fmt", "csv", "parquet", "dtype-slim"] }
 
+# ---- Figures exported in pure Rust: PNG through resvg, PDF through svg2pdf (each parses the SVG with
+# its own usvg, so their versions need not agree) ----
+resvg = { version = "0.50.0", default-features = false, features = ["text", "system-fonts"] }
+svg2pdf = "0.13.0"
+
 # ---- Statistics: probability distributions (CDFs and quantiles for p-values and intervals) ----
-statrs = "0.18.0"
+statrs = "0.19.1"
 
 # ---- Formats ----
 zarrs = { version = "0.23.14", default-features = false, features = ["blosc", "crc32c", "gzip", "sharding", "zstd"] }
