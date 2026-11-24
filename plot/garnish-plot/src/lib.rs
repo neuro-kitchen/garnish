@@ -2,6 +2,7 @@
 //! analysis' own statistics, rendered in pure Rust.
 //!
 //! - [`build`]: each layer's stat and position, giving marks; any layer's data as a table.
+//! - [`layout`]: computed layers to a [`scene::Scene`] of shapes in pixels, in a [`theme`].
 //! - [`scale`]: data to pixels (linear, log10, bands) and nice ticks.
 //! - [`spec`]: the figure as data (aesthetics, layers of geoms, stats and positions, scales,
 //!   labels, theme); [`builder`]: the same in ggplot's idioms (`figure() + geom_point()`).
@@ -22,8 +23,11 @@
 pub mod build;
 pub mod builder;
 mod error;
+pub mod layout;
 pub mod scale;
+pub mod scene;
 pub mod spec;
+pub mod theme;
 
 pub use build::{Built, build};
 pub use error::{PlotError, PlotResult};

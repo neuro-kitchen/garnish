@@ -1,0 +1,297 @@
+//! From computed layers to a scene: margins around the panel (room for tick labels, axis titles,
+//! the title, the legend), grid lines, axes, the marks, the legend.
+
+use crate::build::{Built, Mark, XKind, XValue};
+use crate::scale::{Continuous, Discrete};
+use crate::scene::{Anchor, Scene, Shape, text_width};
+use crate::spec::{Figure, Geom};
+use crate::theme::Theme;
+
+/// Where x values land: a band per level, or a continuous scale.
+enum XScale {
+    Bands(Discrete),
+    Line(Continuous),
+}
+
+impl XScale {
+    /// The pixel of a mark's x (its offset included).
+    fn px(&self, mark: &Mark) -> f64 {
+        match (self, mark.x) {
+            (XScale::Bands(d), XValue::Level(i)) => d.center(i) + mark.x_offset * d.band(),
+            (XScale::Line(c), XValue::Number(v)) => c.map(v + mark.x_offset),
+            _ => f64::NAN,
+        }
+    }
+
+    /// A share of the band in pixels (bars, boxes, caps); a fixed width on a continuous x.
+    fn width(&self, share: f64) -> f64 {
+        match self {
+            XScale::Bands(d) => share * d.band(),
+            XScale::Line(_) => share * 24.0,
+        }
+    }
+}
+
+fn text(x: f64, y: f64, content: &str, size: f64, color: &str, anchor: Anchor) -> Shape {
+    Shape::Text { x, y, text: content.to_string(), size, color: color.into(), anchor, rotate: 0.0, bold: false }
+}
+
+fn segment(a: (f64, f64), b: (f64, f64), stroke: &str, width: f64) -> Shape {
+    Shape::Line { points: vec![a, b], stroke: stroke.into(), width, opacity: 1.0 }
+}
+
+/// Lays `built` out at the figure's size and theme.
+pub fn layout(built: &Built, figure: &Figure) -> Scene {
+    let theme = Theme::named(figure.theme);
+    let size = theme.font_size;
+    // The y scale first: its tick labels set the left margin
+    let mut ys: Vec<f64> = Vec::new();
+    for layer in &built.layers {
+        for m in &layer.marks {
+            ys.push(m.y);
+            ys.extend(m.ymin);
+            ys.extend(m.ymax);
+            if let Some(b) = &m.boxplot {
+                ys.extend([b.lower, b.upper]);
+                ys.extend(b.outliers.iter().copied());
+            }
+        }
+    }
+    let title_band = if figure.labels.title.is_some() { theme.title_size * 2.2 } else { 0.0 };
+    let top = 14.0 + title_band;
+    let bottom = figure.height - (size * 2.0 + 10.0 + size * 1.8);
+    let y_probe = Continuous::new(ys.iter().copied(), &figure.y, built.y_zero, (bottom, top));
+    let y_ticks = y_probe.ticks(6);
+    let widest = y_ticks.iter().map(|t| text_width(&t.1, size)).fold(0.0, f64::max);
+    let left = 10.0 + size * 1.6 + 8.0 + widest + 6.0;
+    let legend_width = if built.colors.is_empty() {
+        0.0
+    } else {
+        let longest =
+            built.colors.iter().chain(built.color_title.as_ref()).map(|l| text_width(l, size)).fold(0.0, f64::max);
+        longest + 34.0
+    };
+    let right = figure.width - 14.0 - legend_width;
+    let y = Continuous { range: (bottom, top), ..y_probe };
+    let x = match &built.x {
+        XKind::Discrete(levels) => XScale::Bands(Discrete { levels: levels.clone(), range: (left, right) }),
+        XKind::Continuous => {
+            let mut xs = Vec::new();
+            for layer in &built.layers {
+                for m in &layer.marks {
+                    if let XValue::Number(v) = m.x {
+                        xs.push(v + m.x_offset);
+                    }
+                    xs.extend(m.x_end);
+                }
+            }
+            XScale::Line(Continuous::new(xs, &figure.x, false, (left, right)))
+        }
+    };
+
+    let mut shapes = Vec::new();
+    // Grid and axes: horizontal grid lines only, the panel unboxed
+    for (value, label) in &y_ticks {
+        let py = y.map(*value);
+        shapes.push(segment((left, py), (right, py), theme.grid, 1.0));
+        shapes.push(text(left - 6.0, py + size * 0.35, label, size, theme.muted, Anchor::End));
+    }
+    shapes.push(segment((left, bottom), (right, bottom), theme.axis, 1.0));
+    match &x {
+        XScale::Bands(d) => {
+            for (i, level) in d.levels.iter().enumerate() {
+                let px = d.center(i);
+                shapes.push(segment((px, bottom), (px, bottom + 4.0), theme.axis, 1.0));
+                shapes.push(text(px, bottom + 6.0 + size, level, size, theme.muted, Anchor::Middle));
+            }
+        }
+        XScale::Line(c) => {
+            for (value, label) in c.ticks(7) {
+                let px = c.map(value);
+                shapes.push(segment((px, bottom), (px, bottom + 4.0), theme.axis, 1.0));
+                shapes.push(text(px, bottom + 6.0 + size, &label, size, theme.muted, Anchor::Middle));
+            }
+        }
+    }
+    // Axis titles and the title
+    shapes.push(text(
+        (left + right) / 2.0,
+        figure.height - 10.0,
+        &built.x_title,
+        size * 1.05,
+        theme.text,
+        Anchor::Middle,
+    ));
+    shapes.push(Shape::Text {
+        x: 10.0 + size,
+        y: (top + bottom) / 2.0,
+        text: built.y_title.clone(),
+        size: size * 1.05,
+        color: theme.text.into(),
+        anchor: Anchor::Middle,
+        rotate: -90.0,
+        bold: false,
+    });
+    if let Some(title) = &figure.labels.title {
+        shapes.push(Shape::Text {
+            x: left,
+            y: 14.0 + theme.title_size,
+            text: title.clone(),
+            size: theme.title_size,
+            color: theme.text.into(),
+            anchor: Anchor::Start,
+            rotate: 0.0,
+            bold: true,
+        });
+    }
+
+    // The marks, layer by layer
+    let base = y.map(if built.y_zero { 0.0f64.max(y.domain.0) } else { y.domain.0 });
+    for layer in &built.layers {
+        let fill = |m: &Mark| -> String {
+            match (m.color, &layer.style.color) {
+                (Some(i), _) => theme.color(i).to_string(),
+                (None, Some(c)) => c.clone(),
+                (None, None) => theme.color(0).to_string(),
+            }
+        };
+        let alpha = layer.style.alpha;
+        match layer.geom {
+            Geom::Point => {
+                for m in &layer.marks {
+                    let r = layer.style.size.unwrap_or(theme.point_radius);
+                    shapes.push(Shape::Circle {
+                        cx: x.px(m),
+                        cy: y.map(m.y),
+                        r,
+                        fill: fill(m),
+                        opacity: alpha.unwrap_or(0.85),
+                    });
+                }
+            }
+            Geom::Line => {
+                let mut groups: Vec<(String, Option<usize>, Vec<(f64, f64)>)> = Vec::new();
+                for m in &layer.marks {
+                    let point = (x.px(m), y.map(m.y));
+                    match groups.iter_mut().find(|g| g.0 == m.group && g.1 == m.color) {
+                        Some(g) => g.2.push(point),
+                        None => groups.push((m.group.clone(), m.color, vec![point])),
+                    }
+                }
+                for (_, color, mut points) in groups {
+                    points.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    let stroke = color
+                        .map(|i| theme.color(i).to_string())
+                        .or(layer.style.color.clone())
+                        .unwrap_or(theme.color(0).into());
+                    shapes.push(Shape::Line {
+                        points,
+                        stroke,
+                        width: layer.style.size.unwrap_or(theme.line_width),
+                        opacity: alpha.unwrap_or(1.0),
+                    });
+                }
+            }
+            Geom::Bar | Geom::Histogram => {
+                for m in &layer.marks {
+                    let (x0, x1) = match (m.x_end, &x) {
+                        (Some(end), XScale::Line(c)) => (
+                            c.map(match m.x {
+                                XValue::Number(v) => v,
+                                _ => end,
+                            }),
+                            c.map(end),
+                        ),
+                        _ => {
+                            let w = x.width(m.width);
+                            (x.px(m) - w / 2.0, x.px(m) + w / 2.0)
+                        }
+                    };
+                    let top_px = y.map(m.y);
+                    let gap = if layer.geom == Geom::Histogram { 1.0 } else { 0.0 };
+                    shapes.push(Shape::Rect {
+                        x: x0.min(x1) + gap / 2.0,
+                        y: top_px.min(base),
+                        width: ((x1 - x0).abs() - gap).max(0.5),
+                        height: (base - top_px).abs(),
+                        fill: fill(m),
+                        opacity: alpha.unwrap_or(0.8),
+                        stroke: None,
+                    });
+                }
+            }
+            Geom::ErrorBar => {
+                for m in &layer.marks {
+                    let (Some(lo), Some(hi)) = (m.ymin, m.ymax) else { continue };
+                    let (px, half) = (x.px(m), x.width(m.width) / 2.0);
+                    let stroke =
+                        if m.color.is_some() || layer.style.color.is_some() { fill(m) } else { theme.text.to_string() };
+                    let w = layer.style.size.unwrap_or(1.4);
+                    shapes.push(segment((px, y.map(lo)), (px, y.map(hi)), &stroke, w));
+                    shapes.push(segment((px - half, y.map(lo)), (px + half, y.map(lo)), &stroke, w));
+                    shapes.push(segment((px - half, y.map(hi)), (px + half, y.map(hi)), &stroke, w));
+                }
+            }
+            Geom::BoxPlot => {
+                for m in &layer.marks {
+                    let Some(b) = &m.boxplot else { continue };
+                    let (px, w) = (x.px(m), x.width(m.width));
+                    let color = fill(m);
+                    shapes.push(segment((px, y.map(b.lower)), (px, y.map(b.q1)), theme.muted, 1.2));
+                    shapes.push(segment((px, y.map(b.q3)), (px, y.map(b.upper)), theme.muted, 1.2));
+                    shapes.push(Shape::Rect {
+                        x: px - w / 2.0,
+                        y: y.map(b.q3),
+                        width: w,
+                        height: (y.map(b.q1) - y.map(b.q3)).abs(),
+                        fill: color.clone(),
+                        opacity: alpha.unwrap_or(0.35),
+                        stroke: Some((color.clone(), 1.2)),
+                    });
+                    shapes.push(segment((px - w / 2.0, y.map(b.median)), (px + w / 2.0, y.map(b.median)), &color, 2.2));
+                    for o in &b.outliers {
+                        shapes.push(Shape::Circle { cx: px, cy: y.map(*o), r: 2.4, fill: color.clone(), opacity: 0.9 });
+                    }
+                }
+            }
+        }
+    }
+
+    // The legend: swatches and levels, to the right of the panel
+    if !built.colors.is_empty() {
+        let lx = right + 18.0;
+        let mut ly = top + size;
+        if let Some(title) = &built.color_title {
+            shapes.push(Shape::Text {
+                x: lx,
+                y: ly,
+                text: title.clone(),
+                size,
+                color: theme.text.into(),
+                anchor: Anchor::Start,
+                rotate: 0.0,
+                bold: true,
+            });
+            ly += size * 1.6;
+        }
+        for (i, level) in built.colors.iter().enumerate() {
+            shapes.push(Shape::Circle {
+                cx: lx + 5.0,
+                cy: ly - size * 0.35,
+                r: 5.0,
+                fill: theme.color(i).into(),
+                opacity: 0.9,
+            });
+            shapes.push(text(lx + 16.0, ly, level, size, theme.muted, Anchor::Start));
+            ly += size * 1.5;
+        }
+    }
+
+    Scene {
+        width: figure.width,
+        height: figure.height,
+        background: theme.background.into(),
+        font_family: theme.font_family.into(),
+        shapes,
+    }
+}
