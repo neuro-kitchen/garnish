@@ -1,9 +1,9 @@
 //! `garnish.pipeline`: pipeline specs from Python.
 
+use garnish::pipeline::PipelineSpec;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3_stub_gen::derive::gen_stub_pyfunction;
-use garnish::pipeline::PipelineSpec;
 
 /// The node ids of a pipeline spec (a JSON string) in the order they run; raises ValueError with
 /// the reason when it cannot run.
