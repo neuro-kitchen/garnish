@@ -20,7 +20,7 @@ garnish-ops.workspace = true
 garnish-io.workspace = true
 garnish-pipeline = { workspace = true, default-features = false }
 serde.workspace = true
+# The figure's spec, kept inside the SVGs it draws
+serde_json.workspace = true
 thiserror.workspace = true
 
-[dev-dependencies]
-serde_json.workspace = true
