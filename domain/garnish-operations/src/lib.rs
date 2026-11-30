@@ -373,8 +373,8 @@ pub fn execute(
             let (xs, ys): (Vec<f64>, Vec<f64>) =
                 xv.into_iter().zip(yv).filter_map(|(a, b)| Some((a?, b?))).unzip();
             let res = match method {
-                "spearman" => correlation::spearman(&xs, &ys),
-                _ => correlation::pearson(&xs, &ys),
+                "spearman" => correlation::spearman(&xs, &ys, Alternative::TwoSided),
+                _ => correlation::pearson(&xs, &ys, Alternative::TwoSided, 0.95),
             }
             .map_err(|e| e.to_string())?;
             Ok(OpOutput::Table(
@@ -396,7 +396,7 @@ pub fn execute(
             let projected = target
                 .run(DeviceClosure(move |client| {
                     let model = PcaModel::fit::<f32>(&client, &feat_major, n_cols, n_rows, k);
-                    model.transform(&client, &feat_major, n_rows)
+                    model.project_cpu(&feat_major, n_cols, n_rows)
                 }))
                 .map_err(|e| e.to_string())?;
             let mut out_cols = Vec::with_capacity(k);
