@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use garnish_viewmodels::{ColumnValues, LoadedTable};
 use gpui::assets::IconName;
-use gpui::component::button::{Button, ButtonVariants as _};
+use gpui::component::button::Button;
 use gpui::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui::{
     App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,

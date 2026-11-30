@@ -7,7 +7,7 @@ use gpui::component::{Icon, Sizable as _, v_flex};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, AppContext as _, ClipboardItem, Context, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, SharedString, Styled as _, div, px,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, div, px,
 };
 use kitchen_ui::theme::{self, color};
 use kitchen_ui::widgets::TextView;

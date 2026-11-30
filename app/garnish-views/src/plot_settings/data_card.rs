@@ -30,7 +30,7 @@ impl PlotSettingsPanel {
                 vm.active_table.as_ref().map(|t| {
                     t.columns
                         .iter()
-                        .map(|c| (c.name.clone(), c.numeric))
+                        .map(|c| (c.name.clone(), c.is_numeric))
                         .collect()
                 })
             })

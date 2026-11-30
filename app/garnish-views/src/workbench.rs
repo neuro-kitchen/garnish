@@ -1,7 +1,7 @@
 //! Shared GPUI [`Workbench`] entity and [`WorkbenchEvent`]s observed by every screen.
 
 use garnish_viewmodels::{AppViewModel, StatOp};
-use gpui::{App, Entity};
+use gpui::{App, AppContext as _, Entity};
 
 /// The window's state: the view-model every screen draws, as one GPUI entity. A change is an
 /// update of it (`cx.notify()`): every screen observes it and redraws, and the frame hears its
