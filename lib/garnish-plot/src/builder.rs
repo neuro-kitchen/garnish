@@ -193,6 +193,12 @@ impl Figure {
         self.brackets.push(bracket);
         self
     }
+    /// The colours of the colour levels, in order (a palette a person chose).
+    pub fn palette(mut self, colors: Vec<String>) -> Self {
+        self.palette = colors;
+        self
+    }
+
     pub fn size(mut self, width: f64, height: f64) -> Self {
         self.width = width;
         self.height = height;

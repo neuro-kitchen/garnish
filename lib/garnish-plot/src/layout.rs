@@ -43,7 +43,24 @@ fn segment(a: (f64, f64), b: (f64, f64), stroke: &str, width: f64) -> Shape {
 /// Lays `built` out at the figure's size and theme.
 pub fn layout(built: &Built, figure: &Figure) -> Scene {
     let theme = Theme::named(figure.theme);
-    let size = theme.font_size;
+    // The figure's own palette (a person's choice) over the theme's
+    let pick = |i: usize| -> String { if figure.palette.is_empty() { theme.color(i).to_string() } else { figure.palette[i % figure.palette.len()].clone() } };
+    let st = &figure.style;
+    let size = theme.font_size * st.font_scale.unwrap_or(1.0).clamp(0.5, 3.0);
+    let fg: String = st.foreground.clone().unwrap_or_else(|| theme.text.to_string());
+    let muted: String = st.foreground.clone().unwrap_or_else(|| theme.muted.to_string());
+    let axis_col: String = st.foreground.clone().unwrap_or_else(|| theme.axis.to_string());
+    let show_grid = st.grid.unwrap_or(true);
+    let show_axes = st.axis_lines.unwrap_or(true);
+    let legend_on = st.legend != crate::spec::LegendPosition::None;
+    // Tick labels in the person's number format
+    let fmt = |v: f64, auto: &str| -> String {
+        match st.number_format {
+            crate::spec::NumberFormat::Auto => auto.to_string(),
+            crate::spec::NumberFormat::Plain => crate::scale::format_number(v, st.decimals.unwrap_or(2)),
+            crate::spec::NumberFormat::Scientific => format!("{:.*e}", st.decimals.unwrap_or(1), v),
+        }
+    };
     // The y scale first: its tick labels set the left margin
     let mut ys: Vec<f64> = Vec::new();
     for layer in &built.layers {
@@ -66,10 +83,10 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
     let top = 14.0 + title_band + bracket_band;
     let bottom = figure.height - (size * 2.0 + 10.0 + size * 1.8);
     let y_probe = Continuous::new(ys.iter().copied(), &figure.y, built.y_zero, (bottom, top));
-    let y_ticks = y_probe.ticks(6);
+    let y_ticks: Vec<(f64, String)> = y_probe.ticks(st.ticks.unwrap_or(6).clamp(2, 20)).into_iter().map(|(v, l)| (v, fmt(v, &l))).collect();
     let widest = y_ticks.iter().map(|t| text_width(&t.1, size)).fold(0.0, f64::max);
     let left = 10.0 + size * 1.6 + 8.0 + widest + 6.0;
-    let legend_width = if built.colors.is_empty() {
+    let legend_width = if built.colors.is_empty() || !legend_on {
         0.0
     } else {
         let longest =
@@ -98,23 +115,33 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
     // Grid and axes: horizontal grid lines only, the panel unboxed
     for (value, label) in &y_ticks {
         let py = y.map(*value);
-        shapes.push(segment((left, py), (right, py), theme.grid, 1.0));
-        shapes.push(text(left - 6.0, py + size * 0.35, label, size, theme.muted, Anchor::End));
+        if show_grid {
+            shapes.push(segment((left, py), (right, py), theme.grid, 1.0));
+        }
+        shapes.push(text(left - 6.0, py + size * 0.35, label, size, &muted, Anchor::End));
     }
-    shapes.push(segment((left, bottom), (right, bottom), theme.axis, 1.0));
+    if show_axes {
+        shapes.push(segment((left, bottom), (right, bottom), &axis_col, 1.0));
+        shapes.push(segment((left, bottom), (left, top), &axis_col, 1.0));
+    }
     match &x {
         XScale::Bands(d) => {
             for (i, level) in d.levels.iter().enumerate() {
                 let px = d.center(i);
-                shapes.push(segment((px, bottom), (px, bottom + 4.0), theme.axis, 1.0));
-                shapes.push(text(px, bottom + 6.0 + size, level, size, theme.muted, Anchor::Middle));
+                if show_axes {
+                    shapes.push(segment((px, bottom), (px, bottom + 4.0), &axis_col, 1.0));
+                }
+                shapes.push(text(px, bottom + 6.0 + size, level, size, &muted, Anchor::Middle));
             }
         }
         XScale::Line(c) => {
             for (value, label) in c.ticks(7) {
                 let px = c.map(value);
-                shapes.push(segment((px, bottom), (px, bottom + 4.0), theme.axis, 1.0));
-                shapes.push(text(px, bottom + 6.0 + size, &label, size, theme.muted, Anchor::Middle));
+                let label = fmt(value, &label);
+                if show_axes {
+                    shapes.push(segment((px, bottom), (px, bottom + 4.0), &axis_col, 1.0));
+                }
+                shapes.push(text(px, bottom + 6.0 + size, &label, size, &muted, Anchor::Middle));
             }
         }
     }
@@ -124,7 +151,7 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
         figure.height - 10.0,
         &built.x_title,
         size * 1.05,
-        theme.text,
+        &fg,
         Anchor::Middle,
     ));
     shapes.push(Shape::Text {
@@ -132,7 +159,7 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
         y: (top + bottom) / 2.0,
         text: built.y_title.clone(),
         size: size * 1.05,
-        color: theme.text.into(),
+        color: fg.clone(),
         anchor: Anchor::Middle,
         rotate: -90.0,
         bold: false,
@@ -143,7 +170,7 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
             y: 14.0 + theme.title_size,
             text: title.clone(),
             size: theme.title_size,
-            color: theme.text.into(),
+            color: fg.clone(),
             anchor: Anchor::Start,
             rotate: 0.0,
             bold: true,
@@ -155,16 +182,16 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
     for layer in &built.layers {
         let fill = |m: &Mark| -> String {
             match (m.color, &layer.style.color) {
-                (Some(i), _) => theme.color(i).to_string(),
+                (Some(i), _) => pick(i).to_string(),
                 (None, Some(c)) => c.clone(),
-                (None, None) => theme.color(0).to_string(),
+                (None, None) => pick(0).to_string(),
             }
         };
         let alpha = layer.style.alpha;
         match layer.geom {
             Geom::Point => {
                 for m in &layer.marks {
-                    let r = layer.style.size.unwrap_or(theme.point_radius);
+                    let r = layer.style.size.unwrap_or(theme.point_radius) * st.point_scale.unwrap_or(1.0).clamp(0.2, 5.0);
                     shapes.push(Shape::Circle {
                         cx: x.px(m),
                         cy: y.map(m.y),
@@ -186,9 +213,9 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
                 for (_, color, mut points) in groups {
                     points.sort_by(|a, b| a.0.total_cmp(&b.0));
                     let stroke = color
-                        .map(|i| theme.color(i).to_string())
+                        .map(|i| pick(i).to_string())
                         .or(layer.style.color.clone())
-                        .unwrap_or(theme.color(0).into());
+                        .unwrap_or(pick(0).into());
                     shapes.push(Shape::Line {
                         points,
                         stroke,
@@ -303,10 +330,10 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
                 Some(data_y) => y.map(data_y),
                 None => top - 8.0 - (idx as f64) * step,
             };
-            shapes.push(segment((x0, by + tick), (x0, by), theme.text, 1.1));
-            shapes.push(segment((x0, by), (x1, by), theme.text, 1.1));
-            shapes.push(segment((x1, by), (x1, by + tick), theme.text, 1.1));
-            shapes.push(text((x0 + x1) / 2.0, by - 4.0, &br.label, size * 0.95, theme.text, Anchor::Middle));
+            shapes.push(segment((x0, by + tick), (x0, by), &fg, 1.1));
+            shapes.push(segment((x0, by), (x1, by), &fg, 1.1));
+            shapes.push(segment((x1, by), (x1, by + tick), &fg, 1.1));
+            shapes.push(text((x0 + x1) / 2.0, by - 4.0, &br.label, size * 0.95, &fg, Anchor::Middle));
         }
     }
 
@@ -335,14 +362,14 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
                 py0 + strip_h * 0.72,
                 &panel.label,
                 size * 0.9,
-                theme.text,
+                &fg,
                 Anchor::Middle,
             ));
         }
     }
 
     // The legend: swatches and levels, to the right of the panel
-    if !built.colors.is_empty() {
+    if !built.colors.is_empty() && legend_on {
         let lx = right + 18.0;
         let mut ly = top + size;
         if let Some(title) = &built.color_title {
@@ -351,7 +378,7 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
                 y: ly,
                 text: title.clone(),
                 size,
-                color: theme.text.into(),
+                color: fg.clone(),
                 anchor: Anchor::Start,
                 rotate: 0.0,
                 bold: true,
@@ -363,10 +390,10 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
                 cx: lx + 5.0,
                 cy: ly - size * 0.35,
                 r: 5.0,
-                fill: theme.color(i).into(),
+                fill: pick(i).into(),
                 opacity: 0.9,
             });
-            shapes.push(text(lx + 16.0, ly, level, size, theme.muted, Anchor::Start));
+            shapes.push(text(lx + 16.0, ly, level, size, &muted, Anchor::Start));
             ly += size * 1.5;
         }
     }
@@ -374,7 +401,7 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
     Scene {
         width: figure.width,
         height: figure.height,
-        background: theme.background.into(),
+        background: st.background.clone().unwrap_or_else(|| theme.background.to_string()),
         font_family: theme.font_family.into(),
         shapes,
     }

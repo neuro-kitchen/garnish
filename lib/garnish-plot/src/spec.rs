@@ -249,6 +249,64 @@ pub enum ThemeName {
     Minimal,
 }
 
+/// How numbers on the axes are written.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NumberFormat {
+    /// Plain, with the decimals the step needs.
+    #[default]
+    Auto,
+    /// Plain, with a fixed number of decimals.
+    Plain,
+    /// Scientific (1.2e3).
+    Scientific,
+}
+
+/// Where the colour legend goes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LegendPosition {
+    #[default]
+    Right,
+    None,
+}
+
+/// A figure's look beyond its theme: what a person sets per plot (each field left out keeps the
+/// theme's).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlotStyle {
+    /// The background (`#ffffff`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+    /// Text and axis colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foreground: Option<String>,
+    /// Horizontal grid lines (on by default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid: Option<bool>,
+    /// The axis lines and tick marks (on by default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub axis_lines: Option<bool>,
+    /// About how many ticks on the y axis (6 by default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticks: Option<usize>,
+    /// How tick numbers are written.
+    #[serde(default)]
+    pub number_format: NumberFormat,
+    /// Decimals for `Plain` and `Scientific`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decimals: Option<usize>,
+    /// Where the legend goes.
+    #[serde(default)]
+    pub legend: LegendPosition,
+    /// Text size, as a factor of the theme's (1 by default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_scale: Option<f64>,
+    /// Point size, as a factor of the theme's (1 by default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub point_scale: Option<f64>,
+}
+
 /// A figure.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Figure {
@@ -268,6 +326,12 @@ pub struct Figure {
     /// Optional multi-panel faceting (`facet_wrap` / `facet_grid`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub facet: Option<Facet>,
+    /// The look a person set (background, grid, ticks, number format, legend, sizes).
+    #[serde(default)]
+    pub style: PlotStyle,
+    /// The colours of the colour levels, in order (empty: the theme's palette).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub palette: Vec<String>,
     /// Optional significance brackets drawn above groups.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub brackets: Vec<Bracket>,
@@ -297,6 +361,8 @@ impl Default for Figure {
             labels: Labels::default(),
             theme: ThemeName::default(),
             facet: None,
+            style: PlotStyle::default(),
+            palette: Vec::new(),
             brackets: Vec::new(),
             width: default_width(),
             height: default_height(),
