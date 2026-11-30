@@ -1,0 +1,24 @@
+[package]
+name = "garnish-cluster"
+description = "Device-resident clustering and density estimation for garnish on CubeCL: k-means, E-Means, HDBSCAN, GMM (BIC), Louvain bipartite clustering, k-NN, density peaks, KDE dip-test merging"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["garnish-linalg/wgpu", "cubecl/wgpu"]
+cpu = ["garnish-linalg/cpu", "cubecl/cpu"]
+cuda = ["garnish-linalg/cuda", "cubecl/cuda"]
+hip = ["garnish-linalg/hip", "cubecl/hip"]
+
+[dependencies]
+garnish-core = { workspace = true, features = ["compute"] }
+garnish-linalg = { workspace = true, default-features = false }
+cubecl.workspace = true
+rayon.workspace = true
+serde.workspace = true
+tracing.workspace = true

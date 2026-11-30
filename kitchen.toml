@@ -18,7 +18,7 @@ profile = "validate"
 [[layers]]
 name = "libraries"
 # lib/: pure algorithms, tables, formats and plotting (kitchen-compute only; never kitchen-* or gpui)
-crates = ["garnish-core", "garnish-io", "garnish-ops", "garnish-plot"]
+crates = ["garnish-core", "garnish-io", "garnish-ops", "garnish-linalg", "garnish-cluster", "garnish-plot"]
 forbid = ["kitchen-", "gpui", "garnish-app"]
 allow = ["kitchen-compute"]
 
