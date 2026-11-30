@@ -29,6 +29,7 @@ use kitchen_contract::{OpSpec, ParamSpec, ParamValue, PortSpec};
 
 mod exec;
 pub mod guide;
+pub mod roles;
 
 pub use exec::execute;
 
