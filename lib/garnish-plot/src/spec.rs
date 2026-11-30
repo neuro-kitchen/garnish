@@ -58,6 +58,8 @@ pub enum Geom {
     ErrorBar,
     /// Median, quartiles, whiskers to 1.5 IQR, outliers.
     BoxPlot,
+    /// Kernel density violin plot per group.
+    Violin,
     /// Counts of x in bins.
     Histogram,
 }
@@ -90,6 +92,15 @@ pub enum Stat {
     Bin { bins: usize },
     /// The five numbers of a box plot, and the outliers.
     BoxPlot,
+    /// Gaussian kernel density estimate along y (for violin plots).
+    Density {
+        #[serde(default = "default_density_points")]
+        points: usize,
+    },
+}
+
+fn default_density_points() -> usize {
+    48
 }
 
 impl Geom {
@@ -100,6 +111,7 @@ impl Geom {
             Geom::Point | Geom::Line => Stat::Identity,
             Geom::Bar | Geom::ErrorBar => Stat::Summary { interval: Interval::MeanSem },
             Geom::BoxPlot => Stat::BoxPlot,
+            Geom::Violin => Stat::Density { points: default_density_points() },
             Geom::Histogram => Stat::Bin { bins: 30 },
         }
     }
@@ -196,13 +208,45 @@ pub struct Labels {
     pub color: Option<String>,
 }
 
-/// The built-in looks (`crate::theme`).
+/// A significance bracket annotation comparing two x levels (e.g. `wt` vs `ko`, `"**"` or `"p = 0.004"`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bracket {
+    pub start: String,
+    pub end: String,
+    pub label: String,
+    /// Explicit y position in data units; `None` stacks automatically above the data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<f64>,
+}
+
+/// Multi-panel faceting (`facet_wrap` or `facet_grid`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "facet", rename_all = "snake_case")]
+pub enum Facet {
+    Wrap {
+        by: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ncol: Option<usize>,
+    },
+    Grid {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rows: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cols: Option<String>,
+    },
+}
+
+/// The built-in looks (`crate::theme`), including journal publication presets.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemeName {
     #[default]
     Light,
     Dark,
+    Nature,
+    Science,
+    Cell,
+    Minimal,
 }
 
 /// A figure.
@@ -221,6 +265,12 @@ pub struct Figure {
     pub labels: Labels,
     #[serde(default)]
     pub theme: ThemeName,
+    /// Optional multi-panel faceting (`facet_wrap` / `facet_grid`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facet: Option<Facet>,
+    /// Optional significance brackets drawn above groups.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub brackets: Vec<Bracket>,
     /// Size in pixels (CSS pixels; 1/96 inch on paper).
     #[serde(default = "default_width")]
     pub width: f64,
@@ -246,6 +296,8 @@ impl Default for Figure {
             y: ScaleSpec::default(),
             labels: Labels::default(),
             theme: ThemeName::default(),
+            facet: None,
+            brackets: Vec::new(),
             width: default_width(),
             height: default_height(),
         }

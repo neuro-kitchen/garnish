@@ -33,7 +33,7 @@ pub mod theme;
 
 pub use build::{Built, build};
 pub use error::{PlotError, PlotResult};
-pub use spec::{Aes, Figure, Geom, Interval, Layer, Position, Stat, ThemeName};
+pub use spec::{Aes, Bracket, Facet, Figure, Geom, Interval, Layer, Position, Stat, ThemeName};
 
 use garnish_io::Formats;
 

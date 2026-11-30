@@ -72,8 +72,29 @@ pub fn geom_errorbar() -> Layer {
 pub fn geom_boxplot() -> Layer {
     layer(Geom::BoxPlot)
 }
+pub fn geom_violin() -> Layer {
+    layer(Geom::Violin)
+}
 pub fn geom_histogram(bins: usize) -> Layer {
     Layer { stat: Some(Stat::Bin { bins }), ..layer(Geom::Histogram) }
+}
+
+/// Format a p-value as standard significance stars (`"***"`, `"**"`, `"*"`, `"ns"`).
+pub fn stars(p: f64) -> &'static str {
+    if p < 0.001 {
+        "***"
+    } else if p < 0.01 {
+        "**"
+    } else if p < 0.05 {
+        "*"
+    } else {
+        "ns"
+    }
+}
+
+/// A significance bracket comparing x levels `start` and `end` with `label`.
+pub fn bracket(start: &str, end: &str, label: &str) -> Bracket {
+    Bracket { start: start.into(), end: end.into(), label: label.into(), y: None }
 }
 
 /// Means with an interval, drawn by `geom` (points, bars, error bars).
@@ -158,6 +179,18 @@ impl Figure {
     }
     pub fn theme(mut self, theme: ThemeName) -> Self {
         self.theme = theme;
+        self
+    }
+    pub fn facet_wrap(mut self, by: &str, ncol: Option<usize>) -> Self {
+        self.facet = Some(Facet::Wrap { by: by.into(), ncol });
+        self
+    }
+    pub fn facet_grid(mut self, rows: Option<&str>, cols: Option<&str>) -> Self {
+        self.facet = Some(Facet::Grid { rows: rows.map(Into::into), cols: cols.map(Into::into) });
+        self
+    }
+    pub fn add_bracket(mut self, bracket: Bracket) -> Self {
+        self.brackets.push(bracket);
         self
     }
     pub fn size(mut self, width: f64, height: f64) -> Self {
