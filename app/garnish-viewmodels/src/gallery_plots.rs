@@ -368,8 +368,8 @@ fn render_matrix(view: &StatViewDoc, t: &Table, dark: bool, palette: &[String]) 
         .collect();
     let k = cols.len();
     let (mut scene, fg, _) = base_scene(dark, 640.0, 340.0);
-    let (pad_l, pad_t) = (110.0, 26.0);
-    let side = ((340.0 - pad_t - 48.0).min(640.0 - pad_l - 30.0)) / k as f64;
+    let (pad_l, pad_t): (f64, f64) = (110.0, 26.0);
+    let side = (340.0_f64 - pad_t - 48.0).min(640.0_f64 - pad_l - 30.0) / k as f64;
     let pos_col = pal_color(palette, 0);
     let neg_col = pal_color(palette, 2);
 
