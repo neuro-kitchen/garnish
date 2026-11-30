@@ -7,6 +7,9 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ### Added
 
+- **Extended figures** (`garnish-plot`): violin plots (`Geom::Violin` + `Stat::Density` Gaussian
+  KDE), multi-panel facets (`facet_wrap`, `facet_grid`), significance brackets (`Bracket`, `stars`),
+  and journal publication themes (`Nature`, `Science`, `Cell`, `Minimal`).
 - **Extended statistics** (`garnish-ops`): Tukey's HSD (studentized range quadrature) and Dunn's
   post-hoc tests, exact small-sample Mann–Whitney U and Wilcoxon signed-rank tests, normality tests
   (Shapiro–Wilk, 1-sample and 2-sample Kolmogorov–Smirnov), two-way and repeated-measures ANOVA

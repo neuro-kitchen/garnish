@@ -58,7 +58,12 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
         }
     }
     let title_band = if figure.labels.title.is_some() { theme.title_size * 2.2 } else { 0.0 };
-    let top = 14.0 + title_band;
+    let bracket_band = if figure.brackets.is_empty() {
+        0.0
+    } else {
+        (figure.brackets.len() as f64) * (size * 1.9) + 6.0
+    };
+    let top = 14.0 + title_band + bracket_band;
     let bottom = figure.height - (size * 2.0 + 10.0 + size * 1.8);
     let y_probe = Continuous::new(ys.iter().copied(), &figure.y, built.y_zero, (bottom, top));
     let y_ticks = y_probe.ticks(6);
@@ -254,6 +259,85 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
                     }
                 }
             }
+            Geom::Violin => {
+                for m in &layer.marks {
+                    let Some(v) = &m.violin else { continue };
+                    let (px, half_w) = (x.px(m), x.width(m.width) / 2.0);
+                    let color = fill(m);
+                    let mut pts = Vec::with_capacity(v.samples.len() * 2);
+                    for &(yv, dens) in &v.samples {
+                        pts.push((px + dens * half_w, y.map(yv)));
+                    }
+                    for &(yv, dens) in v.samples.iter().rev() {
+                        pts.push((px - dens * half_w, y.map(yv)));
+                    }
+                    shapes.push(Shape::Polygon {
+                        points: pts,
+                        fill: color.clone(),
+                        opacity: alpha.unwrap_or(0.35),
+                        stroke: Some((color.clone(), 1.2)),
+                    });
+                    let med_y = y.map(v.median);
+                    shapes.push(segment((px - half_w * 0.4, med_y), (px + half_w * 0.4, med_y), &color, 2.0));
+                }
+            }
+        }
+    }
+
+    // Significance brackets above discrete x levels
+    if !figure.brackets.is_empty()
+        && let XScale::Bands(ref d) = x
+    {
+        let step = size * 1.9;
+        let tick = (size * 0.45).max(4.0);
+        for (idx, br) in figure.brackets.iter().enumerate() {
+            let (Some(i0), Some(i1)) = (
+                d.levels.iter().position(|l| l == &br.start),
+                d.levels.iter().position(|l| l == &br.end),
+            ) else {
+                continue;
+            };
+            let x0 = d.center(i0);
+            let x1 = d.center(i1);
+            let by = match br.y {
+                Some(data_y) => y.map(data_y),
+                None => top - 8.0 - (idx as f64) * step,
+            };
+            shapes.push(segment((x0, by + tick), (x0, by), theme.text, 1.1));
+            shapes.push(segment((x0, by), (x1, by), theme.text, 1.1));
+            shapes.push(segment((x1, by), (x1, by + tick), theme.text, 1.1));
+            shapes.push(text((x0 + x1) / 2.0, by - 4.0, &br.label, size * 0.95, theme.text, Anchor::Middle));
+        }
+    }
+
+    // Multi-panel facet strip labels (when built.panels is populated)
+    if !built.panels.is_empty() {
+        let gap = 14.0;
+        let cols = built.facet_cols.max(1);
+        let rows = built.facet_rows.max(1);
+        let panel_w = ((right - left) - gap * (cols - 1) as f64) / cols as f64;
+        let panel_h = ((bottom - top) - gap * (rows - 1) as f64) / rows as f64;
+        let strip_h = size * 1.5;
+        for panel in &built.panels {
+            let px0 = left + panel.col as f64 * (panel_w + gap);
+            let py0 = top + panel.row as f64 * (panel_h + gap);
+            shapes.push(Shape::Rect {
+                x: px0,
+                y: py0,
+                width: panel_w,
+                height: strip_h,
+                fill: theme.grid.into(),
+                opacity: 0.9,
+                stroke: Some((theme.axis.into(), 0.7)),
+            });
+            shapes.push(text(
+                px0 + panel_w / 2.0,
+                py0 + strip_h * 0.72,
+                &panel.label,
+                size * 0.9,
+                theme.text,
+                Anchor::Middle,
+            ));
         }
     }
 

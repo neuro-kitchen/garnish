@@ -73,6 +73,20 @@ pub fn to_svg(scene: &Scene, metadata: Option<&str>) -> String {
                     n(*opacity)
                 );
             }
+            Shape::Polygon { points, fill, opacity, stroke } => {
+                let pts: Vec<String> = points.iter().map(|(x, y)| format!("{},{}", n(*x), n(*y))).collect();
+                let stroke = stroke
+                    .as_ref()
+                    .map(|(c, w)| format!(r#" stroke="{}" stroke-width="{}""#, escape(c), n(*w)))
+                    .unwrap_or_default();
+                let _ = writeln!(
+                    out,
+                    r#"<polygon points="{}" fill="{}" fill-opacity="{}"{stroke}/>"#,
+                    pts.join(" "),
+                    escape(fill),
+                    n(*opacity)
+                );
+            }
             Shape::Text { x, y, text, size, color, anchor, rotate, bold } => {
                 let anchor = match anchor {
                     Anchor::Start => "start",

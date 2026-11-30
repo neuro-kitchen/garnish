@@ -35,6 +35,13 @@ pub enum Shape {
         fill: String,
         opacity: f64,
     },
+    /// A closed filled polygon (violins, ribbons).
+    Polygon {
+        points: Vec<(f64, f64)>,
+        fill: String,
+        opacity: f64,
+        stroke: Option<(String, f64)>,
+    },
     /// `rotate`: degrees, about the point (−90: reading upwards, for a y axis title).
     Text {
         x: f64,

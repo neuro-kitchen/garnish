@@ -9,7 +9,7 @@ use garnish_core::{ColumnData, Table};
 use garnish_ops::describe::{Describe, quantile_sorted, summarize};
 
 use crate::error::{PlotError, PlotResult};
-use crate::spec::{Aes, Figure, Geom, Interval, Layer, Position, Stat, Style};
+use crate::spec::{Aes, Facet, Figure, Geom, Interval, Layer, Position, Stat, Style};
 
 /// Where a mark sits along x.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -30,6 +30,13 @@ pub struct BoxStats {
     pub outliers: Vec<f64>,
 }
 
+/// A violin's Gaussian KDE curve: `(y, density)` normalized so max density = 1.0, plus median.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ViolinStats {
+    pub samples: Vec<(f64, f64)>,
+    pub median: f64,
+}
+
 /// One mark of a layer, in data units (offsets in bands for discrete x).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mark {
@@ -45,9 +52,10 @@ pub struct Mark {
     pub color: Option<usize>,
     /// What connects marks into a line.
     pub group: String,
-    /// Width as a share of the band (bars, boxes, caps).
+    /// Width as a share of the band (bars, boxes, violins, caps).
     pub width: f64,
     pub boxplot: Option<BoxStats>,
+    pub violin: Option<ViolinStats>,
 }
 
 /// A layer, computed.
@@ -56,6 +64,15 @@ pub struct BuiltLayer {
     pub geom: Geom,
     pub marks: Vec<Mark>,
     pub style: Style,
+}
+
+/// One panel in a faceted figure.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BuiltPanel {
+    pub label: String,
+    pub row: usize,
+    pub col: usize,
+    pub layers: Vec<BuiltLayer>,
 }
 
 /// How x is laid out across the figure.
@@ -71,6 +88,10 @@ pub struct Built {
     pub x: XKind,
     pub colors: Vec<String>,
     pub layers: Vec<BuiltLayer>,
+    /// Non-empty when `figure.facet` is set; each panel holds the subset's built layers.
+    pub panels: Vec<BuiltPanel>,
+    pub facet_rows: usize,
+    pub facet_cols: usize,
     pub x_title: String,
     pub y_title: String,
     pub color_title: Option<String>,
@@ -144,8 +165,69 @@ pub fn build(figure: &Figure, table: &Table) -> PlotResult<Built> {
     let layers = figure
         .layers
         .iter()
-        .map(|layer| build_layer(layer, &layer.aes.over(&figure.aes), table, &x, &colors))
+        .map(|layer| build_layer(layer, &layer.aes.over(&figure.aes), table, &x, &colors, None))
         .collect::<PlotResult<Vec<_>>>()?;
+
+    let (panels, facet_rows, facet_cols) = match &figure.facet {
+        None => (Vec::new(), 1, 1),
+        Some(Facet::Wrap { by, ncol }) => {
+            let f_labels = table.labels(by)?;
+            let f_levels = levels(&f_labels);
+            let count = f_levels.len().max(1);
+            let cols = ncol.unwrap_or_else(|| (count as f64).sqrt().ceil() as usize).max(1);
+            let rows_n = count.div_ceil(cols);
+            let mut panels = Vec::with_capacity(f_levels.len());
+            for (idx, level) in f_levels.iter().enumerate() {
+                let mask: Vec<bool> = f_labels.iter().map(|l| l == level).collect();
+                let panel_layers = figure
+                    .layers
+                    .iter()
+                    .map(|layer| build_layer(layer, &layer.aes.over(&figure.aes), table, &x, &colors, Some(&mask)))
+                    .collect::<PlotResult<Vec<_>>>()?;
+                panels.push(BuiltPanel {
+                    label: level.clone(),
+                    row: idx / cols,
+                    col: idx % cols,
+                    layers: panel_layers,
+                });
+            }
+            (panels, rows_n, cols)
+        }
+        Some(Facet::Grid { rows: row_col, cols: col_col }) => {
+            let r_labels = match row_col {
+                Some(c) => table.labels(c)?,
+                None => vec![String::new(); table.height()],
+            };
+            let c_labels = match col_col {
+                Some(c) => table.labels(c)?,
+                None => vec![String::new(); table.height()],
+            };
+            let r_levels = if row_col.is_some() { levels(&r_labels) } else { vec![String::new()] };
+            let c_levels = if col_col.is_some() { levels(&c_labels) } else { vec![String::new()] };
+            let mut panels = Vec::with_capacity(r_levels.len() * c_levels.len());
+            for (ri, rl) in r_levels.iter().enumerate() {
+                for (ci, cl) in c_levels.iter().enumerate() {
+                    let mask: Vec<bool> = (0..table.height())
+                        .map(|i| (row_col.is_none() || &r_labels[i] == rl) && (col_col.is_none() || &c_labels[i] == cl))
+                        .collect();
+                    let label = match (row_col.is_some(), col_col.is_some()) {
+                        (true, true) => format!("{rl} | {cl}"),
+                        (true, false) => rl.clone(),
+                        (false, true) => cl.clone(),
+                        (false, false) => String::new(),
+                    };
+                    let panel_layers = figure
+                        .layers
+                        .iter()
+                        .map(|layer| build_layer(layer, &layer.aes.over(&figure.aes), table, &x, &colors, Some(&mask)))
+                        .collect::<PlotResult<Vec<_>>>()?;
+                    panels.push(BuiltPanel { label, row: ri, col: ci, layers: panel_layers });
+                }
+            }
+            (panels, r_levels.len().max(1), c_levels.len().max(1))
+        }
+    };
+
     let first = figure.layers[0].aes.over(&figure.aes);
     let histogram = matches!(figure.layers[0].effective_stat(), Stat::Bin { .. });
     let y_title = figure.labels.y.clone().unwrap_or_else(|| match (&first.y, histogram) {
@@ -161,6 +243,9 @@ pub fn build(figure: &Figure, table: &Table) -> PlotResult<Built> {
         x,
         colors,
         layers,
+        panels,
+        facet_rows,
+        facet_cols,
     })
 }
 
@@ -174,7 +259,7 @@ struct Row {
     group: String,
 }
 
-fn rows(aes: &Aes, table: &Table, x: &XKind, colors: &[String]) -> PlotResult<Vec<Row>> {
+fn rows(aes: &Aes, table: &Table, x: &XKind, colors: &[String], mask: Option<&[bool]>) -> PlotResult<Vec<Row>> {
     let x_name = aes.x.as_deref().expect("checked");
     let (x_labels, x_numbers) = column(table, x_name)?;
     let y = match &aes.y {
@@ -198,6 +283,11 @@ fn rows(aes: &Aes, table: &Table, x: &XKind, colors: &[String]) -> PlotResult<Ve
     };
     let mut out = Vec::with_capacity(table.height());
     for row in 0..table.height() {
+        if let Some(m) = mask
+            && !m[row]
+        {
+            continue;
+        }
         let xv = match x {
             XKind::Continuous => match x_numbers.as_ref().and_then(|n| n[row]) {
                 Some(v) => XValue::Number(v),
@@ -229,11 +319,18 @@ fn key(row: &Row) -> (i64, u64, Option<usize>) {
 }
 
 fn mark(x: XValue, y: f64, color: Option<usize>, group: String) -> Mark {
-    Mark { x, x_offset: 0.0, x_end: None, y, ymin: None, ymax: None, color, group, width: 0.0, boxplot: None }
+    Mark { x, x_offset: 0.0, x_end: None, y, ymin: None, ymax: None, color, group, width: 0.0, boxplot: None, violin: None }
 }
 
-fn build_layer(layer: &Layer, aes: &Aes, table: &Table, x: &XKind, colors: &[String]) -> PlotResult<BuiltLayer> {
-    let rows = rows(aes, table, x, colors)?;
+fn build_layer(
+    layer: &Layer,
+    aes: &Aes,
+    table: &Table,
+    x: &XKind,
+    colors: &[String],
+    mask: Option<&[bool]>,
+) -> PlotResult<BuiltLayer> {
+    let rows = rows(aes, table, x, colors, mask)?;
     let mut marks = match layer.effective_stat() {
         Stat::Identity => rows
             .into_iter()
@@ -330,17 +427,70 @@ fn build_layer(layer: &Layer, aes: &Aes, table: &Table, x: &XKind, colors: &[Str
             }
             marks
         }
+        Stat::Density { points } => {
+            let mut groups: BTreeMap<(i64, u64, Option<usize>), (XValue, Option<usize>, Vec<f64>)> = BTreeMap::new();
+            for r in rows {
+                let entry = groups.entry(key(&r)).or_insert_with(|| (r.x, r.color, Vec::new()));
+                if let Some(y) = r.y {
+                    entry.2.push(y);
+                }
+            }
+            let n_pts = points.max(8);
+            let mut marks = Vec::new();
+            for (_, (xv, color, mut values)) in groups {
+                if values.is_empty() {
+                    continue;
+                }
+                values.sort_by(f64::total_cmp);
+                let median = quantile_sorted(&values, 0.5);
+                let lo = values[0];
+                let hi = values[values.len() - 1];
+                let n = values.len() as f64;
+                let mean_v = values.iter().sum::<f64>() / n;
+                let sd = if values.len() > 1 {
+                    (values.iter().map(|v| (v - mean_v).powi(2)).sum::<f64>() / (n - 1.0)).sqrt()
+                } else {
+                    0.0
+                };
+                // Silverman's rule of thumb bandwidth
+                let bw = (1.06 * sd * n.powf(-0.2)).max((hi - lo) * 0.05).max(1e-6);
+                let span_lo = lo;
+                let span_hi = if hi > lo { hi } else { lo + 1.0 };
+                let step = (span_hi - span_lo) / (n_pts - 1) as f64;
+                let mut raw: Vec<(f64, f64)> = (0..n_pts)
+                    .map(|i| {
+                        let yv = span_lo + i as f64 * step;
+                        let dens: f64 = values
+                            .iter()
+                            .map(|&v| (-0.5 * ((yv - v) / bw).powi(2)).exp())
+                            .sum::<f64>();
+                        (yv, dens)
+                    })
+                    .collect();
+                let peak = raw.iter().map(|(_, d)| *d).fold(0.0_f64, f64::max).max(1e-12);
+                for (_, d) in &mut raw {
+                    *d /= peak;
+                }
+                marks.push(Mark {
+                    ymin: Some(span_lo),
+                    ymax: Some(span_hi),
+                    violin: Some(ViolinStats { samples: raw, median }),
+                    ..mark(xv, median, color, String::new())
+                });
+            }
+            marks
+        }
     };
     // Widths, then the position
     let base_width = layer.style.width.unwrap_or(match layer.geom {
-        Geom::Bar | Geom::BoxPlot => 0.7,
+        Geom::Bar | Geom::BoxPlot | Geom::Violin => 0.7,
         Geom::ErrorBar => 0.25,
         _ => 0.0,
     });
     for m in &mut marks {
         m.width = base_width;
     }
-    let dodges = matches!(layer.geom, Geom::Bar | Geom::ErrorBar | Geom::BoxPlot)
+    let dodges = matches!(layer.geom, Geom::Bar | Geom::ErrorBar | Geom::BoxPlot | Geom::Violin)
         && aes.color.is_some()
         && aes.color != aes.x
         && matches!(x, XKind::Discrete(_));
