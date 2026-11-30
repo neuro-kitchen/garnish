@@ -8,7 +8,7 @@ use garnish::ops::correlation::{linear_regression, pearson, spearman};
 use garnish::ops::describe::{Describe, summarize};
 use garnish::ops::dist::Alternative;
 use garnish::ops::result::TestResult;
-use garnish::ops::{anova, nonparametric, ttest};
+use garnish::ops::{anova as anova_ops, nonparametric, ttest};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -113,7 +113,7 @@ pub fn ttest_rel<'py>(
 pub fn anova(py: Python<'_>, groups: Vec<Vec<f64>>) -> PyResult<Bound<'_, PyDict>> {
     let groups: Vec<Vec<f64>> = groups.into_iter().map(finite).collect();
     let slices: Vec<&[f64]> = groups.iter().map(Vec::as_slice).collect();
-    result_dict(py, &anova::one_way(&slices).map_err(error)?)
+    result_dict(py, &anova_ops::one_way(&slices).map_err(error)?)
 }
 
 /// Mann–Whitney U (asymptotic, tie and continuity corrected), as SciPy's `mannwhitneyu`.

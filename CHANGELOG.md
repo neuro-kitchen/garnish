@@ -24,9 +24,17 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 - **Python**: `garnish.ops` in SciPy's names; `garnish.plot` in plotnine's style, drawn in Rust,
   shown in Jupyter and marimo.
 
+### Changed
+
+- **Cleaned workspace tree for the new kitchen/kitchen-compute standard** (decision 0018, amended):
+  moved pure library crates (`garnish`, `garnish-core`, `garnish-io`, `garnish-ops`, `garnish-plot`)
+  into `lib/`, removed pre-standard boilerplate crates (`serve/`, `hub/`, `engine/`, `plugins/`,
+  `app/garnish-mcp`, `app/garnish-app*`), updated `Cargo.toml` to `resolver = "3"`, and added
+  per-layer `forbid`/`allow` checks in `kitchen.toml` + `xtask`.
+
 ### Not yet
 
 - Tukey's and Dunn's post hoc tests, exact small-sample rank tests, normality tests, two-way and
   repeated-measures ANOVA, curve fitting, survival; violins, facets and significance brackets;
-  the interactive (GPUI) figure view; reading `kitchen-artifacts` provenance with the tables.
-- Nothing is built or tested yet: v0.0.1 was written without a build step.
+  the interactive (GPUI) figure view; wiring `domain/` and `app/` onto `kitchen` (`kitchen-contract`,
+  `kitchen-engine`, `kitchen-store`, `kitchen-client`, `kitchen-shell`) and `kitchen-compute`.

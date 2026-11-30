@@ -1,6 +1,6 @@
 [package]
 name = "garnish-cli"
-description = "garnish from the command line: describe, test, plot, run analyses, and the agents' tools (MCP)"
+description = "garnish from the command line: describe, test, plot"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -18,12 +18,9 @@ default = []
 [dependencies]
 garnish.workspace = true
 # Figures, with their PDF and PNG export
-garnish-plot = { workspace = true, features = ["run", "pdf", "png"] }
-garnish-mcp.workspace = true
+garnish-plot = { workspace = true, features = ["pdf", "png"] }
 anyhow.workspace = true
 clap.workspace = true
 serde_json.workspace = true
-toml.workspace = true
-tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

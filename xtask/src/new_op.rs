@@ -26,7 +26,7 @@ pub fn create(root: &Path, name: &str) -> TaskResult {
     }
     let config = Kitchen::load(root)?;
     let px = &config.project.prefix;
-    let ops = root.join("crates").join(format!("{px}-ops"));
+    let ops = root.join("lib").join(format!("{px}-ops"));
     let module = ops.join("src").join(name);
     if module.exists() {
         return Err(format!("{} exists already", module.display()));
