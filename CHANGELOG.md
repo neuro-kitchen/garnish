@@ -7,6 +7,9 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ### Added
 
+- **Additional table formats** (`garnish-io`, `garnish-formats`): added Arrow IPC / Feather
+  (`.ipc`, `.arrow`, `.feather`), JSON (`.json`), NDJSON (`.ndjson`, `.jsonl`), and columnar Zarr
+  v2/v3 groups (`.zarr`) with full `<table>.columns.json` metadata sidecar support.
 - **Python bindings** (`garnish-py-core`, `garnish`): exposed new statistics (`shapiro`,
   `ks_1samp_normal`, `ks_2samp`, `mannwhitneyu_exact`, `wilcoxon_exact`, `tukey_hsd`, `dunn`,
   `poly_fit`, `kaplan_meier`, `log_rank`), GPU/CPU `pca`, `kmeans`, and `hdbscan`, `@garnish.op`
