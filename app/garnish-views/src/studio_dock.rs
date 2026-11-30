@@ -27,13 +27,37 @@ use crate::{SharedVm, plot_canvas};
 /// A plot kind's icon in the dialog and the tab.
 pub fn kind_icon(kind: StatPlotKind) -> IconName {
     match kind {
-        StatPlotKind::Histogram => IconName::ChartColumn,
-        StatPlotKind::Box => IconName::ChartCandlestick,
-        StatPlotKind::Violin => IconName::ChartSpline,
-        StatPlotKind::Strip => IconName::ChartNoAxesCombined,
-        StatPlotKind::Scatter => IconName::ChartScatter,
-        StatPlotKind::Bar => IconName::ChartColumnBig,
-        StatPlotKind::Line => IconName::ChartLine,
+        StatPlotKind::Histogram | StatPlotKind::Waffle => IconName::ChartColumn,
+        StatPlotKind::Box | StatPlotKind::Lollipop => IconName::ChartCandlestick,
+        StatPlotKind::Violin
+        | StatPlotKind::Density
+        | StatPlotKind::Ridgeline
+        | StatPlotKind::Area
+        | StatPlotKind::StackedArea
+        | StatPlotKind::Streamchart => IconName::ChartSpline,
+        StatPlotKind::Beeswarm
+        | StatPlotKind::Parallel
+        | StatPlotKind::Radar
+        | StatPlotKind::Dendrogram
+        | StatPlotKind::Network
+        | StatPlotKind::Sankey
+        | StatPlotKind::Chord
+        | StatPlotKind::Arc
+        | StatPlotKind::EdgeBundling => IconName::ChartNoAxesCombined,
+        StatPlotKind::Scatter
+        | StatPlotKind::Bubble
+        | StatPlotKind::Qq
+        | StatPlotKind::Density2d
+        | StatPlotKind::CircularPacking
+        | StatPlotKind::Wordcloud => IconName::ChartScatter,
+        StatPlotKind::Bar
+        | StatPlotKind::GroupedStackedBar
+        | StatPlotKind::CircularBar
+        | StatPlotKind::Treemap
+        | StatPlotKind::Pie
+        | StatPlotKind::Doughnut => IconName::ChartColumnBig,
+        StatPlotKind::Heatmap | StatPlotKind::Correlogram => IconName::Table,
+        StatPlotKind::Line | StatPlotKind::ConnectedScatter | StatPlotKind::TimeSeries => IconName::ChartLine,
     }
 }
 
@@ -118,11 +142,26 @@ impl StudioDock {
         cx.notify();
     }
 
-    /// The plot kinds the dialog offers: every kind (free plots), or the selected analysis's.
+    /// The plot kinds the dialog offers: every R Graph Gallery plot, with the selected analysis's
+    /// recommended plots listed first in Statistics.
     fn kinds(&self, cx: &gpui::App) -> Vec<StatPlotKind> {
         match self.scope {
             Scope::Free => StatPlotKind::ALL.to_vec(),
-            Scope::Analysis => self.wb.read(cx).vm.selected_analysis().map(|a| garnish_viewmodels::analysis::plot_kinds(&a.op)).unwrap_or_default(),
+            Scope::Analysis => {
+                let mut out = self
+                    .wb
+                    .read(cx)
+                    .vm
+                    .selected_analysis()
+                    .map(|a| garnish_viewmodels::analysis::plot_kinds(&a.op))
+                    .unwrap_or_default();
+                for kind in StatPlotKind::ALL {
+                    if !out.contains(&kind) {
+                        out.push(kind);
+                    }
+                }
+                out
+            }
         }
     }
 
@@ -210,11 +249,11 @@ impl StudioDock {
                     Some(a) => vm.analysis_result(a),
                     None => vm.view_result(id),
                 };
-                let line = match result {
-                    Some(Ok(e)) => (e.headline.clone(), color::text()),
-                    Some(Err(e)) => (format!("Failed: {e}"), color::danger()),
-                    None if analysis.is_some() => ("Not run yet: Run on the left".to_string(), color::text_muted()),
-                    None => ("No test run yet".to_string(), color::text_muted()),
+                let footer = match result {
+                    Some(Ok(e)) => Some((e.headline.clone(), color::text())),
+                    Some(Err(e)) => Some((format!("Failed: {e}"), color::danger())),
+                    None if analysis.is_some() => Some(("Not run yet — press Run on the left".to_string(), color::text_muted())),
+                    None => None,
                 };
                 let wb = self.wb.clone();
                 gpui::prelude::FluentBuilder::when(
@@ -230,7 +269,20 @@ impl StudioDock {
                             });
                         })
                         .child(div().flex_1().min_h_0().p(px(theme::XS)).child(plot))
-                        .child(div().flex_none().px(px(theme::MD)).py(px(5.0)).bg(color::raised()).border_t_1().border_color(color::border()).text_xs().font_family(theme::fonts::MONO).text_color(line.1).truncate().child(line.0)),
+                        .children(footer.map(|(text, fg)| {
+                            div()
+                                .flex_none()
+                                .px(px(theme::MD))
+                                .py(px(5.0))
+                                .bg(color::raised())
+                                .border_t_1()
+                                .border_color(color::border())
+                                .text_xs()
+                                .font_family(theme::fonts::MONO)
+                                .text_color(fg)
+                                .truncate()
+                                .child(text)
+                        })),
                     selected,
                     |d| d.border_t_2().border_color(color::accent_mark()),
                 )
@@ -324,8 +376,16 @@ impl Panel for StudioPanel {
             None => container::tab_buttons("studio-table", &[ViewOption::new("Table", IconName::Table, "The rows, with each column's summary")], Some(0), |_, _, _| {}, add),
             Some(id) => {
                 let wb = owner.upgrade().map(|o| o.read(cx).wb.clone());
-                let kinds: Vec<StatPlotKind> = wb.as_ref().map(|wb| wb.read(cx).vm.allowed_plots(id)).unwrap_or_default();
-                let current = wb.as_ref().and_then(|wb| wb.read(cx).vm.session.views.iter().find(|v| v.id == id).map(|v| v.kind)).and_then(|k| kinds.iter().position(|x| *x == k));
+                let current_kind = wb
+                    .as_ref()
+                    .and_then(|wb| wb.read(cx).vm.session.views.iter().find(|v| v.id == id).map(|v| v.kind));
+                // Keep the compact tab toolbar focused on the current plot's family (5-7 glyphs);
+                // all 36 R Graph Gallery plots are available in the right Plot Settings panel & Add dialog.
+                let kinds: Vec<StatPlotKind> = match current_kind {
+                    Some(k) => k.group().plots(),
+                    None => wb.as_ref().map(|wb| wb.read(cx).vm.allowed_plots(id)).unwrap_or_default(),
+                };
+                let current = current_kind.and_then(|k| kinds.iter().position(|x| *x == k));
                 let options: Vec<ViewOption> = kinds.iter().map(|k| ViewOption::new(k.label(), kind_icon(*k), k.hint())).collect();
                 container::tab_buttons(
                     &format!("studio-view-{id}"),
