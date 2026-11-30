@@ -16,11 +16,15 @@ pub use error::{OpsError, OpsResult};
 pub mod anova;
 pub mod corrections;
 pub mod correlation;
+pub mod curve_fit;
 pub mod describe;
 pub mod dist;
 pub mod nonparametric;
+pub mod normality;
 pub mod pairwise;
+pub mod posthoc;
 pub mod rank;
 pub mod result;
+pub mod survival;
 pub mod ttest;
 // xtask new-op: modules are registered above this line
