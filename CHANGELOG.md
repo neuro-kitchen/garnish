@@ -7,9 +7,17 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ### Added
 
+- **Shared `kitchen-shell` frame & GPUI figure canvas** (`garnish-viewmodels`, `garnish-views`,
+  `garnish-app`): adopted the `knowledge/app-design` Paprika palette (`Palette::PAPRIKA`), full
+  `kitchen_shell::Shell` frame (`Data`, `Statistics`, `Figures`, `Analyses`, plus shared `Pipeline`
+  and `Code` workspaces, `File → Open…` picker for all table formats, `Ctrl+K` command search, and
+  status meters), start homepage with 3 live vector example cards (`Firing rates`, `Dose response`,
+  `Before / after`) and live "This computer" diagnostics, and a GPU vector canvas renderer for
+  `garnish_plot::scene::Scene`.
 - **Additional table formats** (`garnish-io`, `garnish-formats`): added Arrow IPC / Feather
   (`.ipc`, `.arrow`, `.feather`), JSON (`.json`), NDJSON (`.ndjson`, `.jsonl`), and columnar Zarr
-  v2/v3 groups (`.zarr`) with full `<table>.columns.json` metadata sidecar support.
+  v2/v3 groups (`.zarr`) with full `<table>.columns.json` metadata sidecar support (JSON/NDJSON
+  implemented via `serde_json` to avoid unpublished `polars-json 0.55.2`).
 - **Python bindings** (`garnish-py-core`, `garnish`): exposed new statistics (`shapiro`,
   `ks_1samp_normal`, `ks_2samp`, `mannwhitneyu_exact`, `wilcoxon_exact`, `tukey_hsd`, `dunn`,
   `poly_fit`, `kaplan_meier`, `log_rank`), GPU/CPU `pca`, `kmeans`, and `hdbscan`, `@garnish.op`

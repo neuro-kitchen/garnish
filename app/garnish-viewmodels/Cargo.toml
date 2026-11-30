@@ -9,6 +9,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+garnish-core.workspace = true
 garnish-model.workspace = true
 garnish-plot.workspace = true
 kitchen-contract.workspace = true

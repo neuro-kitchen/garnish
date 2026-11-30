@@ -20,4 +20,3 @@ garnish-runtime.workspace = true
 garnish-viewmodels.workspace = true
 garnish-views.workspace = true
 kitchen-ui.workspace = true
-kitchen-client.workspace = true
