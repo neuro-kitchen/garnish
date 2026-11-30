@@ -12,6 +12,13 @@ repository.workspace = true
 name = "garnish-app"
 path = "src/main.rs"
 
+[features]
+# The compute backends the app can run on (Settings → Compute picks among the usable ones)
+default = ["cpu", "wgpu", "cuda"]
+cpu = ["garnish-core/cpu"]
+wgpu = ["garnish-core/wgpu"]
+cuda = ["garnish-core/cuda"]
+
 [dependencies]
 anyhow.workspace = true
 gpui-kit.workspace = true
