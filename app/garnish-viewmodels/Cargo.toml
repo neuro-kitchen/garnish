@@ -10,9 +10,15 @@ repository.workspace = true
 
 [dependencies]
 garnish-core.workspace = true
+garnish-io.workspace = true
+garnish-ops.workspace = true
 garnish-model.workspace = true
 garnish-plot.workspace = true
 kitchen-contract.workspace = true
 kitchen-client.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+# The runtime the app runs on, for the view-models' tests
+garnish-runtime.workspace = true

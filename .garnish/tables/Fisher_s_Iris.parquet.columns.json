@@ -1,0 +1,26 @@
+{
+  "petal_length": {
+    "role": "measure",
+    "unit": "cm",
+    "label": "Petal length"
+  },
+  "petal_width": {
+    "role": "measure",
+    "unit": "cm",
+    "label": "Petal width"
+  },
+  "sepal_length": {
+    "role": "measure",
+    "unit": "cm",
+    "label": "Sepal length"
+  },
+  "sepal_width": {
+    "role": "measure",
+    "unit": "cm",
+    "label": "Sepal width"
+  },
+  "species": {
+    "role": "group",
+    "label": "Species"
+  }
+}

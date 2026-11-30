@@ -66,8 +66,9 @@ kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "
 kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
 kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
 kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-views = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
 kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
 
 # ---- Compute layer (decision 0018): CubeCL pinned through kitchen-compute ----
 kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.1", default-features = false }

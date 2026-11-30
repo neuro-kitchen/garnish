@@ -1,0 +1,28 @@
+{
+  "contract": "0.1",
+  "run": "run-1796056281181-1",
+  "op": {
+    "id": "pipeline",
+    "version": "sha256:dbd0eac2fcd485cdf6d73fe7929117e07c700f33c1f5dcd8167121904e62e55c"
+  },
+  "params": {},
+  "inputs": {
+    "table": "sha256:43a7b8dd0103a3af6e13ceb4e482086c2a277d1c92bf6eb997959a647aa1a2fb"
+  },
+  "outputs": {
+    "s0": "sha256:136ebd681b95991cdcd2989dedd635319244121cf77aaece016fa87c536583cb"
+  },
+  "by": "local",
+  "via": "garnish-app",
+  "started": "2026-11-30T16:31:21.181084263Z",
+  "ended": "2026-11-30T16:31:21.189499119Z",
+  "status": "succeeded",
+  "environment": {
+    "app": "garnish",
+    "options": {}
+  },
+  "metrics": {
+    "seconds": 0.008403274
+  },
+  "run_key": "sha256:3954a27a666431b71bb4ef0dfc0318d361d03f5223776819fe2f871a93ff708b"
+}

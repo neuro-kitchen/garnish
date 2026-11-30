@@ -1,0 +1,8 @@
+{
+  "id": "sha256:136ebd681b95991cdcd2989dedd635319244121cf77aaece016fa87c536583cb",
+  "type": "table",
+  "format": "parquet",
+  "size": 3820,
+  "run": "run-1796056281181-1",
+  "path": "/home/yezuss1/dev/rustProjects/neuro-kitchen/garnish/.garnish/outputs/run-1796056281181-1/s0.parquet"
+}

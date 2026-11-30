@@ -185,13 +185,7 @@ pub fn poly_fit(x: &[f64], y: &[f64], degree: usize) -> OpsResult<FitResult> {
 }
 
 /// Nonlinear least squares via Levenberg–Marquardt for any user-supplied model `f(x, params)`.
-pub fn curve_fit_fn<F>(
-    x: &[f64],
-    y: &[f64],
-    initial: &[f64],
-    f: F,
-    options: CurveFitOptions,
-) -> OpsResult<FitResult>
+pub fn curve_fit_fn<F>(x: &[f64], y: &[f64], initial: &[f64], f: F, options: CurveFitOptions) -> OpsResult<FitResult>
 where
     F: Fn(f64, &[f64]) -> f64,
 {
@@ -210,9 +204,7 @@ where
     }
     let mut params = initial.to_vec();
     let mut lambda = options.initial_lambda;
-    let eval_residuals = |theta: &[f64]| -> Vec<f64> {
-        x.iter().zip(y).map(|(&xi, &yi)| yi - f(xi, theta)).collect()
-    };
+    let eval_residuals = |theta: &[f64]| -> Vec<f64> { x.iter().zip(y).map(|(&xi, &yi)| yi - f(xi, theta)).collect() };
     let mut residuals = eval_residuals(&params);
     let mut cost: f64 = residuals.iter().map(|r| r * r).sum();
     let mut converged = false;
@@ -333,7 +325,8 @@ mod tests {
         assert!(fit.r_squared > 0.999_999);
 
         let y_exp: Vec<f64> = x.iter().map(|&t| 4.0 * (-0.3 * t).exp() + 1.0).collect();
-        let exp_fit = curve_fit_model(&x, &y_exp, CurveModel::Exponential, &[3.0, -0.2, 0.5], Default::default()).unwrap();
+        let exp_fit =
+            curve_fit_model(&x, &y_exp, CurveModel::Exponential, &[3.0, -0.2, 0.5], Default::default()).unwrap();
         assert!(exp_fit.converged);
         assert!((exp_fit.params[0] - 4.0).abs() < 1e-4);
         assert!((exp_fit.params[1] + 0.3).abs() < 1e-4);

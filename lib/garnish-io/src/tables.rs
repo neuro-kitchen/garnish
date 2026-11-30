@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use garnish_core::polars::prelude::*;
 use garnish_core::{ColumnData, ColumnMeta, Table};
-use zarrs::array::{ArrayBuilder, DataType, FillValue};
+use zarrs::array::{ArrayBuilder, data_type};
 use zarrs::filesystem::FilesystemStore;
 use zarrs::group::GroupBuilder;
 
@@ -85,39 +85,32 @@ fn read_zarr_table(path: &Path) -> IoResult<Table> {
         if shape.len() != 1 {
             return Err(invalid(path, format!("column `{name}` has rank {}, expected 1-D array", shape.len())));
         }
-        let subset = zarrs::array_subset::ArraySubset::new_with_shape(shape.to_vec());
-        let data = match arr.data_type() {
-            DataType::Float64 => {
-                let vals: Vec<f64> = arr.retrieve_array_subset_elements(&subset).map_err(|e| invalid(path, e))?;
-                ColumnData::F64(vals)
-            }
-            DataType::Float32 => {
-                let vals: Vec<f32> = arr.retrieve_array_subset_elements(&subset).map_err(|e| invalid(path, e))?;
-                ColumnData::F64(vals.into_iter().map(f64::from).collect())
-            }
-            DataType::UInt64 => {
-                let vals: Vec<u64> = arr.retrieve_array_subset_elements(&subset).map_err(|e| invalid(path, e))?;
-                ColumnData::U64(vals)
-            }
-            DataType::UInt32 => {
-                let vals: Vec<u32> = arr.retrieve_array_subset_elements(&subset).map_err(|e| invalid(path, e))?;
-                ColumnData::U64(vals.into_iter().map(u64::from).collect())
-            }
-            DataType::Int64 => {
-                let vals: Vec<i64> = arr.retrieve_array_subset_elements(&subset).map_err(|e| invalid(path, e))?;
-                ColumnData::F64(vals.into_iter().map(|v| v as f64).collect())
-            }
-            DataType::Int32 => {
-                let vals: Vec<i32> = arr.retrieve_array_subset_elements(&subset).map_err(|e| invalid(path, e))?;
-                ColumnData::F64(vals.into_iter().map(f64::from).collect())
-            }
-            DataType::String => {
-                let vals: Vec<String> = arr.retrieve_array_subset_elements(&subset).map_err(|e| invalid(path, e))?;
-                ColumnData::Text(vals)
-            }
-            other => {
-                return Err(invalid(path, format!("unsupported Zarr dtype {other:?} in column `{name}`")));
-            }
+        let len = shape[0];
+        let range = [0..len];
+        let dt = arr.data_type();
+        let data = if *dt == data_type::float64() {
+            let vals: Vec<f64> = arr.retrieve_array_subset::<Vec<f64>>(&range).map_err(|e| invalid(path, e))?;
+            ColumnData::F64(vals)
+        } else if *dt == data_type::float32() {
+            let vals: Vec<f32> = arr.retrieve_array_subset::<Vec<f32>>(&range).map_err(|e| invalid(path, e))?;
+            ColumnData::F64(vals.into_iter().map(f64::from).collect())
+        } else if *dt == data_type::uint64() {
+            let vals: Vec<u64> = arr.retrieve_array_subset::<Vec<u64>>(&range).map_err(|e| invalid(path, e))?;
+            ColumnData::U64(vals)
+        } else if *dt == data_type::uint32() {
+            let vals: Vec<u32> = arr.retrieve_array_subset::<Vec<u32>>(&range).map_err(|e| invalid(path, e))?;
+            ColumnData::U64(vals.into_iter().map(u64::from).collect())
+        } else if *dt == data_type::int64() {
+            let vals: Vec<i64> = arr.retrieve_array_subset::<Vec<i64>>(&range).map_err(|e| invalid(path, e))?;
+            ColumnData::F64(vals.into_iter().map(|v| v as f64).collect())
+        } else if *dt == data_type::int32() {
+            let vals: Vec<i32> = arr.retrieve_array_subset::<Vec<i32>>(&range).map_err(|e| invalid(path, e))?;
+            ColumnData::F64(vals.into_iter().map(f64::from).collect())
+        } else if *dt == data_type::string() {
+            let vals: Vec<String> = arr.retrieve_array_subset::<Vec<String>>(&range).map_err(|e| invalid(path, e))?;
+            ColumnData::Text(vals)
+        } else {
+            return Err(invalid(path, format!("unsupported Zarr dtype {dt:?} in column `{name}`")));
         };
         cols.push((name, data));
     }
@@ -133,27 +126,27 @@ fn write_zarr_table(table: &Table, path: &Path) -> IoResult<()> {
 
     let height = table.height() as u64;
     let chunk = height.max(1);
-    let subset = zarrs::array_subset::ArraySubset::new_with_shape(vec![height]);
+    let range = [0..height];
 
     for name in table.names() {
         let arr_path = format!("/{name}");
         if let Ok(vals) = table.values(&name) {
             let f64s: Vec<f64> = vals.into_iter().map(|v| v.unwrap_or(f64::NAN)).collect();
-            let arr = ArrayBuilder::new(vec![height], DataType::Float64, vec![chunk].try_into().map_err(|e| invalid(path, e))?, FillValue::from(f64::NAN))
+            let arr = ArrayBuilder::new(vec![height], vec![chunk], data_type::float64(), f64::NAN)
                 .build(store.clone(), &arr_path)
                 .map_err(|e| invalid(path, e))?;
             arr.store_metadata().map_err(|e| invalid(path, e))?;
             if height > 0 {
-                arr.store_array_subset_elements(&subset, &f64s).map_err(|e| invalid(path, e))?;
+                arr.store_array_subset(&range, f64s.as_slice()).map_err(|e| invalid(path, e))?;
             }
         } else {
             let labels = table.labels(&name).map_err(|e| invalid(path, e))?;
-            let arr = ArrayBuilder::new(vec![height], DataType::String, vec![chunk].try_into().map_err(|e| invalid(path, e))?, FillValue::from(""))
+            let arr = ArrayBuilder::new(vec![height], vec![chunk], data_type::string(), "")
                 .build(store.clone(), &arr_path)
                 .map_err(|e| invalid(path, e))?;
             arr.store_metadata().map_err(|e| invalid(path, e))?;
             if height > 0 {
-                arr.store_array_subset_elements(&subset, &labels).map_err(|e| invalid(path, e))?;
+                arr.store_array_subset(&range, labels.as_slice()).map_err(|e| invalid(path, e))?;
             }
         }
     }

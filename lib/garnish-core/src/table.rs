@@ -171,6 +171,11 @@ impl Table {
             .map_err(|_| CoreError::Table(format!("no column {column:?} (the table has {})", self.names().join(", "))))
     }
 
+    /// Whether a column holds numbers (by its type: text that would parse as numbers is text).
+    pub fn is_numeric(&self, column: &str) -> bool {
+        self.column(column).is_ok_and(|c| c.dtype().is_primitive_numeric())
+    }
+
     /// A column as numbers (`None`: missing, or not a number).
     pub fn values(&self, column: &str) -> CoreResult<Vec<Option<f64>>> {
         let cast = self
