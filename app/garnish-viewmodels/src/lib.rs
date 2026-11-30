@@ -7,12 +7,16 @@ pub mod datasets;
 pub mod device;
 pub mod jobs;
 pub mod session;
+pub mod views;
+pub mod analysis;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use garnish_core::compute::ComputeTarget;
+/// The ops' catalog, input roles and guide.
+pub use garnish_operations as operations;
 pub use garnish_core::{ArithOp, CurationOpKind, CurationStep, CurationStepReport, FilterCmp};
 use garnish_core::{Role, Table};
 use garnish_model::PortType;
@@ -262,6 +266,30 @@ pub enum ColumnValues {
     Labels(Vec<Option<String>>),
 }
 
+/// An op's name for people ("Welch's ANOVA"), or its id when it is not garnish's.
+pub fn op_title(id: &str) -> String {
+    garnish_operations::defs().into_iter().find(|d| d.spec.id == id).map(|d| d.spec.title).unwrap_or_else(|| id.to_string())
+}
+
+/// The console cell's input: the table to hand it.
+pub struct ConsoleInput {
+    dir: PathBuf,
+    table: Table,
+    name: String,
+}
+
+impl ConsoleInput {
+    /// Writes the table as Parquet (blocking): the cell's folder and its input
+    /// (`{"table": path, "name": …, "columns": […]}`).
+    pub fn prepare(self) -> Result<(PathBuf, serde_json::Value), String> {
+        std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+        let path = self.dir.join("table.parquet");
+        garnish_io::write_table(&self.table, &path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let cols = self.table.names();
+        Ok((self.dir, serde_json::json!({"table": path.display().to_string(), "name": self.name, "columns": cols})))
+    }
+}
+
 /// A role's word on a column's tag.
 pub fn role_label(role: Role) -> &'static str {
     match role {
@@ -424,6 +452,8 @@ pub struct SavedFigure {
     pub theme: ThemeName,
     pub figure: Figure,
     pub scene: Scene,
+    /// The Statistics view it was made from (its summary is that view's result).
+    pub view_id: Option<usize>,
 }
 
 /// Root ViewModel for a garnish workspace window.
@@ -462,7 +492,21 @@ pub struct AppViewModel {
     pub palettes: Vec<session::PaletteSpec>,
     pub session: session::SessionDoc,
     pub selected_stat_view: usize,
+    /// The selected Statistics view (by id).
+    pub selected_view_id: usize,
+    /// The selected analysis (by id).
+    pub selected_analysis_id: usize,
+    next_analysis_id: usize,
+    /// Each analysis's last result.
+    pub(crate) analysis_results: std::collections::HashMap<usize, Result<AnalysisEntry, String>>,
     next_stat_view_id: usize,
+    /// Each view's plot, checks and columns, drawn off the UI thread.
+    pub(crate) view_outputs: std::collections::HashMap<usize, views::ViewOutput>,
+    /// Each view's last test result.
+    pub(crate) view_results: std::collections::HashMap<usize, Result<AnalysisEntry, String>>,
+    /// The stamp each output was drawn for, and those being drawn.
+    pub(crate) view_stamps: std::collections::HashMap<usize, u64>,
+    pub(crate) view_pending: std::collections::HashMap<usize, u64>,
     pub example_previews: Vec<(ExampleKind, Scene)>,
     pub pipeline: Vec<PipelineStep>,
     pub selected_step: Option<usize>,
@@ -511,6 +555,14 @@ impl AppViewModel {
             palettes,
             session: session::SessionDoc::default(),
             selected_stat_view: 0,
+            selected_view_id: 0,
+            selected_analysis_id: 0,
+            next_analysis_id: 1,
+            analysis_results: Default::default(),
+            view_outputs: Default::default(),
+            view_results: Default::default(),
+            view_stamps: Default::default(),
+            view_pending: Default::default(),
             next_stat_view_id: 1,
             example_previews,
             pipeline: vec![
@@ -676,6 +728,12 @@ impl AppViewModel {
         self.active_table = Some(loaded);
         self.active_example = example;
         self.rebuild_figure();
+        self.ensure_session_views();
+        if self.session.analyses.is_empty() {
+            self.new_analysis("garnish:welch_anova");
+        }
+        // The views draw the new table: their outputs are stale
+        self.view_stamps.clear();
         let _ = self.refresh();
     }
 
@@ -833,6 +891,7 @@ impl AppViewModel {
                     theme: self.active_theme,
                     figure: fig,
                     scene,
+                    view_id: None,
                 });
                 self.pinned_figures.push(id);
             }
@@ -861,6 +920,7 @@ impl AppViewModel {
             theme: self.active_theme,
             figure: fig,
             scene,
+            view_id: None,
         });
         if !self.pinned_figures.contains(&id) {
             self.pinned_figures.push(id);
@@ -910,6 +970,19 @@ impl AppViewModel {
     pub fn with_runtime_factory(mut self, factory: RuntimeFactory) -> Self {
         self.runtime_factory = Some(factory);
         self
+    }
+
+    /// The console cell's input, prepared off the UI thread ([`ConsoleInput::prepare`]).
+    pub fn console_input(&mut self) -> Result<ConsoleInput, String> {
+        let loaded = self.active_table.as_ref().ok_or("Open a table first.")?;
+        Ok(ConsoleInput { dir: self.workspace.join(".garnish").join("console"), table: loaded.table.clone(), name: loaded.name.clone() })
+    }
+
+    /// The next figure id.
+    pub(crate) fn next_figure_id_bump(&mut self) -> usize {
+        let id = self.next_figure_id;
+        self.next_figure_id += 1;
+        id
     }
 
     /// Re-probes compute availability for `preferred` (`None` = Automatic) and hot-rebuilds the
@@ -968,74 +1041,64 @@ impl AppViewModel {
             return;
         }
         let num_cols: Vec<String> = loaded.columns.iter().filter(|c| c.is_numeric).map(|c| c.name.clone()).collect();
-        let id1 = self.next_stat_view_id;
-        self.next_stat_view_id += 1;
-        self.session.views.push(session::StatViewDoc {
-            id: id1,
-            kind: session::StatPlotKind::Box,
-            x: num_cols.get(1).cloned(),
-            y: self.selected_value_col.clone(),
-            groups: self.selected_group_col.clone(),
-            color_by: self.selected_group_col.clone(),
+        let first = self.new_view(session::StatPlotKind::Box);
+        self.session.views.push(first);
+        if num_cols.len() >= 3 {
+            // A PCA is a step that adds PC1, PC2; k-means adds cluster: the view is a scatter
+            let mut v = self.new_view(session::StatPlotKind::Scatter);
+            v.x = Some("PC1".into());
+            v.y = Some("PC2".into());
+            v.color_by = Some("cluster".into());
+            v.groups = None;
+            v.columns = num_cols;
+            v.transforms = vec!["garnish:pca".into(), "garnish:kmeans".into()];
+            v.test_id = String::new();
+            self.session.views.push(v);
+        }
+        self.selected_view_id = self.session.views.first().map(|v| v.id).unwrap_or(0);
+    }
+
+    /// A new view of `kind` on the active table's chosen columns (not added).
+    pub fn new_view(&mut self, kind: session::StatPlotKind) -> session::StatViewDoc {
+        let cols: Vec<(String, bool)> = self.active_table.as_ref().map(|t| t.columns.iter().map(|c| (c.name.clone(), c.is_numeric)).collect()).unwrap_or_default();
+        let nums: Vec<String> = cols.iter().filter(|c| c.1).map(|c| c.0.clone()).collect();
+        let id = self.next_stat_view_id.max(1);
+        self.next_stat_view_id = id + 1;
+        let y = self.selected_value_col.clone().or_else(|| nums.first().cloned());
+        let x = nums.iter().find(|n| Some(*n) != y.as_ref()).cloned();
+        let groups = if kind.by_groups() || kind == session::StatPlotKind::Histogram { self.selected_group_col.clone() } else { None };
+        let test = match kind {
+            session::StatPlotKind::Scatter => "garnish:correlation",
+            session::StatPlotKind::Line => "garnish:linear_regression",
+            session::StatPlotKind::Histogram => "garnish:shapiro_wilk",
+            _ => "garnish:welch_anova",
+        };
+        session::StatViewDoc {
+            id,
+            analysis: None,
+            kind,
+            x,
+            y,
+            groups: groups.clone(),
+            color_by: if kind.numeric_x() { self.selected_group_col.clone() } else { groups },
             pair_by: None,
-            columns: num_cols.clone(),
+            columns: nums,
             show_points: true,
             show_ci: false,
             transforms: Vec::new(),
-            test_id: "garnish:welch_anova".into(),
+            test_id: test.into(),
             provider: "garnish".into(),
             draw_overlay: true,
-        });
-        if num_cols.len() >= 3 {
-            let id2 = self.next_stat_view_id;
-            self.next_stat_view_id += 1;
-            self.session.views.push(session::StatViewDoc {
-                id: id2,
-                kind: session::StatPlotKind::PcaMap,
-                x: Some("PC1".into()),
-                y: Some("PC2".into()),
-                groups: Some("cluster".into()),
-                color_by: Some("cluster".into()),
-                pair_by: None,
-                columns: num_cols,
-                show_points: true,
-                show_ci: false,
-                transforms: vec!["garnish:pca".into(), "garnish:kmeans".into()],
-                test_id: "garnish:describe".into(),
-                provider: "garnish".into(),
-                draw_overlay: true,
-            });
+            step_params: Default::default(),
+            style: Default::default(),
         }
-        self.selected_stat_view = 0;
     }
 
-    /// Adds a new view to the Statistics dock.
+    /// Adds a view of `kind` and selects it.
     pub fn add_stat_view(&mut self, kind: session::StatPlotKind) {
-        let num_cols: Vec<String> = self
-            .active_table
-            .as_ref()
-            .map(|t| t.columns.iter().filter(|c| c.is_numeric).map(|c| c.name.clone()).collect())
-            .unwrap_or_default();
-        let id = self.next_stat_view_id;
-        self.next_stat_view_id += 1;
-        let is_pca = kind == session::StatPlotKind::PcaMap;
-        self.session.views.push(session::StatViewDoc {
-            id,
-            kind,
-            x: if is_pca { Some("PC1".into()) } else { num_cols.get(1).cloned().or_else(|| num_cols.first().cloned()) },
-            y: if is_pca { Some("PC2".into()) } else { self.selected_value_col.clone() },
-            groups: if is_pca { Some("cluster".into()) } else { self.selected_group_col.clone() },
-            color_by: if is_pca { Some("cluster".into()) } else { self.selected_group_col.clone() },
-            pair_by: None,
-            columns: num_cols,
-            show_points: true,
-            show_ci: false,
-            transforms: if is_pca { vec!["garnish:pca".into(), "garnish:kmeans".into()] } else { Vec::new() },
-            test_id: if is_pca { "garnish:describe".into() } else { "garnish:welch_anova".into() },
-            provider: "garnish".into(),
-            draw_overlay: true,
-        });
-        self.selected_stat_view = self.session.views.len().saturating_sub(1);
+        let v = self.new_view(kind);
+        self.selected_view_id = v.id;
+        self.session.views.push(v);
     }
 
     /// Live `guide::assess` assumption checks for the active table and selected columns.

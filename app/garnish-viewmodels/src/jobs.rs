@@ -156,7 +156,7 @@ fn table_format(path: &Path) -> &'static str {
 }
 
 /// A Parquet result's table (written to a scratch file: the reader takes paths).
-fn parquet_table(bytes: &[u8]) -> Result<Table, String> {
+pub(crate) fn parquet_table(bytes: &[u8]) -> Result<Table, String> {
     let dir = std::env::temp_dir().join(format!("garnish-result-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!("{:016x}.parquet", fxhash(bytes)));
@@ -324,6 +324,28 @@ impl PipelineOutcome {
             Err(e) => e.clone(),
         })
     }
+}
+
+/// The table without the columns that are empty everywhere (missing numbers, empty text): what a
+/// test does not report.
+pub fn without_empty_columns(table: &Table) -> Table {
+    let keep: Vec<String> = table
+        .names()
+        .into_iter()
+        .filter(|c| if table.is_numeric(c) { table.values(c).map(|v| v.iter().any(Option::is_some)).unwrap_or(true) } else { table.labels(c).map(|v| v.iter().any(|s| !s.is_empty())).unwrap_or(true) })
+        .collect();
+    let cols: Vec<(String, garnish_core::ColumnData)> = keep
+        .iter()
+        .map(|c| {
+            let d = if table.is_numeric(c) {
+                garnish_core::ColumnData::F64(table.values(c).unwrap_or_default().into_iter().map(|v| v.unwrap_or(f64::NAN)).collect())
+            } else {
+                garnish_core::ColumnData::Text(table.labels(c).unwrap_or_default())
+            };
+            (c.clone(), d)
+        })
+        .collect();
+    Table::from_columns(cols.iter().map(|(n, d)| (n.as_str(), d.clone())).collect()).unwrap_or_else(|_| table.clone())
 }
 
 /// A result table in one line.

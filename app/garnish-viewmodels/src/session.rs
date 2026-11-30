@@ -10,48 +10,93 @@ use garnish_operations::guide;
 use kitchen_contract::{Endpoint, Node, ParamValue, Pipeline};
 use serde::{Deserialize, Serialize};
 
-/// Plot types offered in the Statistics dock (`ggplot`-driven aesthetics).
+/// The plots a Statistics view draws, grouped as the R Graph Gallery groups them. A PCA or a
+/// clustering is not a plot: it is a step that adds columns (PC1, PC2, cluster), drawn by a
+/// scatter like any other columns.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StatPlotKind {
+    Histogram,
     #[default]
     Box,
     Violin,
     Strip,
     Bar,
     Scatter,
-    Histogram,
-    PcaMap,
-    Qq,
+    Line,
 }
 
-impl StatPlotKind {
-    pub const ALL: [Self; 8] = [
-        Self::Box,
-        Self::Violin,
-        Self::Strip,
-        Self::Bar,
-        Self::Scatter,
-        Self::Histogram,
-        Self::PcaMap,
-        Self::Qq,
-    ];
+/// A group of plots in the picker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlotGroup {
+    Distribution,
+    Correlation,
+    Ranking,
+    Evolution,
+}
+
+impl PlotGroup {
+    pub const ALL: [Self; 4] = [Self::Distribution, Self::Correlation, Self::Ranking, Self::Evolution];
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::Distribution => "Distribution",
+            Self::Correlation => "Correlation",
+            Self::Ranking => "Ranking",
+            Self::Evolution => "Evolution",
+        }
+    }
+}
+
+impl StatPlotKind {
+    pub const ALL: [Self; 7] = [Self::Histogram, Self::Box, Self::Violin, Self::Strip, Self::Scatter, Self::Bar, Self::Line];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Histogram => "Histogram",
             Self::Box => "Box",
             Self::Violin => "Violin",
             Self::Strip => "Strip",
             Self::Bar => "Bar ± CI",
             Self::Scatter => "Scatter",
-            Self::Histogram => "Hist",
-            Self::PcaMap => "PCA map",
-            Self::Qq => "Q–Q",
+            Self::Line => "Line",
         }
     }
 
-    pub fn supports_ci(self) -> bool {
+    /// One line on what it shows (the picker's tooltip).
+    pub fn hint(self) -> &'static str {
+        match self {
+            Self::Histogram => "How one measure is spread",
+            Self::Box => "Median, quartiles and outliers per group",
+            Self::Violin => "Each group's distribution as a density",
+            Self::Strip => "Every value, per group",
+            Self::Bar => "Group means with their 95% CI",
+            Self::Scatter => "Two measures against each other",
+            Self::Line => "A measure along an ordered x (time, dose)",
+        }
+    }
+
+    pub fn group(self) -> PlotGroup {
+        match self {
+            Self::Histogram | Self::Box | Self::Violin | Self::Strip => PlotGroup::Distribution,
+            Self::Scatter => PlotGroup::Correlation,
+            Self::Bar => PlotGroup::Ranking,
+            Self::Line => PlotGroup::Evolution,
+        }
+    }
+
+    /// x is a second measure (numeric), not the groups.
+    pub fn numeric_x(self) -> bool {
+        matches!(self, Self::Scatter | Self::Line)
+    }
+
+    /// Draws one value per group (groups on x).
+    pub fn by_groups(self) -> bool {
         matches!(self, Self::Box | Self::Violin | Self::Strip | Self::Bar)
+    }
+
+    pub fn supports_ci(self) -> bool {
+        self.by_groups()
     }
 }
 
@@ -59,6 +104,9 @@ impl StatPlotKind {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StatViewDoc {
     pub id: usize,
+    /// The analysis this plot shows (Statistics); none: a free plot (Explore).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub analysis: Option<usize>,
     pub kind: StatPlotKind,
     pub x: Option<String>,
     pub y: Option<String>,
@@ -76,25 +124,36 @@ pub struct StatViewDoc {
     pub provider: String,
     /// Whether to draw test brackets / fit lines directly on the plot.
     pub draw_overlay: bool,
+    /// Its look: background, grid, axis lines, ticks, number format, legend, sizes.
+    #[serde(default)]
+    pub style: garnish_plot::PlotStyle,
+    /// Parameters of its steps and its test, by op id (k, components, correction, …).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub step_params: BTreeMap<String, BTreeMap<String, ParamValue>>,
 }
 
 impl StatViewDoc {
     pub fn title(&self) -> String {
+        let y = self.y.as_deref().unwrap_or("value");
         match self.kind {
-            StatPlotKind::PcaMap => format!("PCA map · {} measures", self.columns.len().max(2)),
-            StatPlotKind::Scatter => {
-                let x = self.x.as_deref().unwrap_or("x");
-                let y = self.y.as_deref().unwrap_or("y");
-                format!("Scatter · {y} vs {x}")
-            }
-            _ => {
-                let y = self.y.as_deref().unwrap_or("value");
-                match self.groups.as_deref() {
-                    Some(g) => format!("{} · {y} by {g}", self.kind.label()),
-                    None => format!("{} · {y}", self.kind.label()),
-                }
-            }
+            StatPlotKind::Scatter | StatPlotKind::Line => format!("{} · {y} vs {}", self.kind.label(), self.x.as_deref().unwrap_or("x")),
+            StatPlotKind::Histogram => format!("Histogram · {y}"),
+            _ => match self.groups.as_deref() {
+                Some(g) => format!("{} · {y} by {g}", self.kind.label()),
+                None => format!("{} · {y}", self.kind.label()),
+            },
         }
+    }
+
+    /// Its steps in words (`PCA → k-means`), from the ops' titles.
+    pub fn steps_label(&self) -> String {
+        let defs = garnish_operations::defs();
+        let title = |id: &str| defs.iter().find(|d| d.spec.id == id).map(|d| d.spec.title.clone()).unwrap_or_else(|| id.to_string());
+        let mut parts: Vec<String> = self.transforms.iter().map(|t| title(t)).collect();
+        if !self.test_id.is_empty() {
+            parts.push(title(&self.test_id));
+        }
+        parts.join(" → ")
     }
 }
 
@@ -125,6 +184,71 @@ pub struct PaletteSpec {
     pub name: String,
     pub kind: PaletteKind,
     pub colors: Vec<String>,
+    /// The plots' background with this palette (`#rrggbb`); none: the theme's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+}
+
+impl PaletteSpec {
+    /// Applies the palette's background to a plot style that sets none (with text that reads on it).
+    pub fn apply_background(&self, style: &mut garnish_plot::PlotStyle) {
+        if style.background.is_none()
+            && let Some(bg) = &self.background
+        {
+            style.background = Some(bg.clone());
+            if style.foreground.is_none() {
+                style.foreground = Some(if relative_luminance(bg) < 0.3 { "#e8eaed".into() } else { "#222222".into() });
+            }
+        }
+    }
+}
+
+/// A colour's relative luminance (0 black … 1 white).
+pub fn relative_luminance(hex: &str) -> f64 {
+    let (r, g, b) = hex_rgb(hex);
+    let lin = |c: f64| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+    0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+
+/// `#rrggbb` as 0..1 channels.
+pub fn hex_rgb(hex: &str) -> (f64, f64, f64) {
+    let v = u32::from_str_radix(hex.trim().trim_start_matches('#'), 16).unwrap_or(0x888888);
+    (((v >> 16) & 255) as f64 / 255.0, ((v >> 8) & 255) as f64 / 255.0, (v & 255) as f64 / 255.0)
+}
+
+/// A colour in CIE L*a*b* (D65).
+pub fn hex_lab(hex: &str) -> (f64, f64, f64) {
+    let (r, g, b) = hex_rgb(hex);
+    let lin = |c: f64| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+    let (r, g, b) = (lin(r), lin(g), lin(b));
+    let x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047;
+    let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    let z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+    let f = |t: f64| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
+    let (fx, fy, fz) = (f(x), f(y), f(z));
+    (116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz))
+}
+
+/// The CIE76 colour difference ΔE between two colours (about 2.3: just noticeable; 10+: clearly
+/// different; 20+: distinct at a glance).
+pub fn delta_e(a: &str, b: &str) -> f64 {
+    let (l1, a1, b1) = hex_lab(a);
+    let (l2, a2, b2) = hex_lab(b);
+    ((l1 - l2).powi(2) + (a1 - a2).powi(2) + (b1 - b2).powi(2)).sqrt()
+}
+
+/// The smallest ΔE between any two of `colors`, and the pair (indices).
+pub fn min_delta_e(colors: &[String]) -> Option<(f64, usize, usize)> {
+    let mut best: Option<(f64, usize, usize)> = None;
+    for i in 0..colors.len() {
+        for j in i + 1..colors.len() {
+            let d = delta_e(&colors[i], &colors[j]);
+            if best.is_none_or(|b| d < b.0) {
+                best = Some((d, i, j));
+            }
+        }
+    }
+    best
 }
 
 /// Built-in publication palettes (Okabe–Ito default for colour-blind accessibility).
@@ -133,6 +257,7 @@ pub fn builtin_palettes() -> Vec<PaletteSpec> {
         PaletteSpec {
             name: "Okabe-Ito".into(),
             kind: PaletteKind::Categorical,
+            background: None,
             colors: vec![
                 "#0072b2".into(), "#e69f00".into(), "#009e73".into(), "#cc79a7".into(),
                 "#56b4e9".into(), "#d55e00".into(), "#f0e442".into(),
@@ -141,6 +266,7 @@ pub fn builtin_palettes() -> Vec<PaletteSpec> {
         PaletteSpec {
             name: "Tol Bright".into(),
             kind: PaletteKind::Categorical,
+            background: None,
             colors: vec![
                 "#4477aa".into(), "#ee6677".into(), "#228833".into(),
                 "#ccbb44".into(), "#66ccee".into(), "#aa3377".into(),
@@ -149,6 +275,7 @@ pub fn builtin_palettes() -> Vec<PaletteSpec> {
         PaletteSpec {
             name: "Nature".into(),
             kind: PaletteKind::Categorical,
+            background: None,
             colors: vec![
                 "#e64b35".into(), "#4dbbd5".into(), "#00a087".into(),
                 "#3c5488".into(), "#f39b7f".into(), "#8491b4".into(),
@@ -157,6 +284,7 @@ pub fn builtin_palettes() -> Vec<PaletteSpec> {
         PaletteSpec {
             name: "Viridis".into(),
             kind: PaletteKind::Sequential,
+            background: None,
             colors: vec![
                 "#440154".into(), "#3b528b".into(), "#21918c".into(), "#5ec962".into(), "#fde725".into(),
             ],
@@ -164,6 +292,7 @@ pub fn builtin_palettes() -> Vec<PaletteSpec> {
         PaletteSpec {
             name: "RdBu".into(),
             kind: PaletteKind::Diverging,
+            background: None,
             colors: vec![
                 "#2166ac".into(), "#67a9cf".into(), "#d1e5f0".into(),
                 "#fddbc7".into(), "#ef8a62".into(), "#b2182b".into(),
@@ -336,49 +465,111 @@ pub fn load_custom_palettes(workspace: &Path) -> Vec<PaletteSpec> {
     out
 }
 
+/// One statistical analysis: the op, what it compares (its inputs by role), its options, and
+/// who computes it. Its plots are Statistics views pointing at it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnalysisDoc {
+    pub id: usize,
+    /// The op (`garnish:welch_anova`).
+    pub op: String,
+    /// Each input parameter's column (a list of columns joined by ", ").
+    #[serde(default)]
+    pub inputs: BTreeMap<String, String>,
+    /// The other parameters (alternative, correction, k, …); left out: the op's default.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, ParamValue>,
+    /// Who computes it (`garnish`, or a plugin).
+    #[serde(default = "garnish_provider")]
+    pub provider: String,
+}
+
+fn garnish_provider() -> String {
+    "garnish".into()
+}
+
+impl AnalysisDoc {
+    /// Its name for people: the op and what it compares ("Welch's ANOVA · sepal_length by species").
+    pub fn title(&self) -> String {
+        let op = garnish_operations::defs().into_iter().find(|d| d.spec.id == self.op).map(|d| d.spec.title).unwrap_or_else(|| self.op.clone());
+        let ins: Vec<&str> = garnish_operations::roles::inputs(&self.op).iter().filter_map(|r| self.inputs.get(r.param).map(String::as_str)).filter(|c| !c.is_empty()).collect();
+        if ins.is_empty() { op } else { format!("{op} · {}", ins.join(", ")) }
+    }
+
+    /// The op's parameters from the inputs and the options.
+    pub fn params(&self) -> BTreeMap<String, ParamValue> {
+        let mut p = self.options.clone();
+        for (k, v) in &self.inputs {
+            if !v.is_empty() {
+                p.insert(k.clone(), ParamValue::Text(v.clone()));
+            }
+        }
+        p
+    }
+
+    /// Every required input is filled.
+    pub fn ready(&self) -> bool {
+        garnish_operations::roles::inputs(&self.op).iter().all(|r| r.optional || self.inputs.get(r.param).is_some_and(|v| !v.is_empty()))
+    }
+}
+
 /// Complete serializable session document (`session.json`), which compiles live to `pipeline.json`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionDoc {
     pub source: Option<String>,
     pub palette: String,
+    /// Plots: Explore's free plots, and each analysis's (`analysis` set).
     pub views: Vec<StatViewDoc>,
+    /// The Statistics analyses.
+    #[serde(default)]
+    pub analyses: Vec<AnalysisDoc>,
 }
 
 impl Default for SessionDoc {
     fn default() -> Self {
-        Self { source: None, palette: "Okabe-Ito".into(), views: Vec::new() }
+        Self { source: None, palette: "Okabe-Ito".into(), views: Vec::new(), analyses: Vec::new() }
     }
 }
 
 impl SessionDoc {
-    /// Compiles every view's pre-plot transforms and statistical tests into a `kitchen_contract::Pipeline`
-    /// that can run headless or be chained in `kitchen-orchestrate`.
+    /// The session as a `kitchen_contract::Pipeline` that can run headless or be chained in
+    /// `kitchen-orchestrate`: the table as its source, each analysis a node writing its result,
+    /// each plot's column steps (PCA, clustering) nodes writing the columns they add.
     pub fn compile_pipeline(&self) -> Pipeline {
         let mut g = Pipeline::new(garnish_model::APP);
         g.sources.insert("table".into(), PortType::Table.contract());
-        for (vi, view) in self.views.iter().enumerate() {
+        let defs = garnish_operations::defs();
+        let takes = |op: &str, k: &str| defs.iter().find(|d| d.spec.id == op).is_some_and(|d| d.spec.params.iter().any(|p| p.name == k));
+        for a in &self.analyses {
+            let id = format!("a{}", a.id);
+            let mut node = Node::new(a.op.clone());
+            for (k, v) in a.params() {
+                if takes(&a.op, &k) {
+                    node = node.with(k, v);
+                }
+            }
+            g.nodes.insert(id.clone(), node);
+            g.connect(Endpoint::source("table"), Endpoint::port(id.clone(), "table"));
+            g.outputs.insert(id.clone(), Endpoint::port(id, "result"));
+        }
+        for view in &self.views {
             let mut upstream = Endpoint::source("table");
-            for (ti, transform_id) in view.transforms.iter().enumerate() {
-                let nid = format!("v{}_prep{}", vi + 1, ti + 1);
-                let mut node = Node::new(transform_id.clone());
-                if !view.columns.is_empty() {
-                    node = node.with("columns", ParamValue::Text(view.columns.join(", ")));
+            let mut feed = view.columns.clone();
+            for (ti, op) in view.transforms.iter().enumerate() {
+                let nid = format!("v{}_step{}", view.id, ti + 1);
+                let mut node = Node::new(op.clone());
+                for (k, v) in view.step_params.get(op).cloned().unwrap_or_default() {
+                    node = node.with(k, v);
+                }
+                if !feed.is_empty() && takes(op, "columns") {
+                    node.params.entry("columns".into()).or_insert(ParamValue::Text(feed.join(", ")));
                 }
                 g.nodes.insert(nid.clone(), node);
                 g.connect(upstream, Endpoint::port(nid.clone(), "table"));
-                upstream = Endpoint::port(nid, "result");
+                upstream = Endpoint::port(nid.clone(), "result");
+                // The next step reads what this one wrote (its scores)
+                feed = Vec::new();
+                g.outputs.insert(nid.clone(), Endpoint::port(nid, "result"));
             }
-            let tid = format!("v{}_test", vi + 1);
-            let mut node = Node::new(view.test_id.clone());
-            if let Some(y) = &view.y {
-                node = node.with("value", ParamValue::Text(y.clone()));
-            }
-            if let Some(by) = &view.groups {
-                node = node.with("by", ParamValue::Text(by.clone()));
-            }
-            g.nodes.insert(tid.clone(), node);
-            g.connect(upstream, Endpoint::port(tid.clone(), "table"));
-            g.outputs.insert(tid.clone(), Endpoint::port(tid, "result"));
         }
         g
     }
@@ -493,9 +684,11 @@ mod tests {
         let doc = SessionDoc {
             source: Some("iris.parquet".into()),
             palette: "Okabe-Ito".into(),
+            analyses: Vec::new(),
             views: vec![StatViewDoc {
                 id: 1,
-                kind: StatPlotKind::PcaMap,
+                analysis: None,
+                kind: StatPlotKind::Scatter,
                 x: Some("PC1".into()),
                 y: Some("PC2".into()),
                 groups: Some("cluster".into()),
@@ -508,13 +701,25 @@ mod tests {
                 test_id: "garnish:describe".into(),
                 provider: "garnish".into(),
                 draw_overlay: true,
+                step_params: Default::default(),
+                style: Default::default(),
             }],
         };
+        let mut doc = doc;
+        doc.analyses.push(AnalysisDoc {
+            id: 1,
+            op: "garnish:welch_anova".into(),
+            inputs: BTreeMap::from([("value".into(), "sepal_length".into()), ("by".into(), "species".into())]),
+            options: BTreeMap::new(),
+            provider: "garnish".into(),
+        });
         let p = doc.compile_pipeline();
-        assert_eq!(p.nodes.len(), 3);
-        assert!(p.nodes.contains_key("v1_prep1"));
-        assert!(p.nodes.contains_key("v1_prep2"));
-        assert!(p.nodes.contains_key("v1_test"));
+        // The analysis, and the plot's two column steps (PCA, then k-means on its scores)
+        assert_eq!(p.nodes.len(), 3, "{:?}", p.nodes.keys().collect::<Vec<_>>());
+        assert!(p.nodes.contains_key("a1"));
+        assert!(p.nodes.contains_key("v1_step1") && p.nodes.contains_key("v1_step2"));
+        assert_eq!(p.nodes["a1"].params.get("by"), Some(&ParamValue::Text("species".into())));
+        assert!(doc.analyses[0].ready());
     }
 
     #[test]
