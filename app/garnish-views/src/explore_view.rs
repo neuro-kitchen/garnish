@@ -20,26 +20,27 @@ use kitchen_ui::table::{Column as UiColumn, TableData, TableEvent, TableView};
 use kitchen_ui::theme::{self, color};
 use kitchen_ui::widgets::MenuSelect;
 
-use crate::{SharedVm, WorkbenchEvent, muted, section_label};
+use crate::{SharedVm, Workbench, WorkbenchEvent, muted, section_label};
 
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ExploreRightTab {
+    Plot,
     Ops,
     Code,
 }
 
 /// The Explore workspace (replaces legacy Data):
-/// - Left rail + collapsible Data & Columns inspector
-/// - Center: Table first, with `Table | Table + Plot | Plot` and `Curated | Raw source` toggles,
-///   plus interactive Quick Plot (plot type + X/Y/Group selectors)
-/// - Right: Dual-mode `Ops Pipeline` (non-destructive Polars steps with inline parameter forms)
-///   and embedded `kitchen_editor::CodeWorkspace`
+/// - Center: Table & plots in one dock, with `Curated | Raw source` toggle and `+ Add plot…`
+/// - Right: Contextual `Plot Settings` (when a plot view is selected), `Ops Pipeline`
+///   (non-destructive Polars steps), and embedded `CodeConsole`.
 pub struct ExploreWorkspace {
     wb: SharedVm,
     table_view: Entity<TableView>,
     dock: Entity<crate::studio_dock::StudioDock>,
     console: Entity<crate::code_console::CodeConsole>,
+    plot_settings: Entity<crate::plot_settings::PlotSettingsPanel>,
+    last_selected_view_id: usize,
     shown_key: Option<(u64, bool)>,
     building: Option<Task<()>>,
     show_raw: bool,
@@ -53,6 +54,8 @@ impl ExploreWorkspace {
         let table_view = cx.new(|_| TableView::new("explore-table"));
         let dock = cx.new(|cx| crate::studio_dock::StudioDock::new("garnish-explore-dock", wb.clone(), crate::studio_dock::Scope::Free, Some(table_view.clone()), window, cx));
         let console = cx.new(|cx| crate::code_console::CodeConsole::new(wb.clone(), window, cx));
+        let plot_settings = cx.new(|cx| crate::plot_settings::PlotSettingsPanel::new(wb.clone(), cx));
+        let last_selected_view_id = wb.read(cx).vm.selected_view_id;
         let wb_role = wb.clone();
         cx.subscribe(&table_view, move |_, t, e: &TableEvent, cx| {
             if let TableEvent::RoleClicked(j) = e {
@@ -66,8 +69,16 @@ impl ExploreWorkspace {
             }
         })
         .detach();
-        cx.observe(&wb, |this, _, cx| {
+        cx.observe(&wb, |this, wb, cx| {
             this.sync_table(cx);
+            Workbench::refresh_views(&this.wb, cx);
+            let sel_id = wb.read(cx).vm.selected_view_id;
+            if sel_id != this.last_selected_view_id {
+                this.last_selected_view_id = sel_id;
+                if wb.read(cx).vm.selected_view().is_some() {
+                    this.right_tab = Some(ExploreRightTab::Plot);
+                }
+            }
             cx.notify();
         })
         .detach();
@@ -76,6 +87,8 @@ impl ExploreWorkspace {
             table_view,
             dock,
             console,
+            plot_settings,
+            last_selected_view_id,
             shown_key: None,
             building: None,
             show_raw: false,
@@ -397,17 +410,39 @@ impl Render for ExploreWorkspace {
         // ---- Centre: the dock (the table and the plots, arranged and split by dragging) ----
         let center = div().flex_1().min_w_0().h_full().p(px(theme::PANE_GAP)).bg(color::chrome()).child(self.dock.clone());
 
-        // ---- Right Curation Pane: Ops Pipeline <-> kitchen_editor::CodeWorkspace ----
+        // ---- Right Pane: Plot Settings <-> Ops Pipeline <-> Code ----
         let right_pane = self.right_tab.map(|active_tab| {
+            let me_tp = cx.entity().clone();
             let me_t1 = cx.entity().clone();
             let me_t2 = cx.entity().clone();
 
             let tab_bar = h_flex()
                 .flex_none()
                 .p(px(6.0))
-                .gap(px(6.0))
+                .gap(px(5.0))
                 .border_b_1()
                 .border_color(color::border())
+                .child(
+                    div()
+                        .id("exp-rtab-plot")
+                        .flex_1()
+                        .py(px(5.0))
+                        .rounded(px(theme::RADIUS_SM))
+                        .bg(if active_tab == ExploreRightTab::Plot { color::selection() } else { gpui::transparent_black() })
+                        .border_1()
+                        .border_color(if active_tab == ExploreRightTab::Plot { color::accent() } else { gpui::transparent_black() })
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(if active_tab == ExploreRightTab::Plot { color::accent_mark() } else { color::text_muted() })
+                        .cursor_pointer()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(4.0))
+                        .on_click(move |_, _, cx| me_tp.update(cx, |m, cx| { m.right_tab = Some(ExploreRightTab::Plot); cx.notify(); }))
+                        .child(Icon::new(IconName::Palette).xsmall())
+                        .child("Plot"),
+                )
                 .child(
                     div()
                         .id("exp-rtab-ops")
@@ -424,10 +459,10 @@ impl Render for ExploreWorkspace {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .gap(px(5.0))
+                        .gap(px(4.0))
                         .on_click(move |_, _, cx| me_t1.update(cx, |m, cx| { m.right_tab = Some(ExploreRightTab::Ops); cx.notify(); }))
                         .child(Icon::new(standard::PIPELINE).xsmall())
-                        .child("Ops Pipeline"),
+                        .child("Ops"),
                 )
                 .child(
                     div()
@@ -445,13 +480,23 @@ impl Render for ExploreWorkspace {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .gap(px(5.0))
+                        .gap(px(4.0))
                         .on_click(move |_, _, cx| me_t2.update(cx, |m, cx| { m.right_tab = Some(ExploreRightTab::Code); cx.notify(); }))
                         .child(Icon::new(standard::CODE).xsmall())
                         .child("Code"),
                 );
 
             let content = match active_tab {
+                ExploreRightTab::Plot => {
+                    div()
+                        .id("exp-plot-settings-scroll")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .p(px(12.0))
+                        .child(self.plot_settings.clone())
+                        .into_any_element()
+                }
                 ExploreRightTab::Code => {
                     // Embed the exact kitchen_editor::CodeWorkspace!
                     div().flex_1().min_h_0().w_full().child(self.console.clone()).into_any_element()
@@ -860,6 +905,7 @@ impl Render for ExploreWorkspace {
         });
 
         // ---- Right Icon Rail ----
+        let me_rp = cx.entity().clone();
         let me_ro = cx.entity().clone();
         let me_rc = cx.entity().clone();
         let right_rail = v_flex()
@@ -872,6 +918,12 @@ impl Render for ExploreWorkspace {
             .bg(color::panel())
             .border_l_1()
             .border_color(color::border())
+            .child(rail_btn("exp-rail-plot", IconName::Palette, self.right_tab == Some(ExploreRightTab::Plot), move |_, cx| {
+                me_rp.update(cx, |m, cx| {
+                    m.right_tab = if m.right_tab == Some(ExploreRightTab::Plot) { None } else { Some(ExploreRightTab::Plot) };
+                    cx.notify();
+                });
+            }))
             .child(rail_btn("exp-rail-ops", standard::PIPELINE, self.right_tab == Some(ExploreRightTab::Ops), move |_, cx| {
                 me_ro.update(cx, |m, cx| {
                     m.right_tab = if m.right_tab == Some(ExploreRightTab::Ops) { None } else { Some(ExploreRightTab::Ops) };
