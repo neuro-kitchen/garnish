@@ -3,6 +3,7 @@
 
 use garnish_plot::ThemeName;
 use garnish_viewmodels::SavedFigure;
+use gpui::assets::IconName;
 use gpui::base::Placement;
 use gpui::base::dock::{DockArea, Panel as BasePanel, PanelEvent};
 use gpui::component::button::{Button, ButtonVariants as _};
@@ -16,7 +17,7 @@ use gpui::{
 use kitchen_shell::container::{self, Arrangement};
 use kitchen_ui::theme::{self, color};
 
-use crate::{SharedVm, plot_canvas};
+use crate::{SharedVm, Workbench, plot_canvas};
 
 /// One figure panel hosted inside the shared `kitchen_shell::container` `DockArea`.
 pub struct FigurePanel {
@@ -109,11 +110,19 @@ fn chip(
         .child(label.into())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FigRightTab {
+    Global,
+    Settings,
+}
+
 /// Figures publication workspace.
 pub struct FiguresScreen {
     vm: SharedVm,
     dock: Entity<DockArea>,
     panels: Vec<Entity<FigurePanel>>,
+    plot_settings: Entity<crate::plot_settings::PlotSettingsPanel>,
+    right_tab: Option<FigRightTab>,
     arrangement: Arrangement,
     width: JournalWidth,
     bottom_open: bool,
@@ -122,12 +131,20 @@ pub struct FiguresScreen {
 
 impl FiguresScreen {
     pub fn new(vm: SharedVm, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.observe(&vm, |_, _, cx| cx.notify()).detach();
+        cx.observe(&vm, |this, _, cx| {
+            Workbench::refresh_views(&this.vm, cx);
+            this.sync_panel_scenes(cx);
+            cx.notify();
+        })
+        .detach();
         let dock = container::new_dock("garnish-figures-dock", window, cx);
+        let plot_settings = cx.new(|cx| crate::plot_settings::PlotSettingsPanel::new_for_figures(vm.clone(), cx));
         let mut screen = Self {
             vm,
             dock,
             panels: Vec::new(),
+            plot_settings,
+            right_tab: Some(FigRightTab::Global),
             arrangement: Arrangement::Horizontal,
             width: JournalWidth::OneCol,
             bottom_open: true,
@@ -135,6 +152,20 @@ impl FiguresScreen {
         };
         screen.sync_initial_figure(window, cx);
         screen
+    }
+
+    fn sync_panel_scenes(&mut self, cx: &mut Context<Self>) {
+        let figs = self.vm.read(cx).vm.figures.clone();
+        for p in &self.panels {
+            let fid = p.read(cx).figure_id;
+            if let Some(f) = figs.iter().find(|f| f.id == fid) {
+                let scene = f.scene.clone();
+                p.update(cx, |panel, cx| {
+                    panel.scene = scene;
+                    cx.notify();
+                });
+            }
+        }
     }
 
     fn sync_initial_figure(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -194,22 +225,33 @@ impl Render for FiguresScreen {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.add_figure_to_dock(&fig_clone, window, cx);
                     }))
-                    .child(div().w_full().h(px(88.0)).child(plot_canvas::mini_canvas(&fig.scene)))
+                    .child(
+                        div()
+                            .w_full()
+                            .h(px(108.0))
+                            .rounded(px(theme::RADIUS_SM))
+                            .overflow_hidden()
+                            .border_1()
+                            .border_color(color::border())
+                            .child(plot_canvas::scene_canvas(&fig.scene)),
+                    )
                     .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).truncate().child(fig.title.clone()))
                     .child(div().text_xs().text_color(color::text_muted()).truncate().child(fig.subtitle.clone()))
             })
             .collect();
 
         let left_gallery = v_flex()
-            .w(px(230.0))
+            .w(px(238.0))
             .h_full()
             .flex_none()
             .min_h_0()
             .gap(px(theme::SM))
             .p(px(theme::MD))
             .bg(color::panel())
-            .border_r_1()
+            .border_1()
             .border_color(color::border())
+            .rounded(px(theme::RADIUS_LG))
+            .overflow_hidden()
             .child(
                 h_flex()
                     .justify_between()
@@ -408,11 +450,16 @@ impl Render for FiguresScreen {
             .h_full()
             .min_w_0()
             .min_h_0()
+            .bg(color::panel())
+            .border_1()
+            .border_color(color::border())
+            .rounded(px(theme::RADIUS_LG))
+            .overflow_hidden()
             .child(top_bar)
             .child(artboard)
             .child(bottom_panel);
 
-        // ---- Right Publication Inspector (full height!) ----
+        // ---- Right Contextual Inspector (Global Figure vs View Settings) ----
         let width_chips = JournalWidth::ALL.into_iter().enumerate().map(|(i, w)| {
             let active = self.width == w;
             let me_w = cx.entity().downgrade();
@@ -443,29 +490,87 @@ impl Render for FiguresScreen {
             })
         });
 
-        let right_inspector = v_flex()
-            .w(px(248.0))
-            .h_full()
-            .flex_none()
-            .min_h_0()
-            .gap(px(theme::LG))
-            .p(px(theme::MD))
-            .bg(color::panel())
-            .border_l_1()
-            .border_color(color::border())
-            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("INSPECTOR"))
-            .child(v_flex().gap(px(theme::XS)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("JOURNAL WIDTH")).child(h_flex().flex_wrap().gap(px(4.0)).children(width_chips)))
-            .child(v_flex().gap(px(theme::XS)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("STYLE")).child(h_flex().flex_wrap().gap(px(4.0)).children(theme_chips)))
-            .child(v_flex().gap(px(theme::XS)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("ARRANGE")).child(h_flex().flex_wrap().gap(px(4.0)).children(arr_chips)));
+        let right_inspector = self.right_tab.map(|tab| {
+            let (kicker, title, body): (&'static str, &'static str, gpui::AnyElement) = match tab {
+                FigRightTab::Global => (
+                    "FIGURE · GLOBAL",
+                    "Journal sheet & layout",
+                    v_flex()
+                        .gap(px(14.0))
+                        .child(v_flex().gap(px(6.0)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Journal width")).child(h_flex().flex_wrap().gap(px(4.0)).children(width_chips)))
+                        .child(v_flex().pt(px(12.0)).gap(px(6.0)).border_t_1().border_color(color::border()).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Journal style")).child(h_flex().flex_wrap().gap(px(4.0)).children(theme_chips)))
+                        .child(v_flex().pt(px(12.0)).gap(px(6.0)).border_t_1().border_color(color::border()).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Arrange panels")).child(h_flex().flex_wrap().gap(px(4.0)).children(arr_chips)))
+                        .into_any_element(),
+                ),
+                FigRightTab::Settings => (
+                    "VIEW SETTINGS",
+                    "Selected plot",
+                    self.plot_settings.clone().into_any_element(),
+                ),
+            };
+            v_flex()
+                .w(px(320.0))
+                .h_full()
+                .flex_none()
+                .min_h_0()
+                .bg(color::panel())
+                .border_1()
+                .border_color(color::border())
+                .rounded(px(theme::RADIUS_LG))
+                .overflow_hidden()
+                .child(
+                    v_flex()
+                        .px(px(14.0))
+                        .py(px(10.0))
+                        .border_b_1()
+                        .border_color(color::border())
+                        .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child(kicker))
+                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child(title)),
+                )
+                .child(div().id("fig-right-scroll").flex_1().min_h_0().overflow_y_scroll().p(px(14.0)).child(body))
+        });
 
-        // CRITICAL: `.items_stretch()` so all 3 columns stretch 100% of the window height!
+        // ---- Kitchen Floating Rounded Right Icon Rail ----
+        let me_rg = cx.entity().downgrade();
+        let me_rs = cx.entity().downgrade();
+        let right_rail = crate::ui::kitchen_rail()
+            .child(crate::ui::kitchen_rail_btn(
+                "fig-rail-global",
+                IconName::SlidersHorizontal,
+                "Figure (Global settings)",
+                self.right_tab == Some(FigRightTab::Global),
+                move |_, cx| {
+                    let _ = me_rg.update(cx, |this, cx| {
+                        this.right_tab = if this.right_tab == Some(FigRightTab::Global) { None } else { Some(FigRightTab::Global) };
+                        cx.notify();
+                    });
+                },
+            ))
+            .child(crate::ui::kitchen_rail_btn(
+                "fig-rail-plot",
+                IconName::Palette,
+                "View settings (Plot appearance & palette)",
+                self.right_tab == Some(FigRightTab::Settings),
+                move |_, cx| {
+                    let _ = me_rs.update(cx, |this, cx| {
+                        this.right_tab = if this.right_tab == Some(FigRightTab::Settings) { None } else { Some(FigRightTab::Settings) };
+                        cx.notify();
+                    });
+                },
+            ));
+
+        // Floating rounded Kitchen shell layout
         div()
             .flex()
             .flex_row()
             .items_stretch()
             .size_full()
+            .p(px(theme::PANE_GAP))
+            .gap(px(theme::PANE_GAP))
+            .bg(color::chrome())
             .child(left_gallery)
             .child(center_col)
-            .child(right_inspector)
+            .children(right_inspector)
+            .child(right_rail)
     }
 }

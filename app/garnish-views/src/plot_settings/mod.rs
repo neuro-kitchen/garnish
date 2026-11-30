@@ -19,11 +19,14 @@ use kitchen_ui::theme::{self, color};
 
 use crate::SharedVm;
 
-/// Calm Material 3 Expressive Plot Settings panel for the currently selected plot view.
+/// Calm Material 3 Expressive View Settings panel for the currently selected view.
 pub struct PlotSettingsPanel {
     pub(super) wb: SharedVm,
     pub(super) active_group: PlotGroup,
     last_view_id: usize,
+    /// When true (Figures), plots attached to a Statistics analysis lock plot type & Y/X variables
+    /// so styling never invalidates the statistical test.
+    pub(super) lock_stats_data: bool,
     pub(super) overlays_open: bool,
     pub(super) appearance_open: bool,
     _sub: Subscription,
@@ -31,6 +34,14 @@ pub struct PlotSettingsPanel {
 
 impl PlotSettingsPanel {
     pub fn new(wb: SharedVm, cx: &mut Context<Self>) -> Self {
+        Self::with_lock(wb, false, cx)
+    }
+
+    pub fn new_for_figures(wb: SharedVm, cx: &mut Context<Self>) -> Self {
+        Self::with_lock(wb, true, cx)
+    }
+
+    fn with_lock(wb: SharedVm, lock_stats_data: bool, cx: &mut Context<Self>) -> Self {
         let (last_view_id, active_group) = {
             let vm = &wb.read(cx).vm;
             match vm.selected_view() {
@@ -51,8 +62,9 @@ impl PlotSettingsPanel {
             wb,
             active_group,
             last_view_id,
+            lock_stats_data,
             overlays_open: true,
-            appearance_open: false,
+            appearance_open: lock_stats_data,
             _sub: sub,
         }
     }
@@ -205,15 +217,28 @@ impl Render for PlotSettingsPanel {
                 .into_any_element();
         };
 
-        let plot_type = self.plot_type_card(&view, cx);
-        let data = self.data_card(&view, cx);
+        let stats_locked = self.lock_stats_data && view.analysis.is_some();
+        let plot_type = (!stats_locked).then(|| self.plot_type_card(&view, cx));
+        let data = self.data_card(&view, stats_locked, cx);
         let overlays = self.overlays_card(&view, cx);
         let appearance = self.appearance_card(&view, cx);
 
         v_flex()
             .w_full()
             .gap(px(12.0))
-            .child(plot_type)
+            .when(stats_locked, |d| {
+                d.child(
+                    div()
+                        .px(px(9.0))
+                        .py(px(6.0))
+                        .rounded(px(theme::RADIUS_SM))
+                        .bg(color::raised())
+                        .text_xs()
+                        .text_color(color::text_muted())
+                        .child("Linked to Statistics · plot type and variables are locked to preserve the test."),
+                )
+            })
+            .children(plot_type)
             .child(data)
             .children(overlays)
             .child(appearance)

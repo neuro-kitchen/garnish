@@ -168,29 +168,6 @@ impl ExploreWorkspace {
     }
 }
 
-fn rail_btn(
-    id: &'static str,
-    icon: IconName,
-    active: bool,
-    on_click: impl Fn(&mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    let bg = if active { color::accent() } else { gpui::transparent_black() };
-    let fg = if active { color::on_accent() } else { color::text_muted() };
-    div()
-        .id(id)
-        .w(px(30.0))
-        .h(px(30.0))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(theme::RADIUS_SM))
-        .bg(bg)
-        .text_color(fg)
-        .cursor_pointer()
-        .on_click(move |_, window, cx| on_click(window, cx))
-        .child(Icon::new(icon).small())
-}
-
 fn seg_btn(
     id: &'static str,
     label: &'static str,
@@ -386,8 +363,17 @@ impl Render for ExploreWorkspace {
                     .child(Icon::new(IconName::ArrowRight).xsmall()),
             );
 
-        // ---- Centre: dock ----
-        let center = div().flex_1().min_w_0().h_full().p(px(theme::PANE_GAP)).bg(color::chrome()).child(self.dock.clone());
+        // ---- Centre: dock (floating rounded Kitchen pane) ----
+        let center = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .bg(color::panel())
+            .border_1()
+            .border_color(color::border())
+            .rounded(px(theme::RADIUS_LG))
+            .overflow_hidden()
+            .child(self.dock.clone());
 
         // ---- Right Pane: Plot Settings <-> Ops Pipeline <-> Code ----
         let right_pane = self.right_tab.map(|active_tab| {
@@ -419,8 +405,8 @@ impl Render for ExploreWorkspace {
                         .justify_center()
                         .gap(px(4.0))
                         .on_click(move |_, _, cx| me_tp.update(cx, |m, cx| { m.right_tab = Some(ExploreRightTab::Plot); cx.notify(); }))
-                        .child(Icon::new(IconName::Palette).xsmall())
-                        .child("Plot"),
+                        .child(Icon::new(IconName::SlidersHorizontal).xsmall())
+                        .child("Settings"),
                 )
                 .child(
                     div()
@@ -483,45 +469,38 @@ impl Render for ExploreWorkspace {
                 ExploreRightTab::Ops => self.render_ops_panel(&displayed, raw_rows, &steps, &reports, cx),
             };
 
-            let width = if active_tab == ExploreRightTab::Code { px(460.0) } else { px(360.0) };
+            let width = if active_tab == ExploreRightTab::Code { px(460.0) } else { px(340.0) };
             v_flex()
                 .flex_none()
                 .w(width)
                 .h_full()
                 .bg(color::panel())
-                .border_l_1()
+                .border_1()
                 .border_color(color::border())
+                .rounded(px(theme::RADIUS_LG))
+                .overflow_hidden()
                 .child(tab_bar)
                 .child(content)
         });
 
-        // ---- Right Icon Rail ----
+        // ---- Kitchen Floating Rounded Right Icon Rail ----
         let me_rp = cx.entity().clone();
         let me_ro = cx.entity().clone();
         let me_rc = cx.entity().clone();
-        let right_rail = v_flex()
-            .flex_none()
-            .w(px(40.0))
-            .h_full()
-            .py(px(8.0))
-            .gap(px(6.0))
-            .items_center()
-            .bg(color::panel())
-            .border_l_1()
-            .border_color(color::border())
-            .child(rail_btn("exp-rail-plot", IconName::Palette, self.right_tab == Some(ExploreRightTab::Plot), move |_, cx| {
+        let right_rail = crate::ui::kitchen_rail()
+            .child(crate::ui::kitchen_rail_btn("exp-rail-plot", IconName::SlidersHorizontal, "View settings", self.right_tab == Some(ExploreRightTab::Plot), move |_, cx| {
                 me_rp.update(cx, |m, cx| {
                     m.right_tab = if m.right_tab == Some(ExploreRightTab::Plot) { None } else { Some(ExploreRightTab::Plot) };
                     cx.notify();
                 });
             }))
-            .child(rail_btn("exp-rail-ops", standard::PIPELINE, self.right_tab == Some(ExploreRightTab::Ops), move |_, cx| {
+            .child(crate::ui::kitchen_rail_btn("exp-rail-ops", standard::PIPELINE, "Polars ops pipeline", self.right_tab == Some(ExploreRightTab::Ops), move |_, cx| {
                 me_ro.update(cx, |m, cx| {
                     m.right_tab = if m.right_tab == Some(ExploreRightTab::Ops) { None } else { Some(ExploreRightTab::Ops) };
                     cx.notify();
                 });
             }))
-            .child(rail_btn("exp-rail-code", standard::CODE, self.right_tab == Some(ExploreRightTab::Code), move |_, cx| {
+            .child(crate::ui::kitchen_rail_btn("exp-rail-code", standard::CODE, "Code console", self.right_tab == Some(ExploreRightTab::Code), move |_, cx| {
                 me_rc.update(cx, |m, cx| {
                     m.right_tab = if m.right_tab == Some(ExploreRightTab::Code) { None } else { Some(ExploreRightTab::Code) };
                     cx.notify();
@@ -541,6 +520,8 @@ impl Render for ExploreWorkspace {
                     .flex_1()
                     .min_h_0()
                     .w_full()
+                    .p(px(theme::PANE_GAP))
+                    .gap(px(theme::PANE_GAP))
                     .child(center)
                     .children(right_pane)
                     .child(right_rail),

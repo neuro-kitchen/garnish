@@ -16,7 +16,7 @@ use kitchen_ui::widgets::MenuSelect;
 use super::{PlotSettingsPanel, card_heading, field_row, section_box};
 
 impl PlotSettingsPanel {
-    pub(super) fn data_card(&self, view: &StatViewDoc, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn data_card(&self, view: &StatViewDoc, stats_locked: bool, cx: &mut Context<Self>) -> AnyElement {
         let vm = &self.wb.read(cx).vm;
         let id = view.id;
         let kind = view.kind;
@@ -39,7 +39,7 @@ impl PlotSettingsPanel {
         let num_names: Vec<String> = all_cols.iter().filter(|(_, num)| *num).map(|(n, _)| n.clone()).collect();
         let cat_names: Vec<String> = all_cols.iter().filter(|(_, num)| !*num).map(|(n, _)| n.clone()).collect();
 
-        let mut card = section_box(true).child(card_heading("Data & aesthetics"));
+        let mut card = section_box(!stats_locked).child(card_heading(if stats_locked { "Colour & palette" } else { "Data & aesthetics" }));
 
         let col_select = |key: &'static str,
                           pool: Vec<String>,
@@ -74,40 +74,42 @@ impl PlotSettingsPanel {
             .into_any_element()
         };
 
-        if kind.numeric_x() {
-            let x_pool = if num_names.is_empty() { all_names.clone() } else { num_names.clone() };
-            card = card.child(field_row(
-                "X axis",
-                col_select("x", x_pool.clone(), view.x.clone(), None, Box::new(|p, v| v.x = p)),
-            ));
-            card = card.child(field_row(
-                "Y axis",
-                col_select("y", x_pool.clone(), view.y.clone(), None, Box::new(|p, v| v.y = p)),
-            ));
-            if kind.supports_z() {
+        if !stats_locked {
+            if kind.numeric_x() {
+                let x_pool = if num_names.is_empty() { all_names.clone() } else { num_names.clone() };
                 card = card.child(field_row(
-                    "Z axis (3D)",
-                    col_select("z", x_pool, view.z.clone(), Some("None (2D)"), Box::new(|p, v| v.z = p)),
+                    "X axis",
+                    col_select("x", x_pool.clone(), view.x.clone(), None, Box::new(|p, v| v.x = p)),
                 ));
-            }
-        } else {
-            let y_pool = if num_names.is_empty() { all_names.clone() } else { num_names.clone() };
-            card = card.child(field_row(
-                "Values (Y)",
-                col_select("y", y_pool, view.y.clone(), None, Box::new(|p, v| v.y = p)),
-            ));
+                card = card.child(field_row(
+                    "Y axis",
+                    col_select("y", x_pool.clone(), view.y.clone(), None, Box::new(|p, v| v.y = p)),
+                ));
+                if kind.supports_z() {
+                    card = card.child(field_row(
+                        "Z axis (3D)",
+                        col_select("z", x_pool, view.z.clone(), Some("None (2D)"), Box::new(|p, v| v.z = p)),
+                    ));
+                }
+            } else {
+                let y_pool = if num_names.is_empty() { all_names.clone() } else { num_names.clone() };
+                card = card.child(field_row(
+                    "Values (Y)",
+                    col_select("y", y_pool, view.y.clone(), None, Box::new(|p, v| v.y = p)),
+                ));
 
-            if kind.by_groups() {
-                let g_pool = if cat_names.is_empty() { all_names.clone() } else { cat_names.clone() };
-                card = card.child(field_row(
-                    "Groups",
-                    col_select("grp", g_pool, view.groups.clone(), Some("None"), Box::new(|p, v| v.groups = p)),
-                ));
+                if kind.by_groups() {
+                    let g_pool = if cat_names.is_empty() { all_names.clone() } else { cat_names.clone() };
+                    card = card.child(field_row(
+                        "Groups",
+                        col_select("grp", g_pool, view.groups.clone(), Some("None"), Box::new(|p, v| v.groups = p)),
+                    ));
+                }
             }
         }
 
-        // Quiet neutral multi-column chips (NO loud orange borders)
-        if kind.supports_multi_y() && !num_names.is_empty() {
+        // Quiet neutral multi-column chips (hidden when stats_locked)
+        if !stats_locked && kind.supports_multi_y() && !num_names.is_empty() {
             let active_cols: Vec<String> = if !view.columns.is_empty() {
                 view.columns.clone()
             } else {
@@ -198,7 +200,31 @@ impl PlotSettingsPanel {
             col_select("color", all_names, view.color_by.clone(), Some("None"), Box::new(|p, v| v.color_by = p)),
         ));
 
-        if kind.supports_size() && !num_names.is_empty() {
+        // Palette selector right inside Colour & Aesthetics (works everywhere including Figures!)
+        {
+            let vm = &self.wb.read(cx).vm;
+            let palettes = vm.palettes.clone();
+            let active_pal = vm.active_palette().name.clone();
+            let mut pal_names: Vec<SharedString> = palettes.iter().map(|p| SharedString::from(p.name.clone())).collect();
+            pal_names.push("+ Create new…".into());
+            let pal_at = palettes.iter().position(|p| p.name == active_pal);
+            let wb_pal = self.wb.clone();
+            let pal_select = MenuSelect::new(SharedString::from(format!("ps-pal-{id}")), pal_names, pal_at, move |i, _, cx| {
+                match palettes.get(i) {
+                    Some(p) => {
+                        let name = p.name.clone();
+                        wb_pal.update(cx, |w, cx| {
+                            w.vm.select_palette(name);
+                            cx.notify();
+                        });
+                    }
+                    None => wb_pal.update(cx, |_, cx| cx.emit(crate::WorkbenchEvent::OpenPaletteCreator)),
+                }
+            });
+            card = card.child(field_row("Palette", pal_select.into_any_element()));
+        }
+
+        if !stats_locked && kind.supports_size() && !num_names.is_empty() {
             card = card.child(field_row(
                 "Size by",
                 col_select("size", num_names, view.size_by.clone(), Some("None"), Box::new(|p, v| v.size_by = p)),
