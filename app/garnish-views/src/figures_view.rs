@@ -2,7 +2,7 @@
 //! Left gallery (`+ New`) | Center artboard + collapsible tabbed bottom panel | Right publication inspector.
 
 use garnish_plot::ThemeName;
-use garnish_viewmodels::{PlotKind, SavedFigure};
+use garnish_viewmodels::SavedFigure;
 use gpui::base::Placement;
 use gpui::base::dock::{DockArea, Panel as BasePanel, PanelEvent};
 use gpui::component::button::{Button, ButtonVariants as _};
@@ -254,14 +254,24 @@ impl Render for FiguresScreen {
             );
 
         // ---- Center Artboard + Tabbed Bottom Panel ----
-        let latest = vm_ref.analyses.first().cloned();
-        let headline = latest
-            .as_ref()
-            .map(|a| a.headline.clone())
-            .unwrap_or_else(|| "Run a test in Statistics to attach results to this figure.".into());
+        // The figure shown (the last one opened) and the Statistics view it was made from: its
+        // summary is that view's own result
+        let shown_view = self
+            .panels
+            .last()
+            .and_then(|p| vm_ref.figures.iter().find(|f| f.id == p.read(cx).figure_id))
+            .and_then(|f| f.view_id)
+            .and_then(|id| vm_ref.session.views.iter().find(|v| v.id == id).cloned());
+        let latest = shown_view.as_ref().and_then(|v| vm_ref.view_result(v.id)).and_then(|r| r.as_ref().ok()).cloned();
+        let headline = match (&shown_view, &latest) {
+            (_, Some(a)) => a.headline.clone(),
+            (Some(_), None) => "Its Statistics view has no test result yet: run it there.".into(),
+            (None, _) => "Make this figure from a Statistics view (Make figure) to attach its result.".into(),
+        };
         let table_name = vm_ref.active_table.as_ref().map(|t| t.name.clone()).unwrap_or_else(|| "table".into());
-        let y_col = vm_ref.selected_value_col.clone().unwrap_or_else(|| "value".into());
-        let grp_col = vm_ref.selected_group_col.clone();
+        let y_col = shown_view.as_ref().and_then(|v| v.y.clone()).unwrap_or_else(|| "value".into());
+        let grp_col = shown_view.as_ref().and_then(|v| v.groups.clone());
+        let test_id = shown_view.as_ref().map(|v| v.test_id.clone()).unwrap_or_default();
 
         let vm_exp = self.vm.clone();
         let top_bar = h_flex()
@@ -333,7 +343,7 @@ impl Render for FiguresScreen {
                     None => div().text_xs().text_color(color::text_muted()).child("No result table yet.").into_any_element(),
                 },
                 FigBottomTab::Paper => {
-                    let report = garnish_viewmodels::session::build_paper_report(&table_name, "garnish:welch_anova", &headline, &y_col, grp_col.as_deref());
+                    let report = garnish_viewmodels::session::build_paper_report(&table_name, &test_id, &headline, &y_col, grp_col.as_deref());
                     v_flex()
                         .gap(px(theme::SM))
                         .child(div().text_xs().text_color(color::text()).child(report.results_text))
@@ -403,13 +413,6 @@ impl Render for FiguresScreen {
             .child(bottom_panel);
 
         // ---- Right Publication Inspector (full height!) ----
-        let geom_chips = PlotKind::ALL.into_iter().enumerate().map(|(i, kind)| {
-            let active = vm_ref.plot_kind == kind;
-            let wb_g = self.vm.clone();
-            chip(format!("fig-geom-{i}"), kind.label(), active, move |_, cx| {
-                wb_g.update(cx, |w, cx| { w.vm.set_plot_kind(kind); cx.notify(); });
-            })
-        });
         let width_chips = JournalWidth::ALL.into_iter().enumerate().map(|(i, w)| {
             let active = self.width == w;
             let me_w = cx.entity().downgrade();
@@ -451,10 +454,9 @@ impl Render for FiguresScreen {
             .border_l_1()
             .border_color(color::border())
             .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("INSPECTOR"))
-            .child(v_flex().gap(px(theme::XS)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("PLOT")).child(h_flex().flex_wrap().gap(px(4.0)).children(geom_chips)))
             .child(v_flex().gap(px(theme::XS)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("JOURNAL WIDTH")).child(h_flex().flex_wrap().gap(px(4.0)).children(width_chips)))
             .child(v_flex().gap(px(theme::XS)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("STYLE")).child(h_flex().flex_wrap().gap(px(4.0)).children(theme_chips)))
-            .child(v_flex().gap(px(theme::XS)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("CONTAINER")).child(h_flex().flex_wrap().gap(px(4.0)).children(arr_chips)));
+            .child(v_flex().gap(px(theme::XS)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("ARRANGE")).child(h_flex().flex_wrap().gap(px(4.0)).children(arr_chips)));
 
         // CRITICAL: `.items_stretch()` so all 3 columns stretch 100% of the window height!
         div()

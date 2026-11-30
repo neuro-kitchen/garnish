@@ -1,12 +1,10 @@
 //! Explore workspace: non-destructive Polars table curation, live quick plotting, and embedded
-//! `kitchen_editor::CodeWorkspace` side-by-side with the data table.
+//! a Python console cell beside the data, the table and plots in one dock.
 
 use std::sync::Arc;
 
-use garnish_plot::builder::{aes, figure, geom_bar, geom_boxplot, geom_line, geom_point, geom_violin, jitter};
-use garnish_plot::scene::Scene;
 use garnish_viewmodels::{
-    ArithOp, ColumnValues, CurationOpKind, FilterCmp, LoadedTable, PlotKind,
+    ArithOp, ColumnValues, CurationOpKind, FilterCmp, LoadedTable,
 };
 use gpui::assets::IconName;
 use gpui::component::button::{Button, ButtonVariants as _};
@@ -17,20 +15,13 @@ use gpui::{
     ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Task,
     Window, div, px,
 };
-use kitchen_editor::CodeWorkspace;
 use kitchen_ui::icons::standard;
 use kitchen_ui::table::{Column as UiColumn, TableData, TableEvent, TableView};
 use kitchen_ui::theme::{self, color};
 use kitchen_ui::widgets::MenuSelect;
 
-use crate::{SharedVm, WorkbenchEvent, muted, plot_canvas, section_label};
+use crate::{SharedVm, WorkbenchEvent, muted, section_label};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ExploreLayout {
-    Table,
-    Split,
-    Plot,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ExploreRightTab {
@@ -47,23 +38,21 @@ enum ExploreRightTab {
 pub struct ExploreWorkspace {
     wb: SharedVm,
     table_view: Entity<TableView>,
-    code_view: Entity<CodeWorkspace>,
+    dock: Entity<crate::studio_dock::StudioDock>,
+    console: Entity<crate::code_console::CodeConsole>,
     shown_key: Option<(u64, bool)>,
     building: Option<Task<()>>,
-    layout: ExploreLayout,
     show_raw: bool,
-    show_left: bool,
     right_tab: Option<ExploreRightTab>,
     selected_op_id: Option<u64>,
     show_add_menu: bool,
-    plot_kind: PlotKind,
-    plot_x: Option<String>,
-    plot_y: Option<String>,
 }
 
 impl ExploreWorkspace {
-    pub fn new(wb: SharedVm, code_view: Entity<CodeWorkspace>, cx: &mut Context<Self>) -> Self {
+    pub fn new(wb: SharedVm, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let table_view = cx.new(|_| TableView::new("explore-table"));
+        let dock = cx.new(|cx| crate::studio_dock::StudioDock::new("garnish-explore-dock", wb.clone(), crate::studio_dock::Scope::Free, Some(table_view.clone()), window, cx));
+        let console = cx.new(|cx| crate::code_console::CodeConsole::new(wb.clone(), window, cx));
         let wb_role = wb.clone();
         cx.subscribe(&table_view, move |_, t, e: &TableEvent, cx| {
             if let TableEvent::RoleClicked(j) = e {
@@ -85,18 +74,14 @@ impl ExploreWorkspace {
         let mut me = Self {
             wb,
             table_view,
-            code_view,
+            dock,
+            console,
             shown_key: None,
             building: None,
-            layout: ExploreLayout::Split,
             show_raw: false,
-            show_left: true,
             right_tab: Some(ExploreRightTab::Ops),
             selected_op_id: None,
             show_add_menu: false,
-            plot_kind: PlotKind::Boxplot,
-            plot_x: None,
-            plot_y: None,
         };
         me.sync_table(cx);
         me
@@ -130,16 +115,6 @@ impl ExploreWorkspace {
             loaded.columns.iter().map(|c| Some(garnish_viewmodels::role_label(c.role).into())).collect();
         self.table_view.update(cx, |t, cx| t.set_roles(roles, cx));
 
-        // Ensure quick plot defaults stay valid for the displayed table
-        let num_cols: Vec<String> = loaded.columns.iter().filter(|c| c.is_numeric).map(|c| c.name.clone()).collect();
-        let cat_cols: Vec<String> = loaded.columns.iter().filter(|c| !c.is_numeric).map(|c| c.name.clone()).collect();
-        if self.plot_y.as_ref().is_none_or(|y| !loaded.columns.iter().any(|c| &c.name == y)) {
-            self.plot_y = num_cols.first().cloned();
-        }
-        if self.plot_x.as_ref().is_none_or(|x| !loaded.columns.iter().any(|c| &c.name == x)) {
-            self.plot_x = cat_cols.first().cloned().or_else(|| num_cols.get(1).cloned()).or_else(|| num_cols.first().cloned());
-        }
-
         let work = cx.background_spawn(async move {
             let columns = loaded
                 .column_values()
@@ -169,31 +144,6 @@ impl ExploreWorkspace {
         }));
     }
 
-    fn build_quick_scene(&self, loaded: &LoadedTable, theme_name: garnish_plot::ThemeName) -> Option<Scene> {
-        let y = self.plot_y.as_deref()?;
-        let x = self.plot_x.as_deref().unwrap_or(y);
-        let title = format!("{} · {} by {}", self.plot_kind.label(), y, x);
-        let mut base = figure().aes(aes().x(x).y(y).color(x));
-        base = match self.plot_kind {
-            PlotKind::Boxplot => {
-                base + geom_boxplot().width(0.45).alpha(0.75) + geom_point().position(jitter(0.10)).size(2.8).alpha(0.7)
-            }
-            PlotKind::Violin => {
-                base + geom_violin().width(0.6).alpha(0.65) + geom_point().position(jitter(0.08)).size(2.6).alpha(0.7)
-            }
-            PlotKind::Points => base + geom_point().size(3.8).alpha(0.85),
-            PlotKind::Line => base + geom_line().size(2.0) + geom_point().size(3.2),
-            PlotKind::Bar => base + geom_bar().width(0.55).alpha(0.8),
-        };
-        let fig = base
-            .title(&title)
-            .x_label(&loaded.table.axis_label(x))
-            .y_label(&loaded.table.axis_label(y))
-            .theme(theme_name)
-            .size(580.0, 260.0);
-        let built = garnish_plot::build(&fig, &loaded.table).ok()?;
-        Some(garnish_plot::layout::layout(&built, &fig))
-    }
 }
 
 fn rail_btn(
@@ -347,12 +297,9 @@ impl Render for ExploreWorkspace {
         let derived_cols = vm_ref.derived_columns.clone();
         let steps = vm_ref.curation_steps.clone();
         let reports = vm_ref.curation_reports.clone();
-        let active_theme = vm_ref.active_theme;
 
         // ---- Top Sub-toolbar ----
-        let me_tbl = cx.entity().clone();
-        let me_spl = cx.entity().clone();
-        let me_plt = cx.entity().clone();
+        let dock_add = self.dock.clone();
         let me_cur = cx.entity().clone();
         let me_raw = cx.entity().clone();
         let wb_reset = self.wb.clone();
@@ -378,24 +325,14 @@ impl Render for ExploreWorkspace {
             .bg(color::panel())
             .border_b_1()
             .border_color(color::border())
-            .child(section_label("EXPLORE"))
             .child(
-                h_flex()
-                    .p(px(2.0))
-                    .gap(px(2.0))
-                    .bg(color::canvas())
-                    .border_1()
-                    .border_color(color::border())
-                    .rounded(px(theme::RADIUS))
-                    .child(seg_btn("exp-lay-tbl", "Table", Some(standard::ANALYSIS), self.layout == ExploreLayout::Table, move |_, cx| {
-                        me_tbl.update(cx, |m, cx| { m.layout = ExploreLayout::Table; cx.notify(); });
-                    }))
-                    .child(seg_btn("exp-lay-spl", "Table + Plot", Some(standard::PANELS), self.layout == ExploreLayout::Split, move |_, cx| {
-                        me_spl.update(cx, |m, cx| { m.layout = ExploreLayout::Split; cx.notify(); });
-                    }))
-                    .child(seg_btn("exp-lay-plt", "Plot", Some(IconName::ChartColumn), self.layout == ExploreLayout::Plot, move |_, cx| {
-                        me_plt.update(cx, |m, cx| { m.layout = ExploreLayout::Plot; cx.notify(); });
-                    })),
+                Button::new("exp-add-plot")
+                    .outline()
+                    .xsmall()
+                    .icon(Icon::new(IconName::Plus).xsmall())
+                    .label("Add plot…")
+                    .tooltip("Add a plot or the table, or arrange the views")
+                    .on_click(move |_, window, cx| dock_add.update(cx, |d, cx| d.open_dialog(window, cx))),
             )
             .child(
                 h_flex()
@@ -417,12 +354,9 @@ impl Render for ExploreWorkspace {
                     .px(px(8.0))
                     .py(px(3.0))
                     .rounded(px(theme::RADIUS_SM))
-                    .bg(color::selection())
-                    .border_1()
-                    .border_color(color::accent())
                     .font_family(theme::fonts::MONO)
                     .text_xs()
-                    .text_color(color::accent_mark())
+                    .text_color(color::text_muted())
                     .child(delta_label),
             )
             .child(div().flex_1())
@@ -460,291 +394,8 @@ impl Render for ExploreWorkspace {
                     .child(Icon::new(IconName::ArrowRight).xsmall()),
             );
 
-        // ---- Left Rail + Collapsible Data & Columns Drawer ----
-        let me_l = cx.entity().clone();
-        let left_rail = v_flex()
-            .flex_none()
-            .w(px(40.0))
-            .h_full()
-            .py(px(8.0))
-            .gap(px(6.0))
-            .items_center()
-            .bg(color::panel())
-            .border_r_1()
-            .border_color(color::border())
-            .child(rail_btn("exp-rail-left", standard::FILE_TABLE, self.show_left, move |_, cx| {
-                me_l.update(cx, |m, cx| { m.show_left = !m.show_left; cx.notify(); });
-            }));
-
-        let left_drawer = if self.show_left {
-            let mut col_list = v_flex().gap(px(6.0));
-            for (ci, col) in displayed.columns.iter().enumerate() {
-                let is_der = derived_cols.iter().any(|d| d == &col.name) && !self.show_raw;
-                let col_name = col.name.clone();
-                let col_name2 = col.name.clone();
-                let is_num = col.is_numeric;
-                let me_p = cx.entity().clone();
-                let wb_f = self.wb.clone();
-                let default_val = sample_filter_values(&displayed, &col.name).into_iter().next().unwrap_or_else(|| "0".into());
-
-                col_list = col_list.child(
-                    v_flex()
-                        .p(px(7.0))
-                        .gap(px(4.0))
-                        .bg(color::raised())
-                        .border_1()
-                        .border_color(if is_der { color::accent() } else { color::border() })
-                        .rounded(px(theme::RADIUS))
-                        .child(
-                            h_flex()
-                                .justify_between()
-                                .items_center()
-                                .child(
-                                    div()
-                                        .font_family(theme::fonts::MONO)
-                                        .text_xs()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(if is_der { color::accent_mark() } else { color::text() })
-                                        .child(col.name.clone()),
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .font_family(theme::fonts::MONO)
-                                        .text_color(color::text_muted())
-                                        .child(if is_num { "f64" } else { "cat" }),
-                                ),
-                        )
-                        .child(
-                            h_flex()
-                                .gap(px(4.0))
-                                .child(
-                                    Button::new(SharedString::from(format!("exp-cplt-{ci}")))
-                                        .outline()
-                                        .xsmall()
-                                        .label("Plot")
-                                        .on_click(move |_, _, cx| {
-                                            me_p.update(cx, |m, cx| {
-                                                if m.layout == ExploreLayout::Table {
-                                                    m.layout = ExploreLayout::Split;
-                                                }
-                                                if is_num {
-                                                    m.plot_y = Some(col_name.clone());
-                                                } else {
-                                                    m.plot_x = Some(col_name.clone());
-                                                }
-                                                cx.notify();
-                                            });
-                                        }),
-                                )
-                                .child(
-                                    Button::new(SharedString::from(format!("exp-cflt-{ci}")))
-                                        .outline()
-                                        .xsmall()
-                                        .label("+ Filter")
-                                        .on_click(move |_, _, cx| {
-                                            wb_f.update(cx, |w, cx| {
-                                                w.vm.add_curation_step(CurationOpKind::Filter {
-                                                    column: col_name2.clone(),
-                                                    cmp: if is_num { FilterCmp::Gt } else { FilterCmp::Ne },
-                                                    value: default_val.clone(),
-                                                });
-                                                cx.notify();
-                                            });
-                                        }),
-                                ),
-                        ),
-                );
-            }
-
-            Some(
-                v_flex()
-                    .flex_none()
-                    .w(px(225.0))
-                    .h_full()
-                    .bg(color::panel())
-                    .border_r_1()
-                    .border_color(color::border())
-                    .child(
-                        h_flex()
-                            .px(px(10.0))
-                            .py(px(8.0))
-                            .justify_between()
-                            .border_b_1()
-                            .border_color(color::border())
-                            .child(section_label("DATA & COLUMNS"))
-                            .child(muted(format!("{} cols", displayed.columns.len()))),
-                    )
-                    .child(
-                        v_flex()
-                            .id("exp-left-scroll")
-                            .flex_1()
-                            .min_h_0()
-                            .overflow_y_scroll()
-                            .p(px(8.0))
-                            .gap(px(8.0))
-                            .child(
-                                v_flex()
-                                    .p(px(8.0))
-                                    .gap(px(2.0))
-                                    .bg(color::selection())
-                                    .border_1()
-                                    .border_color(color::accent())
-                                    .rounded(px(theme::RADIUS))
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(color::text())
-                                            .child(displayed.name.clone()),
-                                    )
-                                    .child(muted(format!("{raw_rows} raw rows · read-only"))),
-                            )
-                            .child(col_list),
-                    ),
-            )
-        } else {
-            None
-        };
-
-        // ---- Center Stage: Table Card + Quick Plot Card ----
-        let mut center = v_flex().flex_1().min_w_0().h_full().p(px(theme::PANE_GAP)).gap(px(theme::PANE_GAP)).bg(color::chrome());
-
-        if self.layout != ExploreLayout::Plot {
-            let summary_on = self.table_view.read(cx).spec().summary;
-            let tv_sum = self.table_view.clone();
-            let wb_close = self.wb.clone();
-            let table_card = v_flex()
-                .flex_1()
-                .min_h_0()
-                .bg(color::panel())
-                .border_1()
-                .border_color(color::border())
-                .rounded(px(theme::RADIUS_LG))
-                .overflow_hidden()
-                .child(
-                    h_flex()
-                        .flex_none()
-                        .px(px(10.0))
-                        .py(px(6.0))
-                        .gap(px(8.0))
-                        .items_center()
-                        .border_b_1()
-                        .border_color(color::border())
-                        .child(Icon::new(standard::ANALYSIS).xsmall().text_color(color::accent_mark()))
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(color::text())
-                                .child(if self.show_raw {
-                                    format!("Raw source · {}", displayed.name)
-                                } else {
-                                    format!("Curated table · {}", displayed.name)
-                                }),
-                        )
-                        .child(muted(format!("{} rows × {} cols", displayed.preview.total_rows, displayed.columns.len())))
-                        .child(div().flex_1())
-                        .child(
-                            Button::new("exp-tbl-summary")
-                                .ghost()
-                                .xsmall()
-                                .label(if summary_on { "Hide summary" } else { "Summary" })
-                                .on_click(move |_, _, cx| tv_sum.update(cx, |t, cx| t.toggle_summary(cx))),
-                        )
-                        .child(
-                            Button::new("exp-tbl-close")
-                                .outline()
-                                .xsmall()
-                                .label("Close")
-                                .on_click(move |_, _, cx| {
-                                    wb_close.update(cx, |w, cx| {
-                                        w.vm.close_table();
-                                        cx.notify();
-                                    });
-                                }),
-                        ),
-                )
-                .child(div().flex_1().min_h_0().child(self.table_view.clone()));
-
-            center = center.child(table_card);
-        }
-
-        if self.layout != ExploreLayout::Table {
-            let plot_kinds: Vec<SharedString> = PlotKind::ALL.iter().map(|k| SharedString::from(k.label())).collect();
-            let plot_kind_idx = PlotKind::ALL.iter().position(|k| *k == self.plot_kind).unwrap_or(0);
-            let me_pk = cx.entity().clone();
-
-            let all_cols: Vec<SharedString> = displayed.columns.iter().map(|c| SharedString::from(c.name.clone())).collect();
-            let num_cols: Vec<SharedString> = displayed.columns.iter().filter(|c| c.is_numeric).map(|c| SharedString::from(c.name.clone())).collect();
-
-            let x_idx = self.plot_x.as_deref().and_then(|x| all_cols.iter().position(|c| c.as_ref() == x)).unwrap_or(0);
-            let y_idx = self.plot_y.as_deref().and_then(|y| num_cols.iter().position(|c| c.as_ref() == y)).unwrap_or(0);
-
-            let me_px = cx.entity().clone();
-            let me_py = cx.entity().clone();
-            let all_cols_c = all_cols.clone();
-            let num_cols_c = num_cols.clone();
-
-            let scene = self.build_quick_scene(&displayed, active_theme);
-            let plot_body = if let Some(sc) = scene {
-                div().flex_1().min_h(px(210.0)).w_full().bg(color::canvas()).child(plot_canvas::scene_canvas(&sc)).into_any_element()
-            } else {
-                div()
-                    .flex_1()
-                    .min_h(px(210.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(color::canvas())
-                    .child(muted("Select X and numeric Y columns above to preview a plot."))
-                    .into_any_element()
-            };
-
-            let plot_card = v_flex()
-                .flex_1()
-                .min_h_0()
-                .bg(color::panel())
-                .border_1()
-                .border_color(color::border())
-                .rounded(px(theme::RADIUS_LG))
-                .overflow_hidden()
-                .child(
-                    h_flex()
-                        .flex_none()
-                        .px(px(10.0))
-                        .py(px(6.0))
-                        .gap(px(8.0))
-                        .items_center()
-                        .bg(color::raised())
-                        .border_b_1()
-                        .border_color(color::border())
-                        .child(Icon::new(IconName::ChartColumn).xsmall().text_color(color::accent_mark()))
-                        .child(section_label("PLOT"))
-                        .child(MenuSelect::new("exp-plt-kind", plot_kinds, Some(plot_kind_idx), move |idx, _, cx| {
-                            if let Some(&k) = PlotKind::ALL.get(idx) {
-                                me_pk.update(cx, |m, cx| { m.plot_kind = k; cx.notify(); });
-                            }
-                        }))
-                        .child(section_label(if self.plot_kind == PlotKind::Points { "X" } else { "GROUP" }))
-                        .child(MenuSelect::new("exp-plt-x", all_cols, Some(x_idx), move |idx, _, cx| {
-                            if let Some(c) = all_cols_c.get(idx) {
-                                me_px.update(cx, |m, cx| { m.plot_x = Some(c.to_string()); cx.notify(); });
-                            }
-                        }))
-                        .child(section_label("Y"))
-                        .child(MenuSelect::new("exp-plt-y", num_cols, Some(y_idx), move |idx, _, cx| {
-                            if let Some(c) = num_cols_c.get(idx) {
-                                me_py.update(cx, |m, cx| { m.plot_y = Some(c.to_string()); cx.notify(); });
-                            }
-                        }))
-                        .child(div().flex_1())
-                        .child(muted(format!("n = {}", displayed.preview.total_rows))),
-                )
-                .child(plot_body);
-
-            center = center.child(plot_card);
-        }
+        // ---- Centre: the dock (the table and the plots, arranged and split by dragging) ----
+        let center = div().flex_1().min_w_0().h_full().p(px(theme::PANE_GAP)).bg(color::chrome()).child(self.dock.clone());
 
         // ---- Right Curation Pane: Ops Pipeline <-> kitchen_editor::CodeWorkspace ----
         let right_pane = self.right_tab.map(|active_tab| {
@@ -803,7 +454,7 @@ impl Render for ExploreWorkspace {
             let content = match active_tab {
                 ExploreRightTab::Code => {
                     // Embed the exact kitchen_editor::CodeWorkspace!
-                    div().flex_1().min_h_0().w_full().child(self.code_view.clone()).into_any_element()
+                    div().flex_1().min_h_0().w_full().child(self.console.clone()).into_any_element()
                 }
                 ExploreRightTab::Ops => {
                     let all_col_names: Vec<String> = displayed.columns.iter().map(|c| c.name.clone()).collect();
@@ -1196,7 +847,7 @@ impl Render for ExploreWorkspace {
                 }
             };
 
-            let width = if active_tab == ExploreRightTab::Code { px(500.0) } else { px(360.0) };
+            let width = if active_tab == ExploreRightTab::Code { px(460.0) } else { px(360.0) };
             v_flex()
                 .flex_none()
                 .w(width)
@@ -1247,8 +898,6 @@ impl Render for ExploreWorkspace {
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .child(left_rail)
-                    .children(left_drawer)
                     .child(center)
                     .children(right_pane)
                     .child(right_rail),

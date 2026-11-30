@@ -8,8 +8,11 @@ pub mod figures_view;
 pub mod palette_view;
 pub mod pipeline_host;
 pub mod plot_canvas;
+pub mod plot_icons;
 pub mod settings_view;
 pub mod statistics_view;
+pub mod studio_dock;
+pub mod code_console;
 
 use garnish_plot::ThemeName;
 use garnish_viewmodels::{AppViewModel, StatOp, TableGrid};
@@ -53,6 +56,10 @@ pub enum WorkbenchEvent {
     ShowStatistics,
     /// Show the Figures workspace.
     ShowFigures,
+    /// Show the Code workspace.
+    ShowCode,
+    /// Close the palette creator.
+    ClosePalette,
     /// Open the floating Palette Creator modal.
     OpenPaletteCreator,
 }
@@ -113,6 +120,80 @@ impl Workbench {
             let outcome = task.await;
             let _ = wb.update(cx, |w, cx| {
                 w.vm.take_runs(outcome, pipeline);
+                w.busy = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Draws every Statistics view whose output is stale, each off the UI thread.
+    pub fn refresh_views(wb: &SharedVm, cx: &mut App) {
+        let dark = kitchen_ui::theme::is_dark();
+        let jobs = wb.update(cx, |w, _| w.vm.stale_view_jobs(dark));
+        for job in jobs {
+            let task = cx.background_spawn(async move { job.run() });
+            let wb = wb.clone();
+            cx.spawn(async move |cx| {
+                let (id, stamp, out) = task.await;
+                let _ = wb.update(cx, |w, cx| {
+                    w.vm.take_view_output(id, stamp, out);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+    }
+
+    /// Runs view `id`'s test through the runtime, off the UI thread; the result stays on the view.
+    pub fn run_view_test(wb: &SharedVm, id: usize, cx: &mut App) {
+        let job = wb.update(cx, |w, cx| {
+            let job = w.vm.view_test_job(id);
+            match &job {
+                Ok(_) => w.busy = true,
+                Err(e) => {
+                    w.vm.error = Some(e.clone());
+                    w.vm.status = e.clone();
+                }
+            }
+            cx.notify();
+            job.ok()
+        });
+        let Some(job) = job else { return };
+        let task = cx.background_spawn(async move { job.run() });
+        let wb = wb.clone();
+        cx.spawn(async move |cx| {
+            let (id, result, record) = task.await;
+            let _ = wb.update(cx, |w, cx| {
+                w.vm.take_view_test(id, result, record);
+                w.busy = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Runs analysis `id` through the runtime, off the UI thread.
+    pub fn run_analysis(wb: &SharedVm, id: usize, cx: &mut App) {
+        let job = wb.update(cx, |w, cx| {
+            let job = w.vm.analysis_job(id);
+            match &job {
+                Ok(_) => w.busy = true,
+                Err(e) => {
+                    w.vm.error = Some(e.clone());
+                    w.vm.status = e.clone();
+                }
+            }
+            cx.notify();
+            job.ok()
+        });
+        let Some(job) = job else { return };
+        let task = cx.background_spawn(async move { job.run() });
+        let wb = wb.clone();
+        cx.spawn(async move |cx| {
+            let (id, result, record) = task.await;
+            let _ = wb.update(cx, |w, cx| {
+                w.vm.take_analysis(id, result, record);
                 w.busy = false;
                 cx.notify();
             });
@@ -854,9 +935,9 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
 
     let (window, shell) = gpui_kit::open_window(options, cx, |window, cx| {
         let welcome_view = cx.new(|cx| WelcomeOverlay::new(wb.clone(), cx));
-        let palette_modal = cx.new(|_| palette_view::PaletteCreatorModal::new(wb.clone()));
+        let palette_modal = cx.new(|cx| palette_view::PaletteCreatorModal::new(wb.clone(), window, cx));
         let side_drawer = cx.new(|cx| TablesSidePane::new(wb.clone(), cx));
-        let stats_view = cx.new(|cx| statistics_view::StatisticsWorkspace::new(wb.clone(), cx));
+        let stats_view = cx.new(|cx| statistics_view::StatisticsWorkspace::new(wb.clone(), window, cx));
         let figures_view = cx.new(|cx| figures_view::FiguresScreen::new(wb.clone(), window, cx));
         let analyses_view = cx.new(|cx| AnalysesScreen::new(wb.clone(), cx));
         // kitchen's Pipeline workspace, garnish's operations and table in it
@@ -888,7 +969,7 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
                 cx,
             )
         });
-        let explore_view = cx.new(|cx| explore_view::ExploreWorkspace::new(wb.clone(), code_view.clone(), cx));
+        let explore_view = cx.new(|cx| explore_view::ExploreWorkspace::new(wb.clone(), window, cx));
 
         // A command changes the workbench; every screen observing it redraws
         let change = |id: &'static str, title: &'static str, f: fn(&mut AppViewModel)| {
@@ -963,20 +1044,7 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
                 .hint("Curate tables with Polars ops, quick plots & Code")
                 .menus(menus(vec![("Table", vec!["file.close", "data.refresh"])]))
                 .drawer(side_drawer),
-            WorkspaceSpec::new("statistics", "Statistics", standard::ANALYSIS, stats_view)
-                .hint("Run tests and models")
-                .menus(menus(vec![(
-                    "Test",
-                    vec![
-                        "stats.welch_anova",
-                        "stats.describe",
-                        "stats.welch",
-                        "stats.anova",
-                        "stats.kruskal",
-                        "stats.shapiro",
-                        "stats.tukey",
-                    ],
-                )])),
+            WorkspaceSpec::new("statistics", "Statistics", standard::ANALYSIS, stats_view).hint("Plot, test and model the table"),
             WorkspaceSpec::new("figures", "Figures", standard::FILE_IMAGE, figures_view)
                 .hint("Gallery & figure container")
                 .menus(menus(vec![
@@ -1062,6 +1130,11 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
                         s.set_overlay(None, window, cx);
                         s.set_workspace("figures", cx);
                     }
+                    WorkbenchEvent::ShowCode => {
+                        s.set_overlay(None, window, cx);
+                        s.set_workspace("code", cx);
+                    }
+                    WorkbenchEvent::ClosePalette => s.set_overlay(None, window, cx),
                     WorkbenchEvent::OpenPaletteCreator => {
                         s.set_overlay(Some(pal.into()), window, cx);
                     }
