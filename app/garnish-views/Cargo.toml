@@ -1,0 +1,17 @@
+[package]
+name = "garnish-views"
+description = "GPUI views for garnish on kitchen-ui, kitchen-views, and kitchen-shell (never calls runtime directly)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+gpui-kit.workspace = true
+kitchen-ui.workspace = true
+kitchen-views.workspace = true
+kitchen-shell.workspace = true
+garnish-plot.workspace = true
+garnish-viewmodels.workspace = true

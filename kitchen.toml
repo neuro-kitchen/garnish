@@ -12,7 +12,8 @@ license = "MIT OR Apache-2.0"
 
 [build]
 # Built by their own tools, not by `cargo build --workspace`: the Python extension (maturin)
-exclude = ["garnish-py"]
+# and the desktop GUI binary (built in its own GUI stage)
+exclude = ["garnish-py", "garnish-views", "garnish-app"]
 profile = "validate"
 
 [[layers]]
@@ -36,9 +37,21 @@ crates = ["garnish-model", "garnish-formats", "garnish-operations", "garnish-run
 forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views"]
 
 [[layers]]
+name = "viewmodels"
+# app/garnish-viewmodels: headless-testable MVVM state & commands over kitchen-client (no GPUI)
+crates = ["garnish-viewmodels"]
+forbid = ["gpui", "kitchen-ui", "kitchen-views", "kitchen-engine", "kitchen-store"]
+
+[[layers]]
+name = "views"
+# app/garnish-views: pure GPUI drawing on kitchen-ui/views/shell (never calls runtime)
+crates = ["garnish-views"]
+forbid = ["kitchen-client", "kitchen-engine", "kitchen-store", "garnish-runtime"]
+
+[[layers]]
 name = "frontends"
-# app/: command line (and later MVVM desktop/web apps on kitchen-client)
-crates = ["garnish-cli"]
+# app/: binaries assembling runtime, viewmodels, and views
+crates = ["garnish-cli", "garnish-app"]
 
 [[layers]]
 name = "bindings"

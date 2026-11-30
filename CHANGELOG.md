@@ -7,6 +7,10 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ### Added
 
+- **MVVM desktop app (`kitchen v0.0.11` / `gpui-kit 0.11`)** (`garnish-viewmodels`,
+  `garnish-views`, `garnish-app`): headless-testable `AppViewModel` talking exclusively to
+  `kitchen-client::Runtime`, GPUI `GarnishWindow` + figure scene view on `kitchen-ui`, and strict
+  `viewmodels`/`views` layer isolation enforced by `kitchen.toml`.
 - **Domain & kitchen runtime (`v0.0.11`)** (`garnish-model`, `garnish-formats`,
   `garnish-operations`, `garnish-runtime`): wired garnish's types, ops, `.garnish/ops` scripts,
   and `.garnish/` content-addressed store onto `kitchen-contract`, `kitchen-scripts`,
