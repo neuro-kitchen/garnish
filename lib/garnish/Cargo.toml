@@ -1,0 +1,19 @@
+[package]
+name = "garnish"
+description = "Statistics and figures for scientific results, from Arrow and Polars tables: the pure library in one crate (core types, operations, formats, plotting)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[features]
+default = []
+
+[dependencies]
+garnish-core.workspace = true
+garnish-ops.workspace = true
+garnish-io.workspace = true
+garnish-plot.workspace = true

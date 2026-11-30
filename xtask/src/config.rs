@@ -38,6 +38,12 @@ pub struct Build {
 pub struct Layer {
     pub name: String,
     pub crates: Vec<String>,
+    /// External dependency name prefixes forbidden in this layer (e.g. `kitchen-`, `gpui`).
+    #[serde(default)]
+    pub forbid: Vec<String>,
+    /// Exact dependency names exempted from `forbid` (e.g. `kitchen-compute`).
+    #[serde(default)]
+    pub allow: Vec<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]

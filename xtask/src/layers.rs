@@ -87,6 +87,20 @@ pub fn check(root: &Path) -> TaskResult {
                 }
             }
 
+            // 3b. Per-layer forbidden prefixes (decision 0018)
+            if !dev {
+                if let Some(own) = own_layer {
+                    let layer = &config.layers[own];
+                    let allowed = layer.allow.iter().any(|a| a == &dependency.name);
+                    if !allowed && layer.forbid.iter().any(|prefix| dependency.name.starts_with(prefix)) {
+                        problems.push(format!(
+                            "`{}` (layer `{}`) depends on `{}`, which is forbidden in this layer",
+                            package.name, layer.name, dependency.name
+                        ));
+                    }
+                }
+            }
+
             // 4. Isolated
             if let Some(rule) = config.isolated(&dependency.name) {
                 if !rule.dependents.contains(&package.name) {
