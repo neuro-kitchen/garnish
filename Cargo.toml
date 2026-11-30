@@ -81,7 +81,10 @@ num-traits = "0.2.19"
 
 # ---- Tables: Polars, named only by garnish-core (kitchen.toml [rules]);
 # every other crate uses `garnish_core::polars` or `Table`'s plain accessors ----
-polars = { version = "0.55.2", default-features = false, features = ["lazy", "fmt", "csv", "parquet", "dtype-slim"] }
+polars = { version = "0.55.2", default-features = false, features = ["lazy", "fmt", "csv", "parquet", "ipc", "json", "dtype-slim"] }
+
+# ---- Zarr (v2 and v3, sharded): columnar Zarr tables ----
+zarrs = { version = "0.23.14", default-features = false, features = ["blosc", "crc32c", "gzip", "sharding", "zstd", "filesystem"] }
 
 # ---- Figures exported in pure Rust: PNG through resvg, PDF through svg2pdf ----
 resvg = { version = "0.50.0", default-features = false, features = ["text", "system-fonts"] }

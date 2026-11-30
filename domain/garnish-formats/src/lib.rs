@@ -9,28 +9,34 @@ use garnish_plot::{Figure, render_svg};
 use kitchen_contract::Format;
 use serde_json::{Value, json};
 
-/// File extensions garnish recognizes as input tables.
-pub const TABLE_EXTENSIONS: [&str; 3] = ["csv", "tsv", "parquet"];
+/// File/folder extensions garnish recognizes as input tables.
+pub const TABLE_EXTENSIONS: [&str; 11] = [
+    "csv", "tsv", "tab", "parquet", "pq", "ipc", "arrow", "feather", "json", "ndjson", "zarr",
+];
 
-/// Whether `path` is a table file garnish reads.
+/// Whether `path` is a table file or `.zarr` table folder garnish reads.
 pub fn is_table_path(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .map(|e| e.to_ascii_lowercase())
-        .is_some_and(|e| TABLE_EXTENSIONS.contains(&e.as_str()))
+        .is_some_and(|e| TABLE_EXTENSIONS.contains(&e.as_str()) || e == "jsonl")
 }
 
 /// Format of a table file by extension.
 pub fn table_format(path: &Path) -> Format {
     match path.extension().and_then(|e| e.to_str()).map(|s| s.to_ascii_lowercase()).as_deref() {
         Some("csv") => Format("csv".into()),
-        Some("tsv") => Format("tsv".into()),
-        Some("parquet") => Format("parquet".into()),
+        Some("tsv" | "tab") => Format("tsv".into()),
+        Some("parquet" | "pq") => Format("parquet".into()),
+        Some("ipc" | "arrow" | "feather") => Format("arrow-ipc".into()),
+        Some("json") => Format("json".into()),
+        Some("ndjson" | "jsonl") => Format("ndjson".into()),
+        Some("zarr") => Format("zarr".into()),
         _ => PortType::Table.default_format(),
     }
 }
 
-/// Discovers table files inside `folder` (non-recursive + 1 level deep, ignoring dot-folders).
+/// Discovers table files (and `.zarr` folders) inside `folder` (non-recursive + 1 level deep, ignoring dot-folders).
 pub fn discover_tables(folder: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let Ok(entries) = std::fs::read_dir(folder) else { return found };
@@ -40,13 +46,13 @@ pub fn discover_tables(folder: &Path) -> Vec<PathBuf> {
         if name.to_str().is_some_and(|s| s.starts_with('.')) {
             continue;
         }
-        if path.is_file() && is_table_path(&path) {
+        if is_table_path(&path) {
             found.push(path);
         } else if path.is_dir() {
             if let Ok(sub) = std::fs::read_dir(&path) {
                 for sub_entry in sub.filter_map(Result::ok) {
                     let sp = sub_entry.path();
-                    if sp.is_file() && is_table_path(&sp) {
+                    if is_table_path(&sp) {
                         found.push(sp);
                     }
                 }

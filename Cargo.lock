@@ -3378,6 +3378,7 @@ dependencies = [
  "garnish-views",
  "gpui-kit",
  "kitchen-client",
+ "kitchen-ui",
 ]
 
 [[package]]
