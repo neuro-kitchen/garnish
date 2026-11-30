@@ -59,20 +59,34 @@ pub struct StatisticsWorkspace {
     left: Option<LeftTab>,
     right: Option<RightTab>,
     dock: Entity<crate::studio_dock::StudioDock>,
+    plot_settings: Entity<crate::plot_settings::PlotSettingsPanel>,
     json_open: bool,
     json_tab: JsonTab,
     /// The explainer shown, and the op it was made for.
     explain: Option<(String, Entity<TextView>)>,
     /// The block last copied (its "Copied" mark).
     copied: Option<&'static str>,
-    /// The op groups shown open.
+    /// The op groups shown open (every group is freely collapsible, including the first).
     open_groups: HashSet<&'static str>,
+    /// Collapsible state of the "Checked on this data" diagnostics card.
+    checks_open: bool,
     _sub: Subscription,
 }
 
 impl StatisticsWorkspace {
     pub fn new(wb: SharedVm, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let dock = cx.new(|cx| crate::studio_dock::StudioDock::new("garnish-stats-dock", wb.clone(), crate::studio_dock::Scope::Analysis, None, window, cx));
+        let plot_settings = cx.new(|cx| crate::plot_settings::PlotSettingsPanel::new(wb.clone(), cx));
+        // Seed open_groups once with the selected analysis's group so it starts open AND can be collapsed.
+        let mut open_groups = HashSet::new();
+        if let Some(op) = wb.read(cx).vm.selected_analysis().map(|a| a.op.clone()) {
+            for (group, ops) in roles::groups() {
+                if ops.contains(&op.as_str()) {
+                    open_groups.insert(group);
+                    break;
+                }
+            }
+        }
         // Whatever changed, the views that show it are drawn again (off the UI thread)
         let sub = cx.observe(&wb, |this, _, cx| {
             Workbench::refresh_views(&this.wb, cx);
@@ -84,11 +98,13 @@ impl StatisticsWorkspace {
             left: Some(LeftTab::Analysis),
             right: Some(RightTab::Results),
             dock,
+            plot_settings,
             json_open: false,
             json_tab: JsonTab::Session,
             explain: None,
             copied: None,
-            open_groups: HashSet::new(),
+            open_groups,
+            checks_open: true,
             _sub: sub,
         }
     }
@@ -98,16 +114,54 @@ fn caps(label: &'static str) -> gpui::Div {
     div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child(label)
 }
 
-/// A selectable pill (focusable through its button).
-fn pill(id: impl Into<SharedString>, label: impl Into<SharedString>, active: bool, on_click: impl Fn(&mut Window, &mut gpui::App) + 'static) -> Button {
-    let b = Button::new(id.into()).xsmall().label(label.into()).on_click(move |_, window, cx| on_click(window, cx));
-    if active { b.primary() } else { b.ghost() }
+/// Material 3 Expressive tonal surface card for the Statistics inspector.
+fn m3_card() -> gpui::Div {
+    v_flex()
+        .w_full()
+        .p(px(12.0))
+        .gap(px(8.0))
+        .bg(color::raised())
+        .border_1()
+        .border_color(color::border())
+        .rounded(px(theme::RADIUS_LG))
 }
 
-/// A rail button with its tooltip.
-fn rail(id: &'static str, icon: IconName, tip: &'static str, active: bool, on_click: impl Fn(&mut Window, &mut gpui::App) + 'static) -> Button {
-    let b = Button::new(id).small().icon(Icon::new(icon)).tooltip(tip).on_click(move |_, window, cx| on_click(window, cx));
-    if active { b.primary() } else { b.ghost() }
+/// A selectable Paprika tonal pill (no harsh solid white fill).
+fn pill(id: impl Into<SharedString>, label: impl Into<SharedString>, active: bool, on_click: impl Fn(&mut Window, &mut gpui::App) + 'static) -> impl IntoElement {
+    div()
+        .id(id.into())
+        .px(px(8.0))
+        .py(px(4.0))
+        .rounded(px(theme::RADIUS_SM))
+        .border_1()
+        .border_color(if active { color::accent() } else { color::border() })
+        .bg(if active { color::selection() } else { color::canvas() })
+        .text_xs()
+        .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+        .text_color(if active { color::accent_mark() } else { color::text_muted() })
+        .cursor_pointer()
+        .hover(|d| d.bg(color::hover()))
+        .on_click(move |_, window, cx| on_click(window, cx))
+        .child(label.into())
+}
+
+/// A rail button with Paprika active highlight and tooltip.
+fn rail(id: &'static str, icon: IconName, tip: &'static str, active: bool, on_click: impl Fn(&mut Window, &mut gpui::App) + 'static) -> impl IntoElement {
+    div()
+        .id(id)
+        .w(px(30.0))
+        .h(px(30.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(theme::RADIUS_SM))
+        .bg(if active { color::accent() } else { gpui::transparent_black() })
+        .text_color(if active { color::on_accent() } else { color::text_muted() })
+        .cursor_pointer()
+        .hover(|d| if active { d } else { d.bg(color::hover()) })
+        .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
+        .on_click(move |_, window, cx| on_click(window, cx))
+        .child(Icon::new(icon).small())
 }
 
 /// A label over its control (inputs: their names are long).
@@ -126,95 +180,24 @@ fn field(label: &'static str, control: AnyElement) -> gpui::Div {
 }
 
 impl StatisticsWorkspace {
-    /// The view's look: background, grid, axis lines, ticks, numbers, legend, sizes.
-    fn style_section(&self, view: &StatViewDoc) -> impl IntoElement + use<> {
-        let id = view.id;
-        let s0 = view.style.clone();
-        let set = move |wb: SharedVm, f: fn(&mut garnish_plot::PlotStyle, i8), v: i8| {
-            move |_: &mut Window, cx: &mut gpui::App| {
-                wb.update(cx, |w, cx| {
-                    w.vm.edit_view(id, move |d| f(&mut d.style, v));
-                    cx.notify();
-                });
-            }
-        };
-        let backgrounds: [(&'static str, Option<&'static str>); 5] = [("Theme", None), ("White", Some("#ffffff")), ("Paper", Some("#f6f4ef")), ("Slate", Some("#1d1f23")), ("Black", Some("#000000"))];
-        let bg_row = h_flex().flex_wrap().gap(px(4.0)).children(backgrounds.into_iter().enumerate().map(|(i, (label, hex))| {
-            let on = s0.background.as_deref() == hex;
-            let wb = self.wb.clone();
-            pill(format!("st-bg-{id}-{i}"), label, on, move |_, cx| {
-                let hex = hex.map(String::from);
-                wb.update(cx, |w, cx| {
-                    w.vm.edit_view(id, move |d| {
-                        d.style.background = hex.clone();
-                        // Text that reads on it
-                        d.style.foreground = hex.as_deref().map(|h| if h == "#1d1f23" || h == "#000000" { "#e8eaed".to_string() } else { "#222222".to_string() });
-                    });
-                    cx.notify();
-                });
-            })
-        }));
-        let toggle = |key: &'static str, label: &'static str, on: bool, f: fn(&mut garnish_plot::PlotStyle, i8)| {
-            let wb = self.wb.clone();
-            Checkbox::new(SharedString::from(format!("st-{key}-{id}"))).checked(on).label(label).on_click(move |v: &bool, _, cx| {
-                let v = i8::from(*v);
-                wb.update(cx, |w, cx| {
-                    w.vm.edit_view(id, move |d| f(&mut d.style, v));
-                    cx.notify();
-                });
-            })
-        };
-        let stepper = |key: &'static str, label: &'static str, value: String, f: fn(&mut garnish_plot::PlotStyle, i8)| {
-            let (a, b) = (set(self.wb.clone(), f, -1), set(self.wb.clone(), f, 1));
-            field(
-                label,
-                h_flex()
-                    .gap(px(4.0))
-                    .items_center()
-                    .child(Button::new(SharedString::from(format!("st-{key}-dn-{id}"))).ghost().xsmall().icon(Icon::new(IconName::Minus)).on_click(move |_, w, cx| a(w, cx)))
-                    .child(div().w(px(44.0)).text_center().text_xs().font_family(theme::fonts::MONO).text_color(color::text()).child(value))
-                    .child(Button::new(SharedString::from(format!("st-{key}-up-{id}"))).ghost().xsmall().icon(Icon::new(IconName::Plus)).on_click(move |_, w, cx| b(w, cx)))
-                    .into_any_element(),
-            )
-        };
-        let numbers = h_flex().gap(px(4.0)).children([("Auto", garnish_plot::NumberFormat::Auto), ("Plain", garnish_plot::NumberFormat::Plain), ("Scientific", garnish_plot::NumberFormat::Scientific)].into_iter().map(|(label, nf)| {
-            let wb = self.wb.clone();
-            pill(format!("st-nf-{id}-{label}"), label, s0.number_format == nf, move |_, cx| {
-                wb.update(cx, |w, cx| {
-                    w.vm.edit_view(id, move |d| d.style.number_format = nf);
-                    cx.notify();
-                });
-            })
-        }));
-        let legend_on = s0.legend != garnish_plot::LegendPosition::None;
-        v_flex()
-            .gap(px(theme::SM))
-            .child(field("Background", bg_row.into_any_element()))
-            .child(h_flex().flex_wrap().gap(px(theme::MD)).child(toggle("grid", "Grid lines", s0.grid.unwrap_or(true), |s, v| s.grid = Some(v != 0))).child(toggle("axes", "Axis lines", s0.axis_lines.unwrap_or(true), |s, v| s.axis_lines = Some(v != 0))).child(toggle("legend", "Legend", legend_on, |s, v| s.legend = if v != 0 { garnish_plot::LegendPosition::Right } else { garnish_plot::LegendPosition::None })))
-            .child(field("Numbers", numbers.into_any_element()))
-            .child(stepper("ticks", "Ticks", s0.ticks.unwrap_or(6).to_string(), |s, v| s.ticks = Some((s.ticks.unwrap_or(6) as i64 + v as i64).clamp(2, 20) as usize)))
-            .child(stepper("dec", "Decimals", s0.decimals.unwrap_or(2).to_string(), |s, v| s.decimals = Some((s.decimals.unwrap_or(2) as i64 + v as i64).clamp(0, 8) as usize)))
-            .child(stepper("font", "Text size", format!("{:.0}%", s0.font_scale.unwrap_or(1.0) * 100.0), |s, v| s.font_scale = Some((s.font_scale.unwrap_or(1.0) + 0.1 * v as f64).clamp(0.6, 2.0))))
-            .child(stepper("pt", "Point size", format!("{:.0}%", s0.point_scale.unwrap_or(1.0) * 100.0), |s, v| s.point_scale = Some((s.point_scale.unwrap_or(1.0) + 0.25 * v as f64).clamp(0.25, 4.0))))
-    }
-
-    /// The op list: groups by question, the selected op's and the guide's picks' groups open.
+    /// The op list: groups by question, every group freely collapsible on click.
     fn op_list(&self, a: &AnalysisDoc, suggested: &[(String, String)], cx: &mut Context<Self>) -> AnyElement {
         let id = a.id;
-        let mut col = v_flex().gap(px(2.0));
+        let mut col = v_flex().gap(px(3.0));
         for (group, ops) in roles::groups() {
             let has_sel = ops.contains(&a.op.as_str());
-            let open = self.open_groups.contains(group) || has_sel;
+            let open = self.open_groups.contains(group);
             let picks = ops.iter().filter(|o| suggested.iter().any(|s| s.0 == **o)).count();
             let me = cx.entity().downgrade();
             col = col.child(
                 h_flex()
                     .id(SharedString::from(format!("st-grp-{group}")))
-                    .gap(px(4.0))
-                    .px(px(4.0))
-                    .py(px(3.0))
+                    .gap(px(6.0))
+                    .px(px(6.0))
+                    .py(px(5.0))
                     .items_center()
                     .rounded(px(theme::RADIUS_SM))
+                    .bg(if has_sel && !open { color::selection() } else { color::canvas() })
                     .cursor_pointer()
                     .hover(|d| d.bg(color::hover()))
                     .on_click(move |_, _, cx| {
@@ -226,8 +209,20 @@ impl StatisticsWorkspace {
                         });
                     })
                     .child(Icon::new(if open { IconName::ChevronDown } else { IconName::ChevronRight }).xsmall().text_color(color::text_muted()))
-                    .child(div().flex_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(if has_sel { color::text() } else { color::text_muted() }).child(group))
-                    .when(picks > 0, |d| d.child(div().text_xs().text_color(color::accent_mark()).child(format!("{picks} fit")))),
+                    .child(div().flex_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(if has_sel || open { color::text() } else { color::text_muted() }).child(group))
+                    .when(picks > 0, |d| {
+                        d.child(
+                            div()
+                                .px(px(6.0))
+                                .py(px(1.0))
+                                .rounded(px(theme::RADIUS_SM))
+                                .bg(color::selection())
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(color::accent_mark())
+                                .child(format!("{picks} fit")),
+                        )
+                    }),
             );
             if !open {
                 continue;
@@ -239,14 +234,14 @@ impl StatisticsWorkspace {
                 col = col.child(
                     h_flex()
                         .id(SharedString::from(format!("st-op-{op}")))
-                        .ml(px(14.0))
+                        .ml(px(12.0))
                         .px(px(theme::SM))
-                        .py(px(4.0))
+                        .py(px(5.0))
                         .gap(px(6.0))
                         .items_center()
                         .rounded(px(theme::RADIUS_SM))
                         .border_1()
-                        .border_color(if on { color::accent_mark() } else { gpui::transparent_black() })
+                        .border_color(if on { color::accent() } else { gpui::transparent_black() })
                         .bg(if on { color::selection() } else { gpui::transparent_black() })
                         .hover(|d| d.bg(color::hover()))
                         .cursor_pointer()
@@ -257,7 +252,7 @@ impl StatisticsWorkspace {
                                 cx.notify();
                             });
                         })
-                        .child(div().flex_1().min_w_0().truncate().text_xs().text_color(if on { color::text() } else { color::text_muted() }).child(analysis_op_title(op)))
+                        .child(div().flex_1().min_w_0().truncate().text_xs().font_weight(if on { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }).text_color(if on { color::text() } else { color::text_muted() }).child(analysis_op_title(op)))
                         .when(why.is_some(), |d| d.child(div().flex_none().size(px(6.0)).rounded_full().bg(color::accent_mark()))),
                 );
             }
@@ -463,13 +458,6 @@ impl StatisticsWorkspace {
         let ops = self.op_list(&a, &suggested, cx);
         let inputs = self.inputs(&a, cx);
         let options = self.options(&a);
-        let check_rows = checks.into_iter().map(|c| {
-            h_flex()
-                .gap(px(theme::SM))
-                .items_start()
-                .child(div().mt(px(5.0)).flex_none().size(px(7.0)).rounded_full().bg(if c.pass { color::success() } else { color::warning() }))
-                .child(v_flex().flex_1().min_w_0().child(div().text_xs().text_color(color::text()).child(format!("{} · {}", c.name, c.value))).child(div().text_xs().text_color(color::text_muted()).child(c.note)))
-        });
         let id = a.id;
         let prov_at = providers.iter().position(|p| *p == a.provider).or(Some(0));
         let (wb_p, prov_list) = (self.wb.clone(), providers.clone());
@@ -483,8 +471,67 @@ impl StatisticsWorkspace {
         });
         let (wb_run, wb_fig) = (self.wb.clone(), self.wb.clone());
         let plot_id = plot.map(|p| p.id);
+        let checks_open = self.checks_open;
+        let check_list: Vec<_> = checks;
+        let pass_count = check_list.iter().filter(|c| c.pass).count();
+        let total_checks = check_list.len();
+        let me_chk = cx.entity().downgrade();
+
+        let checks_card = {
+            let mut card = m3_card().child(
+                h_flex()
+                    .id("st-checks-hdr")
+                    .w_full()
+                    .gap(px(6.0))
+                    .items_center()
+                    .cursor_pointer()
+                    .on_click(move |_, _, cx| {
+                        let _ = me_chk.update(cx, |this, cx| {
+                            this.checks_open = !this.checks_open;
+                            cx.notify();
+                        });
+                    })
+                    .child(Icon::new(if checks_open { IconName::ChevronDown } else { IconName::ChevronRight }).xsmall().text_color(color::text_muted()))
+                    .child(div().flex_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Checked on this data"))
+                    .when(total_checks > 0, |d| {
+                        d.child(
+                            div()
+                                .px(px(6.0))
+                                .py(px(1.0))
+                                .rounded(px(theme::RADIUS_SM))
+                                .bg(color::canvas())
+                                .text_xs()
+                                .font_family(theme::fonts::MONO)
+                                .text_color(if pass_count == total_checks { color::success() } else { color::warning() })
+                                .child(format!("{pass_count}/{total_checks}")),
+                        )
+                    }),
+            );
+            if checks_open {
+                for c in check_list {
+                    card = card.child(
+                        h_flex()
+                            .gap(px(theme::SM))
+                            .items_start()
+                            .child(div().mt(px(5.0)).flex_none().size(px(7.0)).rounded_full().bg(if c.pass { color::success() } else { color::warning() }))
+                            .child(
+                                v_flex()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(color::text()).child(format!("{} · {}", c.name, c.value)))
+                                    .child(div().text_xs().text_color(color::text_muted()).child(c.note)),
+                            ),
+                    );
+                }
+                if !ready {
+                    card = card.child(div().text_xs().text_color(color::text_muted()).child("Choose what it compares to check its data."));
+                }
+            }
+            card
+        };
+
         v_flex()
-            .w(px(300.0))
+            .w(px(320.0))
             .h_full()
             .flex_none()
             .min_h_0()
@@ -492,14 +539,18 @@ impl StatisticsWorkspace {
             .border_r_1()
             .border_color(color::border())
             .child(
-                div().id("st-left").flex_1().min_h_0().overflow_y_scroll().p(px(theme::MD)).child(
+                div().id("st-left").flex_1().min_h_0().overflow_y_scroll().p(px(10.0)).child(
                     v_flex()
-                        .gap(px(theme::LG))
-                        .child(v_flex().gap(px(theme::XS)).child(caps("ANALYSIS")).child(head))
-                        .child(v_flex().gap(px(theme::XS)).child(caps("TEST OR MODEL")).child(ops))
-                        .child(v_flex().gap(px(theme::XS)).child(caps("WHAT IT COMPARES")).child(inputs))
-                        .children(options.map(|o| v_flex().gap(px(theme::XS)).child(caps("OPTIONS")).child(o)))
-                        .child(v_flex().gap(px(theme::SM)).child(caps("CHECKED ON THIS DATA")).children(check_rows).when(!ready, |d| d.child(div().text_xs().text_color(color::text_muted()).child("Choose what it compares to check its data.")))),
+                        .gap(px(10.0))
+                        .child(m3_card().child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Analysis")).child(head))
+                        .child(m3_card().child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Test or model")).child(ops))
+                        .child(
+                            m3_card()
+                                .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Variables"))
+                                .child(inputs)
+                                .children(options.map(|o| v_flex().pt(px(6.0)).gap(px(6.0)).border_t_1().border_color(color::border()).child(caps("OPTIONS")).child(o))),
+                        )
+                        .child(checks_card),
                 ),
             )
             .child(
@@ -507,13 +558,32 @@ impl StatisticsWorkspace {
                     .flex_none()
                     .p(px(theme::MD))
                     .gap(px(theme::SM))
+                    .bg(color::raised())
                     .border_t_1()
                     .border_color(color::border())
                     .child(field("Provider", provider.into_any_element()))
                     .child(
                         h_flex()
                             .gap(px(theme::SM))
-                            .child(Button::new("st-run").primary().small().icon(Icon::new(IconName::Play)).label(if busy { "Running…" } else { "Run" }).disabled(!ready || busy).on_click(move |_, _, cx| Workbench::run_analysis(&wb_run, id, cx)))
+                            .child(
+                                div()
+                                    .id("st-run")
+                                    .px(px(12.0))
+                                    .py(px(6.0))
+                                    .rounded(px(theme::RADIUS_SM))
+                                    .bg(if !ready || busy { color::control() } else { color::accent() })
+                                    .text_color(if !ready || busy { color::text_muted() } else { color::on_accent() })
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(5.0))
+                                    .when(ready && !busy, |d| {
+                                        d.cursor_pointer().on_click(move |_, _, cx| Workbench::run_analysis(&wb_run, id, cx))
+                                    })
+                                    .child(Icon::new(IconName::Play).xsmall())
+                                    .child(if busy { "Running…" } else { "Run" }),
+                            )
                             .child(Button::new("st-fig").outline().small().icon(Icon::new(kitchen_ui::icons::standard::FILE_IMAGE)).label("Make figure").disabled(plot_id.is_none()).tooltip("A figure of the selected plot, with this result").on_click(move |_, _, cx| {
                                 let Some(pid) = plot_id else { return };
                                 wb_fig.update(cx, |w, cx| {
@@ -526,50 +596,6 @@ impl StatisticsWorkspace {
                             })),
                     ),
             )
-            .into_any_element()
-    }
-
-    /// The selected plot's look: its colour, its summaries, its style.
-    fn plot_panel(&self, view: &StatViewDoc, cx: &mut Context<Self>) -> AnyElement {
-        let vm = &self.wb.read(cx).vm;
-        let cols: Vec<String> = vm.view_output(view.id).map(|o| o.columns.iter().map(|c| c.0.clone()).collect()).unwrap_or_default();
-        let id = view.id;
-        let mut labels: Vec<SharedString> = vec!["none".into()];
-        labels.extend(cols.iter().cloned().map(SharedString::from));
-        let at = view.color_by.as_ref().and_then(|c| cols.iter().position(|o| o == c)).map(|i| i + 1).or(Some(0));
-        let wb_c = self.wb.clone();
-        let colour = MenuSelect::new(SharedString::from(format!("st-c-{id}")), labels, at, move |i, _, cx| {
-            let pick = if i == 0 { None } else { cols.get(i - 1).cloned() };
-            wb_c.update(cx, |w, cx| {
-                w.vm.edit_view(id, move |v| v.color_by = pick);
-                cx.notify();
-            });
-        });
-        v_flex()
-            .gap(px(theme::LG))
-            .child(field("Colour", colour.into_any_element()))
-            .when(view.kind.by_groups(), |d| {
-                let (wb_ci, wb_pts) = (self.wb.clone(), self.wb.clone());
-                d.child(
-                    h_flex()
-                        .gap(px(theme::LG))
-                        .child(Checkbox::new(SharedString::from(format!("st-ci-{id}"))).checked(view.show_ci).label("Mean ± 95% CI").on_click(move |v: &bool, _, cx| {
-                            let v = *v;
-                            wb_ci.update(cx, |w, cx| {
-                                w.vm.edit_view(id, move |d| d.show_ci = v);
-                                cx.notify();
-                            });
-                        }))
-                        .child(Checkbox::new(SharedString::from(format!("st-pts-{id}"))).checked(view.show_points).label("Every point").on_click(move |v: &bool, _, cx| {
-                            let v = *v;
-                            wb_pts.update(cx, |w, cx| {
-                                w.vm.edit_view(id, move |d| d.show_points = v);
-                                cx.notify();
-                            });
-                        })),
-                )
-            })
-            .child(v_flex().gap(px(theme::XS)).child(caps("STYLE")).child(self.style_section(view)))
             .into_any_element()
     }
 
@@ -639,7 +665,7 @@ impl StatisticsWorkspace {
             }
             RightTab::Plot => {
                 let v = view.as_ref()?;
-                (v.title(), self.plot_panel(v, cx))
+                (v.title(), self.plot_settings.clone().into_any_element())
             }
             RightTab::Report => {
                 let vm = &self.wb.read(cx).vm;
