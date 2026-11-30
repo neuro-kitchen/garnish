@@ -1,4 +1,4 @@
-//! Plot-aware Data & Aesthetics card (X/Y/Z 3D, multi-column Y add/remove, Groups, Colour, Size, Bins, Stacked).
+//! Plot-aware Data & Aesthetics section with quiet neutral column chips (no orange border overload).
 
 use garnish_viewmodels::session::{StatPlotKind, StatViewDoc};
 use gpui::assets::IconName;
@@ -13,7 +13,7 @@ use gpui::{
 use kitchen_ui::theme::{self, color};
 use kitchen_ui::widgets::MenuSelect;
 
-use super::{PlotSettingsPanel, card_heading, field_row, m3_card};
+use super::{PlotSettingsPanel, card_heading, field_row, section_box};
 
 impl PlotSettingsPanel {
     pub(super) fn data_card(&self, view: &StatViewDoc, cx: &mut Context<Self>) -> AnyElement {
@@ -21,7 +21,6 @@ impl PlotSettingsPanel {
         let id = view.id;
         let kind = view.kind;
 
-        // Collect all columns & numeric columns from view_output (or active_table fallback)
         let all_cols: Vec<(String, bool)> = vm
             .view_output(id)
             .map(|o| o.columns.clone())
@@ -40,7 +39,7 @@ impl PlotSettingsPanel {
         let num_names: Vec<String> = all_cols.iter().filter(|(_, num)| *num).map(|(n, _)| n.clone()).collect();
         let cat_names: Vec<String> = all_cols.iter().filter(|(_, num)| !*num).map(|(n, _)| n.clone()).collect();
 
-        let mut card = m3_card().child(card_heading("Data & aesthetics"));
+        let mut card = section_box(true).child(card_heading("Data & aesthetics"));
 
         let col_select = |key: &'static str,
                           pool: Vec<String>,
@@ -75,7 +74,6 @@ impl PlotSettingsPanel {
             .into_any_element()
         };
 
-        // ── Numeric X / Y / optional Z (3D) for Scatter, Bubble, ConnectedScatter, Density2d, Evolution ──
         if kind.numeric_x() {
             let x_pool = if num_names.is_empty() { all_names.clone() } else { num_names.clone() };
             card = card.child(field_row(
@@ -108,7 +106,7 @@ impl PlotSettingsPanel {
             }
         }
 
-        // ── Multi-column Y add/remove ──
+        // Quiet neutral multi-column chips (NO loud orange borders)
         if kind.supports_multi_y() && !num_names.is_empty() {
             let active_cols: Vec<String> = if !view.columns.is_empty() {
                 view.columns.clone()
@@ -117,21 +115,19 @@ impl PlotSettingsPanel {
             };
             let remaining: Vec<String> = num_names.iter().filter(|c| !active_cols.contains(c)).cloned().collect();
 
-            let chips = h_flex().flex_wrap().gap(px(4.0)).children(active_cols.iter().enumerate().map(|(idx, col)| {
+            let chips = h_flex().flex_wrap().gap(px(5.0)).children(active_cols.iter().enumerate().map(|(idx, col)| {
                 let col_rm = col.clone();
                 let wb_rm = self.wb.clone();
                 let can_remove = active_cols.len() > 1;
                 h_flex()
                     .id(SharedString::from(format!("ps-mcol-{id}-{idx}")))
-                    .px(px(7.0))
+                    .px(px(8.0))
                     .py(px(3.0))
-                    .gap(px(4.0))
+                    .gap(px(5.0))
                     .items_center()
                     .rounded(px(theme::RADIUS_SM))
-                    .bg(color::selection())
-                    .border_1()
-                    .border_color(color::accent())
-                    .child(div().text_xs().text_color(color::text()).child(col.clone()))
+                    .bg(color::control())
+                    .child(div().text_xs().font_family(theme::fonts::MONO).text_color(color::text()).child(col.clone()))
                     .when(can_remove, |d| {
                         d.child(
                             div()
@@ -190,20 +186,18 @@ impl PlotSettingsPanel {
             card = card.child(
                 v_flex()
                     .w_full()
-                    .gap(px(6.0))
+                    .gap(px(5.0))
                     .child(div().text_xs().text_color(color::text_muted()).child("Columns"))
                     .child(chips)
                     .children(add_col_control),
             );
         }
 
-        // ── Colour by (available on every plot) ──
         card = card.child(field_row(
             "Colour by",
             col_select("color", all_names, view.color_by.clone(), Some("None"), Box::new(|p, v| v.color_by = p)),
         ));
 
-        // ── Size by ──
         if kind.supports_size() && !num_names.is_empty() {
             card = card.child(field_row(
                 "Size by",
@@ -211,7 +205,6 @@ impl PlotSettingsPanel {
             ));
         }
 
-        // ── Bins stepper (Histogram, Density2d) ──
         if matches!(kind, StatPlotKind::Histogram | StatPlotKind::Density2d) {
             let bins = view.bins;
             let (wb_dn, wb_up) = (self.wb.clone(), self.wb.clone());
@@ -232,15 +225,7 @@ impl PlotSettingsPanel {
                                 });
                             }),
                     )
-                    .child(
-                        div()
-                            .w(px(44.0))
-                            .text_center()
-                            .text_xs()
-                            .font_family(theme::fonts::MONO)
-                            .text_color(color::text())
-                            .child(bins.to_string()),
-                    )
+                    .child(div().w(px(44.0)).text_center().text_xs().font_family(theme::fonts::MONO).text_color(color::text()).child(bins.to_string()))
                     .child(
                         Button::new(SharedString::from(format!("ps-bins-up-{id}")))
                             .ghost()
@@ -257,7 +242,6 @@ impl PlotSettingsPanel {
             ));
         }
 
-        // ── Stacked toggle (GroupedStackedBar) ──
         if kind == StatPlotKind::GroupedStackedBar {
             let wb_stk = self.wb.clone();
             card = card.child(

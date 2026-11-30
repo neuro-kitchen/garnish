@@ -1,9 +1,7 @@
-//! Shared Material 3 Expressive right-side Plot Settings panel for both Explore and Statistics.
+//! Shared calm Material 3 Expressive right-side Plot Settings panel for Explore, Statistics, and Figures.
 //!
-//! Split into focused submodules:
-//! - `plot_type`: R Graph Gallery family selector + vector icon grid.
-//! - `data_card`: Plot-aware data & aesthetics controls (X/Y/Z 3D, multi-Y, Groups, Colour, Size, Bins, Stacked).
-//! - `style_cards`: Collapsible Overlays & Appearance (global style) cards.
+//! Uses borderless tonal sections separated by subtle horizontal hairlines (eliminating nested border cages),
+//! quiet neutral chips and segmented tracks, and reserves the Paprika accent for the active plot tile.
 
 mod data_card;
 mod plot_type;
@@ -21,16 +19,12 @@ use kitchen_ui::theme::{self, color};
 
 use crate::SharedVm;
 
-/// Material 3 Expressive Plot Settings panel for the currently selected plot view.
+/// Calm Material 3 Expressive Plot Settings panel for the currently selected plot view.
 pub struct PlotSettingsPanel {
     pub(super) wb: SharedVm,
-    /// Active family tab in the Plot Type gallery (auto-synced when switching views).
     pub(super) active_group: PlotGroup,
-    /// Last selected view ID (to sync `active_group` when user selects another plot card).
     last_view_id: usize,
-    /// Progressive disclosure: Overlays card open state.
     pub(super) overlays_open: bool,
-    /// Progressive disclosure: Appearance card open state (collapsed by default).
     pub(super) appearance_open: bool,
     _sub: Subscription,
 }
@@ -64,19 +58,17 @@ impl PlotSettingsPanel {
     }
 }
 
-/// Material 3 Expressive tonal surface card.
-pub(super) fn m3_card() -> gpui::Div {
-    v_flex()
-        .w_full()
-        .p(px(12.0))
-        .gap(px(10.0))
-        .bg(color::raised())
-        .border_1()
-        .border_color(color::border())
-        .rounded(px(theme::RADIUS_LG))
+/// Calm borderless section separated by a subtle top hairline (when `divider` is true).
+pub(super) fn section_box(divider: bool) -> gpui::Div {
+    let d = v_flex().w_full().gap(px(8.0));
+    if divider {
+        d.pt(px(12.0)).border_t_1().border_color(color::border())
+    } else {
+        d
+    }
 }
 
-/// Material 3 Expressive section title inside a card.
+/// Section heading with subtle weight separation.
 pub(super) fn card_heading(title: &'static str) -> gpui::Div {
     div()
         .text_xs()
@@ -85,8 +77,8 @@ pub(super) fn card_heading(title: &'static str) -> gpui::Div {
         .child(title)
 }
 
-/// Paprika tonal segmented pill (replaces harsh solid white `Button::primary()`).
-pub(super) fn tonal_pill(
+/// Quiet neutral pill for secondary family tabs (no loud orange border).
+pub(super) fn quiet_pill(
     id: impl Into<SharedString>,
     label: impl Into<SharedString>,
     active: bool,
@@ -96,15 +88,47 @@ pub(super) fn tonal_pill(
         .id(id.into())
         .px(px(8.0))
         .py(px(4.0))
-        .rounded(px(theme::RADIUS_SM))
-        .border_1()
-        .border_color(if active { color::accent() } else { color::border() })
-        .bg(if active { color::selection() } else { color::canvas() })
+        .rounded(px(99.0))
+        .bg(if active { color::control() } else { gpui::transparent_black() })
         .text_xs()
         .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
-        .text_color(if active { color::accent_mark() } else { color::text_muted() })
+        .text_color(if active { color::text() } else { color::text_muted() })
         .cursor_pointer()
         .hover(|d| d.bg(color::hover()))
+        .on_click(move |_, window, cx| on_click(window, cx))
+        .child(label.into())
+}
+
+/// Quiet M3 Expressive segmented control track (`surface` track + elevated active pill).
+pub(super) fn seg_track() -> gpui::Div {
+    h_flex()
+        .w_full()
+        .p(px(2.0))
+        .gap(px(2.0))
+        .bg(color::canvas())
+        .rounded(px(theme::RADIUS_SM))
+}
+
+/// One segment inside `seg_track()`.
+pub(super) fn seg_item(
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    active: bool,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    div()
+        .id(id.into())
+        .flex_1()
+        .py(px(4.0))
+        .px(px(6.0))
+        .rounded(px(6.0))
+        .bg(if active { color::control() } else { gpui::transparent_black() })
+        .text_center()
+        .text_xs()
+        .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+        .text_color(if active { color::text() } else { color::text_muted() })
+        .cursor_pointer()
+        .hover(|d| if active { d } else { d.bg(color::hover()) })
         .on_click(move |_, window, cx| on_click(window, cx))
         .child(label.into())
 }
@@ -118,7 +142,7 @@ pub(super) fn field_row(label: &'static str, control: AnyElement) -> gpui::Div {
         .child(
             div()
                 .flex_none()
-                .w(px(74.0))
+                .w(px(78.0))
                 .truncate()
                 .text_xs()
                 .text_color(color::text_muted())
@@ -127,7 +151,7 @@ pub(super) fn field_row(label: &'static str, control: AnyElement) -> gpui::Div {
         .child(div().flex_1().min_w_0().child(control))
 }
 
-/// Collapsible card header row.
+/// Collapsible section header row.
 pub(super) fn collapsible_header(
     id: &'static str,
     title: &'static str,
@@ -181,7 +205,6 @@ impl Render for PlotSettingsPanel {
                 .into_any_element();
         };
 
-        let title = view.title();
         let plot_type = self.plot_type_card(&view, cx);
         let data = self.data_card(&view, cx);
         let overlays = self.overlays_card(&view, cx);
@@ -190,25 +213,6 @@ impl Render for PlotSettingsPanel {
         v_flex()
             .w_full()
             .gap(px(12.0))
-            .child(
-                v_flex()
-                    .gap(px(2.0))
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(color::text_muted())
-                            .child("PLOT SETTINGS"),
-                    )
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(color::text())
-                            .truncate()
-                            .child(title),
-                    ),
-            )
             .child(plot_type)
             .child(data)
             .children(overlays)

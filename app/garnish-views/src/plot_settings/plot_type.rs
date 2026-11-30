@@ -1,4 +1,4 @@
-//! R Graph Gallery family selector + vector icon grid card.
+//! R Graph Gallery family selector + crisp vector icon grid.
 
 use garnish_viewmodels::session::{PlotGroup, StatViewDoc};
 use gpui::component::tooltip::Tooltip;
@@ -9,7 +9,7 @@ use gpui::{
 };
 use kitchen_ui::theme::{self, color};
 
-use super::{PlotSettingsPanel, card_heading, m3_card, tonal_pill};
+use super::{PlotSettingsPanel, card_heading, quiet_pill, section_box};
 use crate::plot_icons;
 
 impl PlotSettingsPanel {
@@ -18,11 +18,11 @@ impl PlotSettingsPanel {
         let current_kind = view.kind;
         let active_group = self.active_group;
 
-        // 1. Family selector chips (6 R Graph Gallery families)
-        let family_chips = h_flex().flex_wrap().gap(px(4.0)).children(PlotGroup::ALL.into_iter().map(|group| {
+        // Quiet neutral family chips (Paprika reserved for active plot tile only)
+        let family_chips = h_flex().flex_wrap().gap(px(3.0)).children(PlotGroup::ALL.into_iter().map(|group| {
             let active = group == active_group;
             let me = cx.entity().downgrade();
-            tonal_pill(
+            quiet_pill(
                 format!("ps-fam-{id}-{}", group.label()),
                 group.label(),
                 active,
@@ -35,7 +35,6 @@ impl PlotSettingsPanel {
             )
         }));
 
-        // 2. Crisp vector icon grid for the 5–7 plots in the active family
         let plots = active_group.plots();
         let grid = h_flex().flex_wrap().gap(px(6.0)).children(plots.into_iter().map(|kind| {
             let active = kind == current_kind;
@@ -44,7 +43,7 @@ impl PlotSettingsPanel {
             let hint = kind.hint();
             v_flex()
                 .id(SharedString::from(format!("ps-kind-{id}-{}", kind.label())))
-                .w(px(78.0))
+                .w(px(82.0))
                 .px(px(6.0))
                 .py(px(8.0))
                 .gap(px(5.0))
@@ -52,8 +51,8 @@ impl PlotSettingsPanel {
                 .justify_center()
                 .rounded(px(theme::RADIUS))
                 .border_1()
-                .border_color(if active { color::accent() } else { color::border() })
-                .bg(if active { color::selection() } else { color::canvas() })
+                .border_color(if active { color::accent() } else { gpui::transparent_black() })
+                .bg(if active { color::selection() } else { color::raised() })
                 .cursor_pointer()
                 .hover(|d| d.bg(color::hover()))
                 .tooltip(move |window, cx| Tooltip::new(hint).build(window, cx))
@@ -68,7 +67,7 @@ impl PlotSettingsPanel {
                         cx.notify();
                     });
                 })
-                .child(plot_icons::glyph(kind, 22.0, fg))
+                .child(plot_icons::glyph(kind, 20.0, fg))
                 .child(
                     div()
                         .w_full()
@@ -81,24 +80,14 @@ impl PlotSettingsPanel {
                 )
         }));
 
-        m3_card()
+        section_box(false)
             .child(
                 h_flex()
                     .w_full()
                     .items_center()
                     .justify_between()
                     .child(card_heading("Plot type"))
-                    .child(
-                        div()
-                            .px(px(6.0))
-                            .py(px(2.0))
-                            .rounded(px(theme::RADIUS_SM))
-                            .bg(color::selection())
-                            .text_xs()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(color::accent_mark())
-                            .child(current_kind.label()),
-                    ),
+                    .child(div().text_xs().text_color(color::text_muted()).child(active_group.label())),
             )
             .child(family_chips)
             .child(grid)
