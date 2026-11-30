@@ -1,0 +1,22 @@
+[package]
+name = "garnish-app"
+description = "Garnish desktop application on GPUI, kitchen-shell, and garnish-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "garnish-app"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+gpui-kit.workspace = true
+garnish-core = { workspace = true, features = ["compute"] }
+garnish-runtime.workspace = true
+garnish-viewmodels.workspace = true
+garnish-views.workspace = true
+kitchen-client.workspace = true

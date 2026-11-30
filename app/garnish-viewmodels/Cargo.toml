@@ -1,0 +1,17 @@
+[package]
+name = "garnish-viewmodels"
+description = "Headless-testable MVVM view-models for garnish: state, screen offers, and commands over kitchen-client::Runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+garnish-model.workspace = true
+garnish-plot.workspace = true
+kitchen-contract.workspace = true
+kitchen-client.workspace = true
+serde.workspace = true
+serde_json.workspace = true
