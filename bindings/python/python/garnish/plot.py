@@ -23,19 +23,28 @@ from garnish import _native
 
 __all__ = [
     "aes",
+    "bracket",
     "dodge",
+    "facet_grid",
+    "facet_wrap",
     "geom_bar",
     "geom_boxplot",
     "geom_errorbar",
     "geom_histogram",
     "geom_line",
     "geom_point",
+    "geom_violin",
     "ggplot",
     "jitter",
     "labs",
     "scale_y_log10",
+    "stars",
     "stat_summary",
+    "theme_cell",
     "theme_dark",
+    "theme_minimal",
+    "theme_nature",
+    "theme_science",
     "ylim",
 ]
 
@@ -101,6 +110,61 @@ def geom_errorbar(mapping=None, *, interval="mean_sem", position=None, width=Non
 
 def geom_boxplot(mapping=None, *, position=None, width=None, alpha=None, color=None) -> Layer:
     return _layer("box_plot", mapping, position, None, alpha, width, color)
+
+
+def geom_violin(mapping=None, *, position=None, width=None, alpha=None, color=None, points: int = 48) -> Layer:
+    return _layer("violin", mapping, position, None, alpha, width, color, {"stat": "density", "points": points})
+
+
+def stars(p: float) -> str:
+    """Format a p-value as significance stars."""
+    if p < 0.001:
+        return "***"
+    if p < 0.01:
+        return "**"
+    if p < 0.05:
+        return "*"
+    return "ns"
+
+
+def bracket(start: str, end: str, label: str, *, y: float | None = None) -> _Option:
+    """Add a significance bracket comparing two x levels."""
+    entry: dict[str, Any] = {"start": start, "end": end, "label": label}
+    if y is not None:
+        entry["y"] = y
+    return _Option(lambda s: s.setdefault("brackets", []).append(entry))
+
+
+def facet_wrap(by: str, *, ncol: int | None = None) -> _Option:
+    spec: dict[str, Any] = {"facet": "wrap", "by": by}
+    if ncol is not None:
+        spec["ncol"] = ncol
+    return _Option(lambda s: s.__setitem__("facet", spec))
+
+
+def facet_grid(*, rows: str | None = None, cols: str | None = None) -> _Option:
+    spec: dict[str, Any] = {"facet": "grid"}
+    if rows is not None:
+        spec["rows"] = rows
+    if cols is not None:
+        spec["cols"] = cols
+    return _Option(lambda s: s.__setitem__("facet", spec))
+
+
+def theme_nature() -> _Option:
+    return _Option(lambda s: s.__setitem__("theme", "nature"))
+
+
+def theme_science() -> _Option:
+    return _Option(lambda s: s.__setitem__("theme", "science"))
+
+
+def theme_cell() -> _Option:
+    return _Option(lambda s: s.__setitem__("theme", "cell"))
+
+
+def theme_minimal() -> _Option:
+    return _Option(lambda s: s.__setitem__("theme", "minimal"))
 
 
 def geom_histogram(mapping=None, *, bins: int = 30, alpha=None, color=None) -> Layer:

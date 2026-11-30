@@ -7,6 +7,11 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ### Added
 
+- **Python bindings** (`garnish-py-core`, `garnish`): exposed new statistics (`shapiro`,
+  `ks_1samp_normal`, `ks_2samp`, `mannwhitneyu_exact`, `wilcoxon_exact`, `tukey_hsd`, `dunn`,
+  `poly_fit`, `kaplan_meier`, `log_rank`), GPU/CPU `pca`, `kmeans`, and `hdbscan`, `@garnish.op`
+  / `@garnish.param` script-op decorators, and `garnish.plot` violins, facets, brackets, and
+  journal themes.
 - **MVVM desktop app (`kitchen v0.0.11` / `gpui-kit 0.11`)** (`garnish-viewmodels`,
   `garnish-views`, `garnish-app`): headless-testable `AppViewModel` talking exclusively to
   `kitchen-client::Runtime`, GPUI `GarnishWindow` + figure scene view on `kitchen-ui`, and strict
