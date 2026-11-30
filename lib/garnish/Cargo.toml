@@ -1,6 +1,6 @@
 [package]
 name = "garnish"
-description = "Statistics and figures for scientific results, from Arrow and Polars tables: the pure library in one crate (core types, operations, formats, plotting)"
+description = "Statistics, linear algebra, clustering and figures for scientific results, from Arrow and Polars tables: the pure library in one crate"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,10 +10,16 @@ repository.workspace = true
 readme.workspace = true
 
 [features]
-default = []
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["garnish-linalg/wgpu", "garnish-cluster/wgpu"]
+cpu = ["garnish-linalg/cpu", "garnish-cluster/cpu"]
+cuda = ["garnish-linalg/cuda", "garnish-cluster/cuda"]
+hip = ["garnish-linalg/hip", "garnish-cluster/hip"]
 
 [dependencies]
 garnish-core.workspace = true
 garnish-ops.workspace = true
 garnish-io.workspace = true
+garnish-linalg = { workspace = true, default-features = false }
+garnish-cluster = { workspace = true, default-features = false }
 garnish-plot.workspace = true

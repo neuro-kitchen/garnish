@@ -35,8 +35,9 @@ jobs:
         run: cargo xtask release-check "${GITHUB_REF_NAME}"
       - name: Every crate in its layer
         run: cargo xtask check-layers
-      - name: Package and verify the publishable crates
-        run: cargo publish --dry-run --workspace
+      # Crates.io packaging & publishing paused until kitchen-compute is on crates.io (next week)
+      # - name: Package and verify the publishable crates
+      #   run: cargo publish --dry-run --workspace
       - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
         with:
           command: check
@@ -98,6 +99,8 @@ jobs:
 
   publish-crates:
     name: Publish to crates.io
+    # Paused until next week (once kitchen-compute is on crates.io and crates are ready to publish)
+    if: false
     needs: [check, wheels, sdist]
     runs-on: ubuntu-latest
     environment: crates-io
@@ -161,6 +164,8 @@ jobs:
 
   publish-pypi:
     name: Publish to PyPI
+    # Paused until next week
+    if: false
     needs: [check, wheels, sdist]
     runs-on: ubuntu-latest
     environment: pypi

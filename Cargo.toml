@@ -8,6 +8,8 @@ members = [
     "lib/garnish-core",
     "lib/garnish-io",
     "lib/garnish-ops",
+    "lib/garnish-linalg",
+    "lib/garnish-cluster",
     "lib/garnish-plot",
 
     # ---- app/: front ends ----
@@ -37,9 +39,18 @@ garnish = { path = "lib/garnish", version = "0.0.1" }
 garnish-core = { path = "lib/garnish-core", version = "0.0.1", default-features = false }
 garnish-io = { path = "lib/garnish-io", version = "0.0.1", default-features = false }
 garnish-ops = { path = "lib/garnish-ops", version = "0.0.1", default-features = false }
+garnish-linalg = { path = "lib/garnish-linalg", version = "0.0.1", default-features = false }
+garnish-cluster = { path = "lib/garnish-cluster", version = "0.0.1", default-features = false }
 garnish-plot = { path = "lib/garnish-plot", version = "0.0.1", default-features = false }
 garnish-py-core = { path = "bindings/python/garnish-py-core", default-features = false }
 garnish-py-plot = { path = "bindings/python/garnish-py-plot", default-features = false }
+
+# ---- Compute layer (decision 0018): CubeCL pinned through kitchen-compute ----
+kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.1", default-features = false }
+# Kernel crates name cubecl directly for `#[cube]`; version matches kitchen-compute's pin
+cubecl = { version = "0.11.4", default-features = false, features = ["std", "stdlib", "persistence"] }
+cubek-matmul = "0.3.1"
+cubek-std = "0.3.1"
 
 # ---- Numbers ----
 num-traits = "0.2.19"
@@ -64,6 +75,7 @@ numpy = "0.30.0"
 pyo3-stub-gen = "0.23.2"
 
 # ---- Common ----
+rayon = "1.12.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 toml = "1.2.1"
@@ -95,3 +107,9 @@ opt-level = 1
 
 [profile.dev.package."*"]
 opt-level = 3
+
+# Keep wgpu debug assertions off: lock tracing aborts on teardown and Vulkan validation races drivers
+[profile.dev.package.wgpu-core]
+debug-assertions = false
+[profile.dev.package.wgpu-types]
+debug-assertions = false

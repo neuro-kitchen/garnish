@@ -1,0 +1,27 @@
+//! Device-side building blocks shared by every dspk-ops algorithm.
+//!
+//! Runtime selection and launch geometry live in [`garnish_core::compute`]; this module holds what the
+//! kernels of this crate have in common:
+//!
+//! - [`DeviceFloat`]: the element type kernels are generic over.
+//! - [`buffer`]: allocate, upload and download typed device buffers (sizes from the element type).
+//! - [`Scratch`]: a device buffer that grows on demand and is reused across calls.
+//! - [`EdgeMode`] and [`fn@read_extended`]: how stencils read samples past either end of a row.
+//! - [`layout`]: transposes between channel-major and time-major buffers.
+//! - [`reduce`]: per-row reductions (mean / standard deviation, k-th smallest |x| by radix select),
+//!   one cube per row; their kernels live in [`kernels`].
+
+pub mod buffer;
+pub mod edge;
+pub mod kernels;
+mod float;
+pub mod layout;
+pub mod reduce;
+pub mod scaling;
+mod scratch;
+
+pub use edge::EdgeMode;
+pub use kernels::{read_extended, read_extended_strided};
+pub use float::{cast, cast_all, cast_f32, to_f64, DeviceFloat};
+pub use scaling::execute_scaling;
+pub use scratch::Scratch;

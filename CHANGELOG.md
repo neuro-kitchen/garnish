@@ -7,6 +7,14 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ### Added
 
+- **Compute layer** (`garnish-core`): integrated `kitchen-compute` (`v0.0.1`) with `compute`,
+  `wgpu`, `cpu`, `cuda`, and `hip` feature flags and `GARNISH` env prefix setup in `init()`.
+- **Linear algebra & dimensionality reduction** (`garnish-linalg`): device-resident CubeCL
+  `matmul`, `covariance`, `symmetric_eigen`, `cholesky`, `PcaModel`, `TopComponents`, `PpcaModel`,
+  `FastIcaModel`, and `DeviceProjection` (ported from `dsp-kitchen`).
+- **Clustering & density estimation** (`garnish-cluster`): device-resident CubeCL `kmeans`,
+  `emeans`, `hdbscan`, `gmm` (with BIC selection), `bipartite` (Louvain + k-NN), `density_peaks`,
+  `kde_merge`, `DevicePoints`, and `subsample` (ported from `dsp-kitchen`).
 - Project created from [kitchen-template](https://github.com/neuro-kitchen/kitchen-template) 0.2.0.
 - **Tables** (`garnish-core`, `garnish-io`): Polars data frames with column roles, units and labels;
   CSV, TSV and Parquet, the columns' metadata in a sidecar.

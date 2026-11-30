@@ -20,12 +20,17 @@ pub use error::{CoreError, CoreResult};
 pub use shape::Shape;
 pub use table::{ColumnData, ColumnMeta, Group, Role, Table};
 
+/// The compute layer (CubeCL backends, device lifetime, launch geometry, autotune helpers).
+pub use kitchen_compute as compute;
+
 /// Polars, as garnish builds it (CSV, Parquet, lazy frames): the only crate that names it.
 pub use polars;
 
 /// The prefix of garnish's environment variables (`GARNISH_*`).
 pub const ENV_PREFIX: &str = "GARNISH";
 
-/// Start-up of every front end, before anything else: what the whole program needs set up once.
-/// Nothing yet; front ends call it so adding something later reaches all of them.
-pub fn init() {}
+/// Start-up of every front end, before anything else: configures `kitchen-compute`'s environment
+/// prefix (`GARNISH_BACKEND`, `GARNISH_TEST_BACKENDS`).
+pub fn init() {
+    kitchen_compute::set_env_prefix(ENV_PREFIX);
+}

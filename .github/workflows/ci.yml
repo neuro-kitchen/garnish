@@ -79,10 +79,10 @@ jobs:
         with:
           cache-directories: ~/.local/share/tracel
       # Read only by a project that computes on the GPU (kitchen.toml `gpu`)
-      - name: Tests on the CPU runtime only (<PREFIX>_TEST_RUNTIMES=cpu, prefix from kitchen.toml)
+      - name: Tests on the CPU backend only (<PREFIX>_TEST_BACKENDS=cpu, prefix from kitchen.toml)
         run: |
           prefix=$(sed -n 's/^env_prefix *= *"\(.*\)"/\1/p' kitchen.toml)
-          echo "${prefix}_TEST_RUNTIMES=cpu" >> "$GITHUB_ENV"
+          echo "${prefix}_TEST_BACKENDS=cpu" >> "$GITHUB_ENV"
       # The app's GUI stack (GPUI) builds against these system libraries on Linux
       - name: System libraries for the app
         run: |
@@ -111,11 +111,11 @@ jobs:
         with:
           cache-directories: ~/.local/share/tracel
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-      - name: CPU runtime only
+      - name: CPU backend only
         run: |
           prefix=$(sed -n 's/^env_prefix *= *"\(.*\)"/\1/p' kitchen.toml)
-          echo "${prefix}_RUNTIME=cpu" >> "$GITHUB_ENV"
-          echo "${prefix}_TEST_RUNTIMES=cpu" >> "$GITHUB_ENV"
+          echo "${prefix}_BACKEND=cpu" >> "$GITHUB_ENV"
+          echo "${prefix}_TEST_BACKENDS=cpu" >> "$GITHUB_ENV"
       - name: Development environment
         run: uv sync
       - name: Build and install the extension

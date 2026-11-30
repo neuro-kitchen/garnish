@@ -1,6 +1,6 @@
 [package]
 name = "garnish-core"
-description = "Core types of garnish: tables (Polars data frames with column roles and units), the error type"
+description = "Core types of garnish: tables (Polars data frames with column roles and units), the error type, and the compute layer re-export"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,8 +12,16 @@ repository.workspace = true
 default = []
 # JSON Schema of the serialisable types, for documents that publish one
 schema = ["dep:schemars"]
+# The compute layer (CubeCL through kitchen-compute), opt-in so table/IO-only crates skip GPU deps
+compute = ["kitchen-compute/compute"]
+wgpu = ["compute", "kitchen-compute/wgpu"]
+cpu = ["compute", "kitchen-compute/cpu"]
+cuda = ["compute", "kitchen-compute/cuda"]
+hip = ["compute", "kitchen-compute/hip"]
 
 [dependencies]
+# Compute is the bottom layer (decision 0018), pinned and re-exported through kitchen-compute
+kitchen-compute.workspace = true
 # The one crate that names Polars (kitchen.toml [rules]); re-exported as `garnish_core::polars`
 polars.workspace = true
 schemars = { workspace = true, optional = true }
