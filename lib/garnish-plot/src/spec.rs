@@ -271,6 +271,16 @@ pub enum LegendPosition {
     None,
 }
 
+/// Direction of axis tick marks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TickDirection {
+    #[default]
+    Out,
+    In,
+    None,
+}
+
 /// A figure's look beyond its theme: what a person sets per plot (each field left out keeps the
 /// theme's).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -281,6 +291,9 @@ pub struct PlotStyle {
     /// Text and axis colour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub foreground: Option<String>,
+    /// Font family override (`"Inter"`, `"Helvetica"`, `"Georgia"`, `"JetBrains Mono"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_family: Option<String>,
     /// Horizontal grid lines (on by default).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grid: Option<bool>,
@@ -290,6 +303,12 @@ pub struct PlotStyle {
     /// About how many ticks on the y axis (6 by default).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ticks: Option<usize>,
+    /// X-axis tick label rotation angle in degrees (0, 30, 45, 90).
+    #[serde(default)]
+    pub tick_angle: u16,
+    /// Direction of axis tick marks (`Out`, `In`, `None`).
+    #[serde(default)]
+    pub tick_direction: TickDirection,
     /// How tick numbers are written.
     #[serde(default)]
     pub number_format: NumberFormat,

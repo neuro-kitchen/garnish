@@ -113,10 +113,21 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
 
     let mut shapes = Vec::new();
     // Grid and axes: horizontal grid lines only, the panel unboxed
+    let tick_len = match st.tick_direction {
+        crate::spec::TickDirection::Out => 4.0,
+        crate::spec::TickDirection::In => -4.0,
+        crate::spec::TickDirection::None => 0.0,
+    };
+    let tick_rot = -(st.tick_angle as f64);
+    let tick_anchor = if st.tick_angle > 0 { Anchor::End } else { Anchor::Middle };
+
     for (value, label) in &y_ticks {
         let py = y.map(*value);
         if show_grid {
             shapes.push(segment((left, py), (right, py), theme.grid, 1.0));
+        }
+        if show_axes && tick_len != 0.0 {
+            shapes.push(segment((left, py), (left - tick_len, py), &axis_col, 1.0));
         }
         shapes.push(text(left - 6.0, py + size * 0.35, label, size, &muted, Anchor::End));
     }
@@ -128,20 +139,38 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
         XScale::Bands(d) => {
             for (i, level) in d.levels.iter().enumerate() {
                 let px = d.center(i);
-                if show_axes {
-                    shapes.push(segment((px, bottom), (px, bottom + 4.0), &axis_col, 1.0));
+                if show_axes && tick_len != 0.0 {
+                    shapes.push(segment((px, bottom), (px, bottom + tick_len), &axis_col, 1.0));
                 }
-                shapes.push(text(px, bottom + 6.0 + size, level, size, &muted, Anchor::Middle));
+                shapes.push(Shape::Text {
+                    x: px,
+                    y: bottom + 6.0 + size,
+                    text: level.clone(),
+                    size,
+                    color: muted.clone(),
+                    anchor: tick_anchor,
+                    rotate: tick_rot,
+                    bold: false,
+                });
             }
         }
         XScale::Line(c) => {
             for (value, label) in c.ticks(7) {
                 let px = c.map(value);
                 let label = fmt(value, &label);
-                if show_axes {
-                    shapes.push(segment((px, bottom), (px, bottom + 4.0), &axis_col, 1.0));
+                if show_axes && tick_len != 0.0 {
+                    shapes.push(segment((px, bottom), (px, bottom + tick_len), &axis_col, 1.0));
                 }
-                shapes.push(text(px, bottom + 6.0 + size, &label, size, &muted, Anchor::Middle));
+                shapes.push(Shape::Text {
+                    x: px,
+                    y: bottom + 6.0 + size,
+                    text: label,
+                    size,
+                    color: muted.clone(),
+                    anchor: tick_anchor,
+                    rotate: tick_rot,
+                    bold: false,
+                });
             }
         }
     }
@@ -402,7 +431,7 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
         width: figure.width,
         height: figure.height,
         background: st.background.clone().unwrap_or_else(|| theme.background.to_string()),
-        font_family: theme.font_family.into(),
+        font_family: st.font_family.clone().unwrap_or_else(|| theme.font_family.into()),
         shapes,
     }
 }
