@@ -30,6 +30,12 @@ forbid = ["kitchen-", "gpui", "garnish-app"]
 allow = ["kitchen-compute"]
 
 [[layers]]
+name = "domain"
+# domain/: garnish described to kitchen's contract & run on kitchen's runtime (no GPUI)
+crates = ["garnish-model", "garnish-formats", "garnish-operations", "garnish-runtime"]
+forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views"]
+
+[[layers]]
 name = "frontends"
 # app/: command line (and later MVVM desktop/web apps on kitchen-client)
 crates = ["garnish-cli"]
