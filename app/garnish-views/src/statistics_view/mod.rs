@@ -13,7 +13,6 @@ use garnish_viewmodels::operations::roles;
 use garnish_viewmodels::session::StatViewDoc;
 use gpui::assets::IconName;
 use gpui::component::button::{Button, ButtonVariants as _};
-use gpui::component::tooltip::Tooltip;
 use gpui::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui::{
     AnyElement, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
@@ -33,8 +32,9 @@ pub(super) enum LeftTab {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum RightTab {
-    Results,
+    Variables,
     Plot,
+    Results,
     Report,
     Explain,
     Session,
@@ -97,7 +97,7 @@ impl StatisticsWorkspace {
         Self {
             wb,
             left: Some(LeftTab::Analysis),
-            right: Some(RightTab::Results),
+            right: Some(RightTab::Variables),
             dock,
             plot_settings,
             json_open: false,
@@ -119,19 +119,7 @@ pub(super) fn caps(label: &'static str) -> gpui::Div {
         .child(label)
 }
 
-/// Material 3 Expressive tonal surface card for the Statistics inspector.
-pub(super) fn m3_card() -> gpui::Div {
-    v_flex()
-        .w_full()
-        .p(px(12.0))
-        .gap(px(8.0))
-        .bg(color::raised())
-        .border_1()
-        .border_color(color::border())
-        .rounded(px(theme::RADIUS_LG))
-}
-
-/// A selectable Paprika tonal pill (no harsh solid white fill).
+/// A selectable quiet neutral pill.
 pub(super) fn pill(
     id: impl Into<SharedString>,
     label: impl Into<SharedString>,
@@ -155,7 +143,7 @@ pub(super) fn pill(
         .child(label.into())
 }
 
-/// A rail button with Paprika active highlight and tooltip.
+/// A rail button using Kitchen's floating rounded icon-rail styling.
 fn rail(
     id: &'static str,
     icon: IconName,
@@ -163,21 +151,7 @@ fn rail(
     active: bool,
     on_click: impl Fn(&mut Window, &mut gpui::App) + 'static,
 ) -> impl IntoElement {
-    div()
-        .id(id)
-        .w(px(30.0))
-        .h(px(30.0))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(theme::RADIUS_SM))
-        .bg(if active { color::accent() } else { gpui::transparent_black() })
-        .text_color(if active { color::on_accent() } else { color::text_muted() })
-        .cursor_pointer()
-        .hover(|d| if active { d } else { d.bg(color::hover()) })
-        .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
-        .on_click(move |_, window, cx| on_click(window, cx))
-        .child(Icon::new(icon).small())
+    crate::ui::kitchen_rail_btn(id, icon, tip, active, on_click)
 }
 
 /// A label over its control (inputs: their names are long).
@@ -319,17 +293,8 @@ impl Render for StatisticsWorkspace {
                 });
             })
         };
-        let left_rail = v_flex()
-            .w(px(40.0))
-            .h_full()
-            .flex_none()
-            .items_center()
-            .py(px(theme::SM))
-            .gap(px(theme::XS))
-            .bg(color::chrome())
-            .border_r_1()
-            .border_color(color::border())
-            .child(tab_button("st-l-analysis", IconName::SlidersHorizontal, "The analysis: test, what it compares, options", LeftTab::Analysis, self, cx))
+        let left_rail = crate::ui::kitchen_rail()
+            .child(tab_button("st-l-analysis", IconName::SlidersHorizontal, "Tests & diagnostics", LeftTab::Analysis, self, cx))
             .child(tab_button("st-l-src", IconName::Table, "The table's columns", LeftTab::Source, self, cx));
         let right_button = |id: &'static str, icon: IconName, tip: &'static str, tab: RightTab, this: &Self, cx: &mut Context<Self>| {
             let me = cx.entity().downgrade();
@@ -340,18 +305,11 @@ impl Render for StatisticsWorkspace {
                 });
             })
         };
-        let right_rail = v_flex()
-            .w(px(40.0))
-            .h_full()
-            .flex_none()
-            .items_center()
-            .py(px(theme::SM))
-            .gap(px(theme::XS))
-            .bg(color::chrome())
-            .border_l_1()
-            .border_color(color::border())
-            .child(right_button("st-r-res", IconName::FileText, "Results", RightTab::Results, self, cx))
+        let right_rail = crate::ui::kitchen_rail()
+            .child(right_button("st-r-vars", IconName::SlidersHorizontal, "Analysis variables & options", RightTab::Variables, self, cx))
             .child(right_button("st-r-plot", IconName::Palette, "Plot settings & gallery", RightTab::Plot, self, cx))
+            .child(div().w(px(22.0)).h(px(1.0)).my(px(2.0)).bg(color::border()))
+            .child(right_button("st-r-res", IconName::FileText, "Results", RightTab::Results, self, cx))
             .child(right_button("st-r-rep", IconName::CodeXml, "For the paper", RightTab::Report, self, cx))
             .child(right_button("st-r-exp", IconName::Info, "Explain the test", RightTab::Explain, self, cx))
             .child(right_button("st-r-ses", IconName::Clock, "This session's runs", RightTab::Session, self, cx));
@@ -363,14 +321,15 @@ impl Render for StatisticsWorkspace {
                 let loaded = vm.active_table.as_ref().expect("table");
                 Some(
                     v_flex()
-                        .w(px(240.0))
+                        .w(px(248.0))
                         .h_full()
                         .flex_none()
                         .gap(px(theme::SM))
                         .p(px(theme::MD))
                         .bg(color::panel())
-                        .border_r_1()
+                        .border_1()
                         .border_color(color::border())
+                        .rounded(px(theme::RADIUS_LG))
                         .child(caps("TABLE"))
                         .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).truncate().child(loaded.name.clone()))
                         .child(div().text_xs().text_color(color::text_muted()).child(format!("{} rows · {} columns", loaded.preview.total_rows, loaded.columns.len())))
@@ -390,7 +349,16 @@ impl Render for StatisticsWorkspace {
             _ => None,
         };
 
-        let center = div().flex_1().min_w_0().h_full().p(px(theme::PANE_GAP)).bg(color::chrome()).child(self.dock.clone());
+        let center = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .bg(color::panel())
+            .border_1()
+            .border_color(color::border())
+            .rounded(px(theme::RADIUS_LG))
+            .overflow_hidden()
+            .child(self.dock.clone());
         let right = self.right_panel(selected.as_ref(), cx);
 
         let json = self.json_open.then(|| {
@@ -439,6 +407,7 @@ impl Render for StatisticsWorkspace {
 
         v_flex()
             .size_full()
+            .bg(color::chrome())
             .child(menu_row)
             .child(
                 div()
@@ -448,6 +417,8 @@ impl Render for StatisticsWorkspace {
                     .flex_1()
                     .min_h_0()
                     .w_full()
+                    .p(px(theme::PANE_GAP))
+                    .gap(px(theme::PANE_GAP))
                     .child(left_rail)
                     .children(left)
                     .child(center)

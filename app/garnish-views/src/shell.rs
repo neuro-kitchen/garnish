@@ -151,7 +151,20 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
                 .menus(menus(vec![("Table", vec!["file.close", "data.refresh"])]))
                 .drawer(side_drawer),
             WorkspaceSpec::new("statistics", "Statistics", standard::ANALYSIS, stats_view)
-                .hint("Plot, test and model the table"),
+                .hint("Plot, test and model the table")
+                .menus(menus(vec![
+                    (
+                        "Analysis",
+                        vec![
+                            "stats.welch_anova",
+                            "stats.anova",
+                            "stats.kruskal",
+                            "stats.shapiro",
+                            "stats.tukey",
+                        ],
+                    ),
+                    ("Table", vec!["file.close", "data.refresh"]),
+                ])),
             WorkspaceSpec::new("figures", "Figures", standard::FILE_IMAGE, figures_view)
                 .hint("Gallery & figure container")
                 .menus(menus(vec![

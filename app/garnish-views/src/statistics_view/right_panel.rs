@@ -10,9 +10,9 @@ use gpui::{
     ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, div, px,
 };
 use kitchen_ui::theme::{self, color};
-use kitchen_ui::widgets::TextView;
+use kitchen_ui::widgets::{MenuSelect, TextView};
 
-use super::{RightTab, StatisticsWorkspace, caps};
+use super::{RightTab, StatisticsWorkspace, caps, field};
 use crate::render_table_grid;
 
 impl StatisticsWorkspace {
@@ -66,6 +66,58 @@ impl StatisticsWorkspace {
         let view = view.cloned();
         let op_title = |id: &str| garnish_viewmodels::op_title(id);
         let (title, body): (String, AnyElement) = match tab {
+            RightTab::Variables => {
+                let (a, providers) = {
+                    let vm = &self.wb.read(cx).vm;
+                    (vm.selected_analysis().cloned()?, vm.available_providers())
+                };
+                let id = a.id;
+                let inputs = self.inputs(&a, cx);
+                let options = self.options(&a);
+                let prov_at = providers.iter().position(|p| *p == a.provider).or(Some(0));
+                let (wb_p, prov_list) = (self.wb.clone(), providers.clone());
+                let provider = MenuSelect::new(
+                    SharedString::from(format!("st-prov-r-{id}")),
+                    providers.into_iter().map(SharedString::from).collect(),
+                    prov_at,
+                    move |i, _, cx| {
+                        if let Some(p) = prov_list.get(i).cloned() {
+                            wb_p.update(cx, |w, cx| {
+                                w.vm.edit_analysis(id, move |a| a.provider = p);
+                                cx.notify();
+                            });
+                        }
+                    },
+                );
+                let content = v_flex()
+                    .w_full()
+                    .gap(px(14.0))
+                    .child(
+                        v_flex()
+                            .gap(px(8.0))
+                            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Connected variables"))
+                            .child(inputs),
+                    )
+                    .children(options.map(|o| {
+                        v_flex()
+                            .pt(px(12.0))
+                            .gap(px(8.0))
+                            .border_t_1()
+                            .border_color(color::border())
+                            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Test parameters"))
+                            .child(o)
+                    }))
+                    .child(
+                        v_flex()
+                            .pt(px(12.0))
+                            .gap(px(8.0))
+                            .border_t_1()
+                            .border_color(color::border())
+                            .child(field("Provider", provider.into_any_element())),
+                    )
+                    .into_any_element();
+                (a.title(), content)
+            }
             RightTab::Results => {
                 let vm = &self.wb.read(cx).vm;
                 let a = vm.selected_analysis().cloned()?;
@@ -143,32 +195,34 @@ impl StatisticsWorkspace {
             }
         };
         let label = match tab {
+            RightTab::Variables => "ANALYSIS · VARIABLES",
             RightTab::Results => "RESULTS",
-            RightTab::Plot => "PLOT",
+            RightTab::Plot => "PLOT SETTINGS",
             RightTab::Report => "FOR THE PAPER",
             RightTab::Explain => "EXPLAIN",
             RightTab::Session => "THIS SESSION",
         };
         Some(
             v_flex()
-                .w(px(340.0))
+                .w(px(332.0))
                 .h_full()
                 .flex_none()
                 .min_h_0()
                 .bg(color::panel())
-                .border_l_1()
+                .border_1()
                 .border_color(color::border())
+                .rounded(px(theme::RADIUS_LG))
+                .overflow_hidden()
                 .child(
                     v_flex()
-                        .px(px(theme::MD))
-                        .py(px(theme::SM))
-                        .bg(color::raised())
+                        .px(px(14.0))
+                        .py(px(10.0))
                         .border_b_1()
                         .border_color(color::border())
                         .child(caps(label))
                         .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).truncate().child(title)),
                 )
-                .child(div().id("st-right").flex_1().min_h_0().overflow_y_scroll().p(px(theme::MD)).child(body))
+                .child(div().id("st-right").flex_1().min_h_0().overflow_y_scroll().p(px(14.0)).child(body))
                 .into_any_element(),
         )
     }

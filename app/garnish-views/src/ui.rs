@@ -1,12 +1,54 @@
 //! Shared UI primitives used across garnish screens (`pane`, `section_label`, `muted`, `render_table_grid`).
 
 use garnish_viewmodels::TableGrid;
-use gpui::component::{h_flex, v_flex};
+use gpui::assets::IconName;
+use gpui::component::tooltip::Tooltip;
+use gpui::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui::{
-    FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, px,
+    App, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use kitchen_ui::theme::{self, color};
+
+/// Kitchen-style floating rounded icon rail (`44px` wide, `RADIUS_LG`, separated by `PANE_GAP`).
+pub(crate) fn kitchen_rail() -> gpui::Div {
+    v_flex()
+        .w(px(44.0))
+        .h_full()
+        .flex_none()
+        .items_center()
+        .p(px(5.0))
+        .gap(px(4.0))
+        .bg(color::panel())
+        .border_1()
+        .border_color(color::border())
+        .rounded(px(theme::RADIUS_LG))
+}
+
+/// Kitchen-style rounded icon button inside `kitchen_rail()` (calm tonal active highlight).
+pub(crate) fn kitchen_rail_btn(
+    id: &'static str,
+    icon: IconName,
+    tip: &'static str,
+    active: bool,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    div()
+        .id(id)
+        .w(px(34.0))
+        .h(px(34.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(10.0))
+        .bg(if active { color::control() } else { gpui::transparent_black() })
+        .text_color(if active { color::text() } else { color::text_muted() })
+        .cursor_pointer()
+        .hover(|d| if active { d } else { d.bg(color::hover()) })
+        .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
+        .on_click(move |_, window, cx| on_click(window, cx))
+        .child(Icon::new(icon).small())
+}
 
 pub(crate) fn pane(title: impl Into<SharedString>) -> gpui::Div {
     v_flex()
