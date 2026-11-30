@@ -6,7 +6,6 @@ extern crate gpui_kit as gpui;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use garnish_core::compute::ComputeTarget;
 use garnish_viewmodels::AppViewModel;
 use gpui::component::TitleBar;
 use gpui::{
@@ -27,13 +26,17 @@ fn main() -> anyhow::Result<()> {
         None => (std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), None),
     };
     let light = std::env::args().any(|a| a == "--light");
-    let target = ComputeTarget::from_env().unwrap_or(ComputeTarget::Cpu);
-    let compute_label = format!("{target:?}");
+    let probed = garnish_viewmodels::device::probe_compute(None);
     let runtime = Arc::new(
-        garnish_runtime::local(&workspace, target, 2)
+        garnish_runtime::local(&workspace, probed.active, 2)
             .map_err(|e| anyhow::anyhow!("failed to open garnish runtime: {e}"))?,
     );
-    let mut vm = AppViewModel::new(runtime, workspace, compute_label);
+    let factory: garnish_viewmodels::RuntimeFactory = Arc::new(|ws, target| {
+        garnish_runtime::local(ws, target, 2)
+            .map(|r| Arc::new(r) as Arc<dyn kitchen_client::Runtime>)
+            .map_err(|e| e.to_string())
+    });
+    let mut vm = AppViewModel::new(runtime, workspace, probed.label).with_runtime_factory(factory);
     if let Some(path) = initial_file {
         vm.open_path(path);
     }

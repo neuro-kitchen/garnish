@@ -87,6 +87,11 @@ fn params(id: &str) -> BTreeMap<String, ParamValue> {
 
 #[test]
 fn every_op_runs_and_clusters_keep_the_rows() {
+    garnish_core::init();
+    let target = ComputeTarget::from_env()
+        .ok()
+        .filter(|t| t.is_usable())
+        .unwrap_or(ComputeTarget::Cpu);
     let t = table();
     let mut failed = Vec::new();
     for d in defs() {
@@ -95,7 +100,7 @@ fn every_op_runs_and_clusters_keep_the_rows() {
             continue; // needs a figure spec; covered by garnish-plot's tests
         }
         assert!(!d.doc.trim().is_empty() && d.doc.starts_with("# "), "{id} has no explainer");
-        match execute(id, &params(id), &t, ComputeTarget::Cpu) {
+        match execute(id, &params(id), &t, target) {
             Ok(OpOutput::Table(out)) => {
                 assert!(out.height() > 0, "{id}: empty result");
                 if matches!(d.kind, garnish_operations::Kind::Cluster | garnish_operations::Kind::Reduce) {

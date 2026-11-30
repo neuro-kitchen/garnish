@@ -3,9 +3,13 @@
 
 extern crate gpui_kit as gpui;
 
+pub mod explore_view;
 pub mod figures_view;
+pub mod palette_view;
 pub mod pipeline_host;
 pub mod plot_canvas;
+pub mod settings_view;
+pub mod statistics_view;
 
 use garnish_plot::ThemeName;
 use garnish_viewmodels::{AppViewModel, StatOp, TableGrid};
@@ -43,8 +47,14 @@ pub enum WorkbenchEvent {
     DismissWelcome,
     /// Open the frame's file picker.
     OpenPicker,
-    /// Show the Data workspace.
+    /// Show the Explore workspace.
     ShowData,
+    /// Show the Statistics workspace.
+    ShowStatistics,
+    /// Show the Figures workspace.
+    ShowFigures,
+    /// Open the floating Palette Creator modal.
+    OpenPaletteCreator,
 }
 
 impl gpui::EventEmitter<WorkbenchEvent> for Workbench {}
@@ -109,6 +119,14 @@ impl Workbench {
         })
         .detach();
     }
+
+    /// Switches the compute backend from Settings → Compute.
+    pub fn switch_runtime(wb: &SharedVm, preferred: Option<String>, cx: &mut App) {
+        wb.update(cx, |w, cx| {
+            w.vm.switch_compute_runtime(preferred);
+            cx.notify();
+        });
+    }
 }
 
 /// Binds workspace-scoped keys (including `kitchen-editor`'s `[code]` keybindings).
@@ -148,7 +166,7 @@ fn status_dot(dot_color: gpui::Hsla) -> gpui::Div {
 }
 
 /// Renders a formatted [`TableGrid`] as a clean scrollable data table on `color::canvas()`.
-fn render_table_grid(id: &'static str, grid: &TableGrid) -> impl IntoElement {
+pub(crate) fn render_table_grid(id: &'static str, grid: &TableGrid) -> impl IntoElement {
     let col_w = px(136.0);
     let header_row = h_flex().flex_none().bg(color::raised()).border_b_1().border_color(color::border()).children(
         grid.headers.iter().map(|h| {
@@ -752,175 +770,6 @@ impl Render for DataScreen {
     }
 }
 
-/// Statistics workspace: select value/group columns from the open table, run real `garnish-ops`
-/// tests, and inspect the resulting statistics table immediately.
-pub struct StatisticsScreen {
-    vm: SharedVm,
-}
-
-impl StatisticsScreen {
-    pub fn new(vm: SharedVm, cx: &mut Context<Self>) -> Self {
-        cx.observe(&vm, |_, _, cx| cx.notify()).detach();
-        Self { vm }
-    }
-}
-
-impl Render for StatisticsScreen {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let vm_ref = &self.vm.read(cx).vm;
-        let Some(loaded) = &vm_ref.active_table else {
-            return v_flex()
-                .size_full()
-                .p(px(theme::PANE_GAP))
-                .child(
-                    pane("Statistics")
-                        .flex_1()
-                        .child(muted("No table open yet. Open a table via File → Open… or Help → Welcome first.")),
-                )
-                .into_any_element();
-        };
-
-        let table_label = format!("Active table: {} ({} rows)", loaded.name, loaded.preview.total_rows);
-
-        let val_buttons = loaded.columns.iter().filter(|c| c.is_numeric).enumerate().map(|(i, c)| {
-            let selected = vm_ref.selected_value_col.as_deref() == Some(c.name.as_str());
-            let col_name = c.name.clone();
-            let vm_c = self.vm.clone();
-            let b = Button::new(SharedString::from(format!("stat-val-{i}"))).xsmall().label(c.name.clone()).on_click(
-                move |_, _, cx| {
-                    vm_c.update(cx, |w, cx| {
-                        w.vm.set_value_col(col_name.clone());
-                        cx.notify();
-                    });
-                },
-            );
-            if selected { b.primary() } else { b.outline() }
-        });
-
-        let grp_buttons = loaded.columns.iter().enumerate().map(|(i, c)| {
-            let selected = vm_ref.selected_group_col.as_deref() == Some(c.name.as_str());
-            let col_name = c.name.clone();
-            let vm_c = self.vm.clone();
-            let b = Button::new(SharedString::from(format!("stat-grp-{i}"))).xsmall().label(c.name.clone()).on_click(
-                move |_, _, cx| {
-                    vm_c.update(cx, |w, cx| {
-                        w.vm.set_group_col(col_name.clone());
-                        cx.notify();
-                    });
-                },
-            );
-            if selected { b.primary() } else { b.outline() }
-        });
-
-        let op_buttons = StatOp::ALL.into_iter().enumerate().map(|(i, op)| {
-            let vm_c = self.vm.clone();
-            Button::new(SharedString::from(format!("stat-run-{i}"))).outline().xsmall().label(op.label()).on_click(
-                move |_, _, cx| {
-                    Workbench::run(&vm_c, vec![op], false, cx);
-                },
-            )
-        });
-
-        let latest_result = if let Some(entry) = vm_ref.analyses.first() {
-            let mut box_el = v_flex().flex_1().min_h_0().gap(px(theme::SM)).child(
-                h_flex()
-                    .justify_between()
-                    .items_baseline()
-                    .child(
-                        div()
-                            .text_base()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(color::text())
-                            .child(entry.title.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_family(theme::fonts::MONO)
-                            .text_color(color::accent_mark())
-                            .child(entry.headline.clone()),
-                    ),
-            );
-            if let Some(grid) = &entry.grid {
-                box_el = box_el.child(render_table_grid("stat-result-scroll", grid));
-            }
-            box_el.into_any_element()
-        } else {
-            div()
-                .flex_1()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(color::canvas())
-                .border_1()
-                .border_color(color::border())
-                .rounded(px(theme::RADIUS_LG))
-                .child(muted("Pick a value column, grouping column, and click a statistical test above."))
-                .into_any_element()
-        };
-
-        v_flex()
-            .size_full()
-            .gap(px(theme::PANE_GAP))
-            .p(px(theme::PANE_GAP))
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_h_0()
-                    .gap(px(theme::MD))
-                    .p(px(theme::LG))
-                    .bg(color::panel())
-                    .rounded(px(theme::RADIUS_LG))
-                    .child(
-                        h_flex()
-                            .justify_between()
-                            .items_baseline()
-                            .child(
-                                div()
-                                    .text_lg()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(color::text())
-                                    .child("Statistics"),
-                            )
-                            .child(muted(table_label)),
-                    )
-                    .child(
-                        h_flex()
-                            .flex_wrap()
-                            .gap(px(theme::SM))
-                            .items_center()
-                            .child(section_label("VALUE"))
-                            .children(val_buttons)
-                            .child(div().w(px(theme::MD)))
-                            .child(section_label("GROUP"))
-                            .children(grp_buttons),
-                    )
-                    .child(
-                        h_flex()
-                            .flex_wrap()
-                            .gap(px(theme::XS))
-                            .items_center()
-                            .child(section_label("RUN TEST"))
-                            .children(op_buttons),
-                    )
-                    .children(vm_ref.error.clone().map(|err| {
-                        div()
-                            .px(px(theme::SM))
-                            .py(px(theme::XS))
-                            .bg(color::control())
-                            .border_1()
-                            .border_color(color::danger())
-                            .rounded(px(theme::RADIUS_SM))
-                            .text_xs()
-                            .text_color(color::danger())
-                            .child(err)
-                    }))
-                    .child(latest_result),
-            )
-            .into_any_element()
-    }
-}
-
 /// Analyses workspace: full session log of every completed statistical analysis and run.
 pub struct AnalysesScreen {
     vm: SharedVm,
@@ -1005,9 +854,9 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
 
     let (window, shell) = gpui_kit::open_window(options, cx, |window, cx| {
         let welcome_view = cx.new(|cx| WelcomeOverlay::new(wb.clone(), cx));
-        let data_view = cx.new(|cx| DataScreen::new(wb.clone(), cx));
+        let palette_modal = cx.new(|_| palette_view::PaletteCreatorModal::new(wb.clone()));
         let side_drawer = cx.new(|cx| TablesSidePane::new(wb.clone(), cx));
-        let stats_view = cx.new(|cx| StatisticsScreen::new(wb.clone(), cx));
+        let stats_view = cx.new(|cx| statistics_view::StatisticsWorkspace::new(wb.clone(), cx));
         let figures_view = cx.new(|cx| figures_view::FiguresScreen::new(wb.clone(), window, cx));
         let analyses_view = cx.new(|cx| AnalysesScreen::new(wb.clone(), cx));
         // kitchen's Pipeline workspace, garnish's operations and table in it
@@ -1017,7 +866,7 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
         let pipeline_view =
             cx.new(|cx| kitchen_pipeline::PipelineWorkspace::new(pipeline_host, first_pipeline, window, cx));
 
-        // Shared Code workspace from `kitchen-editor`: the workspace's script ops
+        // Shared Code workspace from `kitchen-editor`: embedded in Explore AND available as its own tab
         let ops_dir = wb.read(cx).vm.ops_dir();
         let _ = std::fs::create_dir_all(&ops_dir);
         let types = ["table", "figure", "stats", "model", "clusters"].into_iter().map(String::from).collect();
@@ -1039,6 +888,7 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
                 cx,
             )
         });
+        let explore_view = cx.new(|cx| explore_view::ExploreWorkspace::new(wb.clone(), code_view.clone(), cx));
 
         // A command changes the workbench; every screen observing it redraws
         let change = |id: &'static str, title: &'static str, f: fn(&mut AppViewModel)| {
@@ -1072,6 +922,7 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
             change("data.refresh", "Refresh operations", |vm| {
                 let _ = vm.refresh();
             }),
+            run_cmd("stats.welch_anova", "Welch's ANOVA", StatOp::WelchAnova),
             run_cmd("stats.describe", "Describe", StatOp::Describe),
             run_cmd("stats.welch", "Pairwise Welch t-test", StatOp::PairwiseWelch),
             run_cmd("stats.anova", "One-way ANOVA", StatOp::OneWayAnova),
@@ -1108,8 +959,8 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
         };
 
         let workspaces = vec![
-            WorkspaceSpec::new("data", "Data", standard::FILE_TABLE, data_view)
-                .hint("Inspect tables & column roles")
+            WorkspaceSpec::new("explore", "Explore", standard::EXPLORE, explore_view)
+                .hint("Curate tables with Polars ops, quick plots & Code")
                 .menus(menus(vec![("Table", vec!["file.close", "data.refresh"])]))
                 .drawer(side_drawer),
             WorkspaceSpec::new("statistics", "Statistics", standard::ANALYSIS, stats_view)
@@ -1117,6 +968,7 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
                 .menus(menus(vec![(
                     "Test",
                     vec![
+                        "stats.welch_anova",
                         "stats.describe",
                         "stats.welch",
                         "stats.anova",
@@ -1158,6 +1010,7 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
             MenuItem::command("help.welcome"),
             MenuItem::Label(format!("garnish {}", env!("CARGO_PKG_VERSION")).into()),
         ];
+        spec.settings.push(settings_view::compute_section(wb.clone()));
         spec.meters = true;
 
         kitchen_pipeline::PipelineWorkspace::register(pipeline_view.downgrade(), &registry);
@@ -1183,22 +1036,34 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
         let shell_entity = cx.new(|cx| Shell::new(spec, window, cx));
 
         // The frame acts on the workbench's events: the welcome page, the file picker
-        let (shell_w, welcome_w) = (shell_entity.downgrade(), welcome_view.clone());
+        let (shell_w, welcome_w, pal_w) = (shell_entity.downgrade(), welcome_view.clone(), palette_modal.clone());
         window
             .subscribe(&wb, cx, move |_, e: &WorkbenchEvent, window, cx| {
                 let e = *e;
                 let welcome = welcome_w.clone();
+                let pal = pal_w.clone();
                 let _ = shell_w.update(cx, |s, cx| match e {
                     WorkbenchEvent::TableOpened => {
                         s.set_overlay(None, window, cx);
-                        s.set_workspace("data", cx);
+                        s.set_workspace("explore", cx);
                     }
                     WorkbenchEvent::DismissWelcome => s.set_overlay(None, window, cx),
                     WorkbenchEvent::ShowWelcome => s.set_overlay(Some(welcome.into()), window, cx),
                     WorkbenchEvent::OpenPicker => s.open_picker(window, cx),
                     WorkbenchEvent::ShowData => {
                         s.set_overlay(None, window, cx);
-                        s.set_workspace("data", cx);
+                        s.set_workspace("explore", cx);
+                    }
+                    WorkbenchEvent::ShowStatistics => {
+                        s.set_overlay(None, window, cx);
+                        s.set_workspace("statistics", cx);
+                    }
+                    WorkbenchEvent::ShowFigures => {
+                        s.set_overlay(None, window, cx);
+                        s.set_workspace("figures", cx);
+                    }
+                    WorkbenchEvent::OpenPaletteCreator => {
+                        s.set_overlay(Some(pal.into()), window, cx);
                     }
                 });
             })

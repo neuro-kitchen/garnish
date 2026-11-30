@@ -4,22 +4,27 @@
 //! and script-op files—with zero GPUI dependency so everything can be tested headlessly.
 
 pub mod datasets;
+pub mod device;
 pub mod jobs;
+pub mod session;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use garnish_core::compute::ComputeTarget;
+pub use garnish_core::{ArithOp, CurationOpKind, CurationStep, CurationStepReport, FilterCmp};
 use garnish_core::{Role, Table};
 use garnish_model::PortType;
-use garnish_ops::describe::Describe;
-use garnish_ops::pairwise::Pairwise;
-use garnish_ops::result::TestResult;
 use garnish_plot::builder::{aes, figure, geom_bar, geom_boxplot, geom_line, geom_point, geom_violin, jitter};
 use garnish_plot::scene::{Scene, Shape};
 use garnish_plot::{Figure, ThemeName};
 use kitchen_client::{Caller, OpsFilter, Runtime, RuntimeError, Source, SourceEntry, Target};
 use kitchen_contract::{Format, OpSpec, ParamValue, RunRecord, Type};
+
+/// Factory closure provided by `garnish-app` to hot-rebuild the runtime when the user changes
+/// compute backend in Settings → Compute (keeps `garnish-viewmodels` free of `garnish-runtime`).
+pub type RuntimeFactory = Arc<dyn Fn(&Path, ComputeTarget) -> Result<Arc<dyn Runtime>, String> + Send + Sync>;
 
 /// The top-level workspaces of the garnish application (`knowledge/app-design/apps.md`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -188,43 +193,47 @@ impl PlotKind {
 /// Statistical operations runnable directly from Statistics and Pipeline workspaces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatOp {
-    Describe,
+    WelchAnova,
     PairwiseWelch,
     OneWayAnova,
     KruskalWallis,
-    ShapiroWilk,
     TukeyHsd,
+    ShapiroWilk,
+    Describe,
 }
 
 impl StatOp {
-    pub const ALL: [StatOp; 6] = [
-        StatOp::Describe,
+    pub const ALL: [StatOp; 7] = [
+        StatOp::WelchAnova,
         StatOp::PairwiseWelch,
         StatOp::OneWayAnova,
         StatOp::KruskalWallis,
-        StatOp::ShapiroWilk,
         StatOp::TukeyHsd,
+        StatOp::ShapiroWilk,
+        StatOp::Describe,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Describe => "Describe",
+            Self::WelchAnova => "Welch's ANOVA",
             Self::PairwiseWelch => "Pairwise Welch t",
             Self::OneWayAnova => "One-way ANOVA",
             Self::KruskalWallis => "Kruskal–Wallis",
-            Self::ShapiroWilk => "Shapiro–Wilk",
             Self::TukeyHsd => "Tukey HSD",
+            Self::ShapiroWilk => "Shapiro–Wilk",
+            Self::Describe => "Describe",
         }
     }
 
     pub fn description(self) -> &'static str {
         match self {
-            Self::Describe => "Count, mean, SD, median, IQR, min and max per group.",
+            Self::WelchAnova => "Welch's heteroscedastic one-way ANOVA (unequal variances).",
             Self::PairwiseWelch => "Pairwise Welch's t-tests with Holm adjustment.",
             Self::OneWayAnova => "One-way analysis of variance (F-statistic and p-value).",
             Self::KruskalWallis => "Non-parametric rank-based comparison across groups.",
-            Self::ShapiroWilk => "Test of normality on the selected numeric column.",
             Self::TukeyHsd => "Tukey honestly significant difference post-hoc comparisons.",
+            Self::ShapiroWilk => "Test of normality on the selected numeric column.",
+            Self::Describe => "Count, mean, SD, median, IQR, min and max per group.",
         }
     }
 }
@@ -316,16 +325,6 @@ fn format_num(x: f64) -> String {
     } else {
         format!("{x:.3}")
     }
-}
-
-fn format_test_headline(r: &TestResult) -> String {
-    let df_part = match (r.df, r.df2) {
-        (Some(d1), Some(d2)) => format!("({d1:.0}, {d2:.0})"),
-        (Some(d1), None) => format!("({d1:.1})"),
-        _ => String::new(),
-    };
-    let p_part = if r.p_value < 0.0001 { "p < 0.0001".to_string() } else { format!("p = {:.4}", r.p_value) };
-    format!("{} {}{} = {:.3}, {}", r.test, r.statistic_name, df_part, r.statistic, p_part)
 }
 
 /// An open table in the Data workspace.
@@ -430,13 +429,25 @@ pub struct SavedFigure {
 /// Root ViewModel for a garnish workspace window.
 pub struct AppViewModel {
     runtime: Arc<dyn Runtime>,
+    runtime_factory: Option<RuntimeFactory>,
     caller: Caller,
     pub workspace: PathBuf,
     pub screen: Screen,
+    pub compute: device::ComputeState,
     pub system: SystemInfo,
     pub sources: Vec<SourceEntry>,
     pub opened_paths: Vec<PathBuf>,
+    /// Untouched source table as loaded from disk or bundled examples.
+    pub raw_table: Option<LoadedTable>,
+    /// Active table (curated non-destructively from `raw_table` via `curation_steps`).
     pub active_table: Option<LoadedTable>,
+    /// Ordered non-destructive Polars curation steps applied in Explore.
+    pub curation_steps: Vec<CurationStep>,
+    /// Row/column delta report per curation step.
+    pub curation_reports: Vec<CurationStepReport>,
+    /// Column names created by curation steps (`mutate`, `zscore`, etc.).
+    pub derived_columns: Vec<String>,
+    next_curation_id: u64,
     pub active_example: Option<ExampleKind>,
     pub selected_value_col: Option<String>,
     pub selected_group_col: Option<String>,
@@ -448,6 +459,10 @@ pub struct AppViewModel {
     pub figures: Vec<SavedFigure>,
     pub pinned_figures: Vec<usize>,
     next_figure_id: usize,
+    pub palettes: Vec<session::PaletteSpec>,
+    pub session: session::SessionDoc,
+    pub selected_stat_view: usize,
+    next_stat_view_id: usize,
     pub example_previews: Vec<(ExampleKind, Scene)>,
     pub pipeline: Vec<PipelineStep>,
     pub selected_step: Option<usize>,
@@ -460,16 +475,28 @@ pub struct AppViewModel {
 
 impl AppViewModel {
     pub fn new(runtime: Arc<dyn Runtime>, workspace: PathBuf, compute_label: impl Into<String>) -> Self {
+        let compute = device::probe_compute(None);
+        let label_str: String = compute_label.into();
+        let display_compute = if label_str.is_empty() { compute.label.clone() } else { label_str };
+        let mut palettes = session::builtin_palettes();
+        palettes.extend(session::load_custom_palettes(&workspace));
         let example_previews = ExampleKind::ALL.into_iter().map(|kind| (kind, kind.preview_glyph())).collect();
         let mut vm = Self {
             runtime,
+            runtime_factory: None,
             caller: Caller::new("local", "garnish-app"),
             workspace,
             screen: Screen::Data,
-            system: SystemInfo::detect(compute_label),
+            compute,
+            system: SystemInfo::detect(display_compute),
             sources: Vec::new(),
             opened_paths: Vec::new(),
+            raw_table: None,
             active_table: None,
+            curation_steps: Vec::new(),
+            curation_reports: Vec::new(),
+            derived_columns: Vec::new(),
+            next_curation_id: 1,
             active_example: None,
             selected_value_col: None,
             selected_group_col: None,
@@ -481,6 +508,10 @@ impl AppViewModel {
             figures: Vec::new(),
             pinned_figures: Vec::new(),
             next_figure_id: 1,
+            palettes,
+            session: session::SessionDoc::default(),
+            selected_stat_view: 0,
+            next_stat_view_id: 1,
             example_previews,
             pipeline: vec![
                 PipelineStep { id: 1, op: StatOp::Describe, last_headline: None },
@@ -589,7 +620,11 @@ impl AppViewModel {
 
     /// Closes the active table and returns Data to the homepage.
     pub fn close_table(&mut self) {
+        self.raw_table = None;
         self.active_table = None;
+        self.curation_steps.clear();
+        self.curation_reports.clear();
+        self.derived_columns.clear();
         self.active_example = None;
         self.selected_value_col = None;
         self.selected_group_col = None;
@@ -600,19 +635,41 @@ impl AppViewModel {
     }
 
     pub(crate) fn set_loaded_table(&mut self, loaded: LoadedTable, example: Option<ExampleKind>) {
-        let val_col = loaded
-            .columns
-            .iter()
-            .find(|c| c.role == Role::Measure && c.is_numeric)
-            .or_else(|| loaded.columns.iter().find(|c| c.is_numeric))
-            .map(|c| c.name.clone());
-        let grp_col = loaded
-            .columns
-            .iter()
-            .find(|c| c.role == Role::Group)
-            .or_else(|| loaded.columns.iter().find(|c| !c.is_numeric))
-            .or_else(|| loaded.columns.iter().find(|c| Some(&c.name) != val_col.as_ref()))
-            .map(|c| c.name.clone());
+        self.raw_table = Some(loaded.clone());
+        self.curation_steps.clear();
+        self.curation_reports.clear();
+        self.derived_columns.clear();
+        self.apply_active_table(loaded, example);
+    }
+
+    fn apply_active_table(&mut self, loaded: LoadedTable, example: Option<ExampleKind>) {
+        let val_col = self
+            .selected_value_col
+            .as_ref()
+            .filter(|name| loaded.columns.iter().any(|c| &c.name == *name && c.is_numeric))
+            .cloned()
+            .or_else(|| {
+                loaded
+                    .columns
+                    .iter()
+                    .find(|c| c.role == Role::Measure && c.is_numeric)
+                    .or_else(|| loaded.columns.iter().find(|c| c.is_numeric))
+                    .map(|c| c.name.clone())
+            });
+        let grp_col = self
+            .selected_group_col
+            .as_ref()
+            .filter(|name| loaded.columns.iter().any(|c| &c.name == *name))
+            .cloned()
+            .or_else(|| {
+                loaded
+                    .columns
+                    .iter()
+                    .find(|c| c.role == Role::Group)
+                    .or_else(|| loaded.columns.iter().find(|c| !c.is_numeric))
+                    .or_else(|| loaded.columns.iter().find(|c| Some(&c.name) != val_col.as_ref()))
+                    .map(|c| c.name.clone())
+            });
 
         self.selected_value_col = val_col;
         self.selected_group_col = grp_col;
@@ -620,6 +677,78 @@ impl AppViewModel {
         self.active_example = example;
         self.rebuild_figure();
         let _ = self.refresh();
+    }
+
+    /// Whether any non-destructive Polars curation step is currently enabled.
+    pub fn has_active_curation(&self) -> bool {
+        self.curation_steps.iter().any(|s| s.enabled)
+    }
+
+    /// Adds a non-destructive Polars curation step, recomputes the curated table, and returns its id.
+    pub fn add_curation_step(&mut self, kind: CurationOpKind) -> u64 {
+        let id = self.next_curation_id;
+        self.next_curation_id += 1;
+        self.curation_steps.push(CurationStep { id, enabled: true, kind });
+        self.recompute_curated_table();
+        id
+    }
+
+    pub fn toggle_curation_step(&mut self, id: u64) {
+        if let Some(step) = self.curation_steps.iter_mut().find(|s| s.id == id) {
+            step.enabled = !step.enabled;
+            self.recompute_curated_table();
+        }
+    }
+
+    pub fn update_curation_step(&mut self, id: u64, kind: CurationOpKind) {
+        if let Some(step) = self.curation_steps.iter_mut().find(|s| s.id == id) {
+            step.kind = kind;
+            self.recompute_curated_table();
+        }
+    }
+
+    pub fn remove_curation_step(&mut self, id: u64) {
+        self.curation_steps.retain(|s| s.id != id);
+        self.recompute_curated_table();
+    }
+
+    pub fn move_curation_step(&mut self, idx: usize, delta: isize) {
+        let next = idx as isize + delta;
+        if next >= 0 && (next as usize) < self.curation_steps.len() {
+            self.curation_steps.swap(idx, next as usize);
+            self.recompute_curated_table();
+        }
+    }
+
+    pub fn reset_curation(&mut self) {
+        for s in &mut self.curation_steps {
+            s.enabled = false;
+        }
+        self.recompute_curated_table();
+    }
+
+    /// Re-runs the non-destructive Polars curation steps on `raw_table` and updates `active_table`.
+    pub fn recompute_curated_table(&mut self) {
+        let Some(raw) = self.raw_table.clone() else { return };
+        let out = garnish_core::apply_curation(&raw.table, &self.curation_steps);
+        self.curation_reports = out.reports;
+        self.derived_columns = out.derived_columns;
+        let curated = LoadedTable::from_table(raw.name.clone(), raw.path.clone(), raw.is_example, out.table);
+        let ex = self.active_example;
+        let active_count = self.curation_steps.iter().filter(|s| s.enabled).count();
+        self.status = if active_count == 0 {
+            format!("{} ({} rows · raw source)", curated.name, curated.preview.total_rows)
+        } else {
+            format!(
+                "{}: {} → {} rows ({} active Polars op{})",
+                curated.name,
+                raw.preview.total_rows,
+                curated.preview.total_rows,
+                active_count,
+                if active_count == 1 { "" } else { "s" }
+            )
+        };
+        self.apply_active_table(curated, ex);
     }
 
     pub fn cycle_column_role(&mut self, col_name: &str) {
@@ -777,150 +906,164 @@ impl AppViewModel {
         }
     }
 
-    /// Executes every step in `self.pipeline` sequentially on `self.active_table`.
-    pub fn run_pipeline(&mut self) {
-        if self.active_table.is_none() {
-            self.error = Some("Open a table or pick an example on Data before running the pipeline.".into());
-            return;
-        }
-        let ops: Vec<StatOp> = self.pipeline.iter().map(|s| s.op).collect();
-        for (i, op) in ops.into_iter().enumerate() {
-            self.run_stat(op);
-            if let Some(latest) = self.analyses.first() {
-                if let Some(step) = self.pipeline.get_mut(i) {
-                    step.last_headline = Some(latest.headline.clone());
-                }
-            }
-        }
-        self.status = format!("Pipeline completed ({} steps)", self.pipeline.len());
+    /// Attaches a runtime factory so Settings → Compute can hot-switch compute targets.
+    pub fn with_runtime_factory(mut self, factory: RuntimeFactory) -> Self {
+        self.runtime_factory = Some(factory);
+        self
     }
 
-    /// Runs a real statistical operation from `garnish-ops` on the currently active table.
-    pub fn run_stat(&mut self, op: StatOp) {
-        let Some(loaded) = &self.active_table else {
-            self.error = Some("Open a table first before running statistics.".into());
-            return;
-        };
-        let Some(val) = self.selected_value_col.clone() else {
-            self.error = Some("Select a numeric value column first.".into());
-            return;
-        };
-        let group = self.selected_group_col.clone();
-        let by: Vec<&str> = group.as_deref().into_iter().collect();
-
-        let res: Result<AnalysisEntry, String> = match op {
-            StatOp::Describe => garnish_ops::describe::describe_table(&loaded.table, &val, &by, Describe::default())
-                .map(|tbl| AnalysisEntry {
-                    title: format!(
-                        "Describe `{val}`{}",
-                        group.as_deref().map(|g| format!(" by `{g}`")).unwrap_or_default()
-                    ),
-                    table_name: loaded.name.clone(),
-                    headline: format!("{} summary group(s) computed for `{val}`", tbl.height()),
-                    grid: Some(TableGrid::from_table(&tbl, 50)),
-                })
-                .map_err(|e| e.to_string()),
-            StatOp::PairwiseWelch => {
-                if by.is_empty() {
-                    Err("Pairwise Welch t-test requires a grouping column.".into())
-                } else {
-                    garnish_ops::pairwise::pairwise_table(&loaded.table, &val, &by, Pairwise::default())
-                        .map(|tbl| AnalysisEntry {
-                            title: format!("Pairwise Welch t-test (`{val}` by `{}`)", by[0]),
-                            table_name: loaded.name.clone(),
-                            headline: format!("{} pairwise comparison(s) computed", tbl.height()),
-                            grid: Some(TableGrid::from_table(&tbl, 50)),
-                        })
-                        .map_err(|e| e.to_string())
+    /// Re-probes compute availability for `preferred` (`None` = Automatic) and hot-rebuilds the
+    /// runtime when a factory is registered.
+    pub fn switch_compute_runtime(&mut self, preferred: Option<String>) {
+        let state = device::probe_compute(preferred.as_deref());
+        if let Some(factory) = &self.runtime_factory {
+            match factory(&self.workspace, state.active) {
+                Ok(rt) => {
+                    self.runtime = rt;
+                    self.error = None;
                 }
-            }
-            StatOp::OneWayAnova => {
-                if by.is_empty() {
-                    Err("One-way ANOVA requires a grouping column.".into())
-                } else {
-                    garnish_ops::anova::one_way_table(&loaded.table, &val, &by)
-                        .map(|r| {
-                            let headline = format_test_headline(&r);
-                            let tbl = garnish_ops::result::results_table(&[(format!("{val} ~ {}", by[0]), r)]).ok();
-                            AnalysisEntry {
-                                title: format!("One-way ANOVA (`{val}` by `{}`)", by[0]),
-                                table_name: loaded.name.clone(),
-                                headline,
-                                grid: tbl.map(|t| TableGrid::from_table(&t, 20)),
-                            }
-                        })
-                        .map_err(|e| e.to_string())
+                Err(e) => {
+                    self.error = Some(format!("Could not switch runtime: {e}"));
                 }
-            }
-            StatOp::KruskalWallis => {
-                if by.is_empty() {
-                    Err("Kruskal–Wallis requires a grouping column.".into())
-                } else {
-                    loaded
-                        .table
-                        .groups(&val, &by)
-                        .map_err(|e| e.to_string())
-                        .and_then(|groups| {
-                            let slices: Vec<&[f64]> = groups.iter().map(|g| g.values.as_slice()).collect();
-                            garnish_ops::nonparametric::kruskal_wallis(&slices).map_err(|e| e.to_string())
-                        })
-                        .map(|r| {
-                            let headline = format_test_headline(&r);
-                            let tbl = garnish_ops::result::results_table(&[(format!("{val} ~ {}", by[0]), r)]).ok();
-                            AnalysisEntry {
-                                title: format!("Kruskal–Wallis (`{val}` by `{}`)", by[0]),
-                                table_name: loaded.name.clone(),
-                                headline,
-                                grid: tbl.map(|t| TableGrid::from_table(&t, 20)),
-                            }
-                        })
-                }
-            }
-            StatOp::ShapiroWilk => loaded
-                .table
-                .values(&val)
-                .map_err(|e| e.to_string())
-                .and_then(|vals| {
-                    let clean: Vec<f64> = vals.into_iter().flatten().filter(|x| x.is_finite()).collect();
-                    garnish_ops::normality::shapiro_wilk(&clean).map_err(|e| e.to_string())
-                })
-                .map(|r| {
-                    let headline = format_test_headline(&r);
-                    let tbl = garnish_ops::result::results_table(&[(val.clone(), r)]).ok();
-                    AnalysisEntry {
-                        title: format!("Shapiro–Wilk normality (`{val}`)"),
-                        table_name: loaded.name.clone(),
-                        headline,
-                        grid: tbl.map(|t| TableGrid::from_table(&t, 20)),
-                    }
-                }),
-            StatOp::TukeyHsd => {
-                if by.is_empty() {
-                    Err("Tukey HSD requires a grouping column.".into())
-                } else {
-                    garnish_ops::posthoc::tukey_hsd_table(&loaded.table, &val, &by)
-                        .map(|tbl| AnalysisEntry {
-                            title: format!("Tukey HSD (`{val}` by `{}`)", by[0]),
-                            table_name: loaded.name.clone(),
-                            headline: format!("{} Tukey HSD pairwise comparison(s)", tbl.height()),
-                            grid: Some(TableGrid::from_table(&tbl, 50)),
-                        })
-                        .map_err(|e| e.to_string())
-                }
-            }
-        };
-
-        match res {
-            Ok(entry) => {
-                self.status = entry.headline.clone();
-                self.error = None;
-                self.analyses.insert(0, entry);
-            }
-            Err(msg) => {
-                self.error = Some(msg.clone());
-                self.status = msg;
             }
         }
+        self.system.compute = state.label.clone();
+        self.status = format!("Compute runtime: {}", state.label);
+        self.compute = state;
+        let _ = self.refresh();
+    }
+
+    /// Currently active colour palette.
+    pub fn active_palette(&self) -> &session::PaletteSpec {
+        self.palettes
+            .iter()
+            .find(|p| p.name == self.session.palette)
+            .unwrap_or(&self.palettes[0])
+    }
+
+    /// Selects a palette by name.
+    pub fn select_palette(&mut self, name: String) {
+        self.session.palette = name.clone();
+        self.status = format!("Palette set to {name}");
+    }
+
+    /// Adds (or replaces) a custom palette, saves it to `.garnish/palettes/`, and selects it.
+    pub fn add_custom_palette(&mut self, palette: session::PaletteSpec) {
+        let _ = session::save_custom_palette(&self.workspace, &palette);
+        self.session.palette = palette.name.clone();
+        if let Some(existing) = self.palettes.iter_mut().find(|p| p.name == palette.name) {
+            *existing = palette;
+        } else {
+            self.palettes.push(palette);
+        }
+    }
+
+    /// Ensures the Statistics dock has a sensible starting view when a table is open.
+    pub fn ensure_session_views(&mut self) {
+        let Some(loaded) = &self.active_table else {
+            return;
+        };
+        self.session.source = Some(loaded.name.clone());
+        if !self.session.views.is_empty() {
+            return;
+        }
+        let num_cols: Vec<String> = loaded.columns.iter().filter(|c| c.is_numeric).map(|c| c.name.clone()).collect();
+        let id1 = self.next_stat_view_id;
+        self.next_stat_view_id += 1;
+        self.session.views.push(session::StatViewDoc {
+            id: id1,
+            kind: session::StatPlotKind::Box,
+            x: num_cols.get(1).cloned(),
+            y: self.selected_value_col.clone(),
+            groups: self.selected_group_col.clone(),
+            color_by: self.selected_group_col.clone(),
+            pair_by: None,
+            columns: num_cols.clone(),
+            show_points: true,
+            show_ci: false,
+            transforms: Vec::new(),
+            test_id: "garnish:welch_anova".into(),
+            provider: "garnish".into(),
+            draw_overlay: true,
+        });
+        if num_cols.len() >= 3 {
+            let id2 = self.next_stat_view_id;
+            self.next_stat_view_id += 1;
+            self.session.views.push(session::StatViewDoc {
+                id: id2,
+                kind: session::StatPlotKind::PcaMap,
+                x: Some("PC1".into()),
+                y: Some("PC2".into()),
+                groups: Some("cluster".into()),
+                color_by: Some("cluster".into()),
+                pair_by: None,
+                columns: num_cols,
+                show_points: true,
+                show_ci: false,
+                transforms: vec!["garnish:pca".into(), "garnish:kmeans".into()],
+                test_id: "garnish:describe".into(),
+                provider: "garnish".into(),
+                draw_overlay: true,
+            });
+        }
+        self.selected_stat_view = 0;
+    }
+
+    /// Adds a new view to the Statistics dock.
+    pub fn add_stat_view(&mut self, kind: session::StatPlotKind) {
+        let num_cols: Vec<String> = self
+            .active_table
+            .as_ref()
+            .map(|t| t.columns.iter().filter(|c| c.is_numeric).map(|c| c.name.clone()).collect())
+            .unwrap_or_default();
+        let id = self.next_stat_view_id;
+        self.next_stat_view_id += 1;
+        let is_pca = kind == session::StatPlotKind::PcaMap;
+        self.session.views.push(session::StatViewDoc {
+            id,
+            kind,
+            x: if is_pca { Some("PC1".into()) } else { num_cols.get(1).cloned().or_else(|| num_cols.first().cloned()) },
+            y: if is_pca { Some("PC2".into()) } else { self.selected_value_col.clone() },
+            groups: if is_pca { Some("cluster".into()) } else { self.selected_group_col.clone() },
+            color_by: if is_pca { Some("cluster".into()) } else { self.selected_group_col.clone() },
+            pair_by: None,
+            columns: num_cols,
+            show_points: true,
+            show_ci: false,
+            transforms: if is_pca { vec!["garnish:pca".into(), "garnish:kmeans".into()] } else { Vec::new() },
+            test_id: if is_pca { "garnish:describe".into() } else { "garnish:welch_anova".into() },
+            provider: "garnish".into(),
+            draw_overlay: true,
+        });
+        self.selected_stat_view = self.session.views.len().saturating_sub(1);
+    }
+
+    /// Live `guide::assess` assumption checks for the active table and selected columns.
+    pub fn current_data_checks(&self) -> Vec<session::DataCheckItem> {
+        let (Some(loaded), Some(y)) = (&self.active_table, self.selected_value_col.as_deref()) else {
+            return Vec::new();
+        };
+        session::compute_data_checks(&loaded.table, y, self.selected_group_col.as_deref())
+    }
+
+    /// Returns the shipped Markdown explainer for any `garnish:*` operation.
+    pub fn op_explainer(&self, op_id: &str) -> &'static str {
+        garnish_operations::defs()
+            .iter()
+            .find(|d| d.spec.id == op_id)
+            .map(|d| d.doc)
+            .unwrap_or("# Operation\n\nNo documentation available for this operation.")
+    }
+
+    /// Lists available providers: `garnish` plus any user `.garnish/ops/*.py` script names.
+    pub fn available_providers(&self) -> Vec<String> {
+        let mut out = vec!["garnish".into()];
+        for path in self.list_scripts() {
+            if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                out.push(format!("script:{stem}"));
+            }
+        }
+        out
     }
 
     /// Runs a runtime op on a disk path through `kitchen-client::Runtime`.

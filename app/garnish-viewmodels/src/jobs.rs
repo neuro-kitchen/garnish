@@ -22,6 +22,7 @@ impl StatOp {
     /// Its op in garnish's runtime.
     pub fn op_id(self) -> &'static str {
         match self {
+            StatOp::WelchAnova => "garnish:welch_anova",
             StatOp::Describe => "garnish:describe",
             StatOp::PairwiseWelch => "garnish:pairwise",
             StatOp::OneWayAnova => "garnish:anova",
@@ -258,18 +259,23 @@ impl AppViewModel {
     }
 
     /// The active table as a file the runtime reads: its own file, or (an example, a table
-    /// changed in Data) a Parquet copy in `.garnish/tables/`.
+    /// curated in Explore) a Parquet copy in `.garnish/tables/`.
     fn table_file(&self) -> Result<PathBuf, String> {
         let loaded = self.active_table.as_ref().ok_or("no table open")?;
         if let Some(p) = &loaded.path
             && !loaded.is_example
+            && !self.has_active_curation()
         {
             return Ok(p.clone());
         }
         let dir = self.workspace.join(".garnish").join("tables");
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let safe: String = loaded.name.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
-        let path = dir.join(format!("{safe}.parquet"));
+        let path = if self.has_active_curation() {
+            dir.join(format!("{safe}_curated_{}.parquet", loaded.id))
+        } else {
+            dir.join(format!("{safe}.parquet"))
+        };
         garnish_io::write_table(&loaded.table, &path).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(path)
     }

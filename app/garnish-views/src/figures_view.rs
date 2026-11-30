@@ -1,6 +1,5 @@
-//! Figures workspace: left sidebar gallery previewing all generated figures, and right-hand
-//! visualization container built on `kitchen_shell::container` (`DockArea`, tabs, splits, and
-//! `Arrangement::{Tabs, Horizontal, Vertical, Grid}`).
+//! Figures publication studio: 3-column stretched layout matching the approved prototype:
+//! Left gallery (`+ New`) | Center artboard + collapsible tabbed bottom panel | Right publication inspector.
 
 use garnish_plot::ThemeName;
 use garnish_viewmodels::{PlotKind, SavedFigure};
@@ -34,44 +33,106 @@ impl FigurePanel {
 }
 
 impl EventEmitter<PanelEvent> for FigurePanel {}
-
 impl Focusable for FigurePanel {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
 }
-
 impl BasePanel for FigurePanel {
     fn panel_name(&self) -> &'static str {
         "FigurePanel"
     }
 }
-
 impl Panel for FigurePanel {
     fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().max_w(px(260.0)).truncate().child(self.title.clone())
     }
 }
-
 impl Render for FigurePanel {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().size_full().p(px(theme::XS)).bg(color::panel()).child(plot_canvas::scene_canvas(&self.scene))
     }
 }
 
-/// Figures workspace: left preview gallery + right `kitchen_shell::container` dock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FigBottomTab {
+    Summary,
+    Results,
+    Paper,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum JournalWidth {
+    OneCol,
+    OneHalfCol,
+    TwoCol,
+}
+
+impl JournalWidth {
+    const ALL: [Self; 3] = [Self::OneCol, Self::OneHalfCol, Self::TwoCol];
+    fn label(self) -> &'static str {
+        match self {
+            Self::OneCol => "1 col",
+            Self::OneHalfCol => "1.5 col",
+            Self::TwoCol => "2 col",
+        }
+    }
+    fn mm(self) -> &'static str {
+        match self {
+            Self::OneCol => "89 × 61 mm",
+            Self::OneHalfCol => "120 × 74 mm",
+            Self::TwoCol => "183 × 92 mm",
+        }
+    }
+}
+
+fn chip(
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    active: bool,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let id_s: SharedString = id.into();
+    div()
+        .id(id_s)
+        .px(px(8.0))
+        .py(px(4.0))
+        .rounded(px(theme::RADIUS_SM))
+        .border_1()
+        .border_color(if active { color::accent_mark() } else { color::border() })
+        .bg(if active { color::selection() } else { color::control() })
+        .text_xs()
+        .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+        .text_color(color::text())
+        .cursor_pointer()
+        .on_click(move |_, window, cx| on_click(window, cx))
+        .child(label.into())
+}
+
+/// Figures publication workspace.
 pub struct FiguresScreen {
     vm: SharedVm,
     dock: Entity<DockArea>,
     panels: Vec<Entity<FigurePanel>>,
     arrangement: Arrangement,
+    width: JournalWidth,
+    bottom_open: bool,
+    bottom_tab: FigBottomTab,
 }
 
 impl FiguresScreen {
     pub fn new(vm: SharedVm, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&vm, |_, _, cx| cx.notify()).detach();
         let dock = container::new_dock("garnish-figures-dock", window, cx);
-        let mut screen = Self { vm, dock, panels: Vec::new(), arrangement: Arrangement::Horizontal };
+        let mut screen = Self {
+            vm,
+            dock,
+            panels: Vec::new(),
+            arrangement: Arrangement::Horizontal,
+            width: JournalWidth::OneCol,
+            bottom_open: true,
+            bottom_tab: FigBottomTab::Summary,
+        };
         screen.sync_initial_figure(window, cx);
         screen
     }
@@ -114,7 +175,7 @@ impl Render for FiguresScreen {
         self.sync_initial_figure(window, cx);
         let vm_ref = &self.vm.read(cx).vm;
 
-        // Left gallery: every generated figure with live mini-preview; click adds to the container
+        // ---- Left Gallery Column (full height) ----
         let gallery_cards: Vec<_> = vm_ref
             .figures
             .iter()
@@ -133,190 +194,276 @@ impl Render for FiguresScreen {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.add_figure_to_dock(&fig_clone, window, cx);
                     }))
-                    .child(div().h(px(88.0)).w_full().child(plot_canvas::mini_canvas(&fig.scene)))
-                    .child(
-                        h_flex()
-                            .justify_between()
-                            .items_center()
-                            .gap(px(theme::XS))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_xs()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(color::text())
-                                    .child(fig.title.clone()),
-                            )
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .text_xs()
-                                    .text_color(if in_dock { color::accent_mark() } else { color::text_muted() })
-                                    .child(if in_dock { "+ Split" } else { "+ Add" }),
-                            ),
-                    )
+                    .child(div().w_full().h(px(88.0)).child(plot_canvas::mini_canvas(&fig.scene)))
+                    .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).truncate().child(fig.title.clone()))
                     .child(div().text_xs().text_color(color::text_muted()).truncate().child(fig.subtitle.clone()))
             })
             .collect();
 
         let left_gallery = v_flex()
-            .w(px(260.0))
+            .w(px(230.0))
+            .h_full()
             .flex_none()
             .min_h_0()
             .gap(px(theme::SM))
             .p(px(theme::MD))
             .bg(color::panel())
-            .rounded(px(theme::RADIUS_LG))
+            .border_r_1()
+            .border_color(color::border())
             .child(
                 h_flex()
                     .justify_between()
                     .items_center()
+                    .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("FIGURES"))
                     .child(
-                        div()
-                            .text_xs()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(color::text_muted())
-                            .child("GENERATED FIGURES"),
-                    )
-                    .child(Button::new("fig-add-snapshot").primary().xsmall().label("+ Generate").on_click(
-                        cx.listener(|this, _, window, cx| {
-                            this.vm.update(cx, |w, cx| {
-                                w.vm.add_generated_figure();
-                                cx.notify();
-                            });
-                            let last = this.vm.read(cx).vm.figures.last().cloned();
-                            if let Some(fig) = last {
-                                this.add_figure_to_dock(&fig, window, cx);
-                            }
-                        }),
-                    )),
+                        Button::new("fig-add-snapshot")
+                            .ghost()
+                            .xsmall()
+                            .label("+ New")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                let last = this.vm.update(cx, |w, cx| {
+                                    w.vm.add_generated_figure();
+                                    cx.notify();
+                                    w.vm.figures.last().cloned()
+                                });
+                                if let Some(fig) = last {
+                                    this.add_figure_to_dock(&fig, window, cx);
+                                }
+                            })),
+                    ),
             )
-            .child(div().flex_1().min_h_0().overflow_hidden().child(
-                v_flex().id("fig-gallery-scroll").size_full().gap(px(theme::SM)).overflow_y_scroll().children(
-                    if gallery_cards.is_empty() {
-                        vec![
-                            div()
-                                .text_xs()
-                                .text_color(color::text_muted())
-                                .child("No figures yet. Open a table and click + Generate.")
-                                .into_any_element(),
-                        ]
-                    } else {
-                        gallery_cards.into_iter().map(IntoElement::into_any_element).collect()
-                    },
+            .child(
+                div().flex_1().min_h_0().overflow_hidden().child(
+                    v_flex()
+                        .id("fig-gallery-scroll")
+                        .size_full()
+                        .gap(px(theme::SM))
+                        .overflow_y_scroll()
+                        .children(if gallery_cards.is_empty() {
+                            vec![
+                                div()
+                                    .text_xs()
+                                    .text_color(color::text_muted())
+                                    .child("No figures yet. Open a table and click + New.")
+                                    .into_any_element(),
+                            ]
+                        } else {
+                            gallery_cards.into_iter().map(IntoElement::into_any_element).collect()
+                        }),
                 ),
-            ));
-
-        // Top controls for generating new figures + arranging the dock container
-        let geom_buttons = PlotKind::ALL.into_iter().enumerate().map(|(i, kind)| {
-            let selected = vm_ref.plot_kind == kind;
-            let vm_c = self.vm.clone();
-            let b = Button::new(SharedString::from(format!("fig-geom-{i}"))).xsmall().label(kind.label()).on_click(
-                move |_, _, cx| {
-                    vm_c.update(cx, |w, cx| {
-                        w.vm.set_plot_kind(kind);
-                        cx.notify();
-                    });
-                },
             );
-            if selected { b.primary() } else { b.outline() }
-        });
 
-        let themes = [
-            ("Nature", ThemeName::Nature),
-            ("Science", ThemeName::Science),
-            ("Cell", ThemeName::Cell),
-            ("Minimal", ThemeName::Minimal),
-        ];
-        let theme_buttons = themes.into_iter().enumerate().map(|(i, (label, t))| {
-            let selected = vm_ref.active_theme == t;
-            let vm_c = self.vm.clone();
-            let b = Button::new(SharedString::from(format!("fig-theme-{i}"))).xsmall().label(label).on_click(
-                move |_, _, cx| {
-                    vm_c.update(cx, |w, cx| {
-                        w.vm.set_figure_theme(t);
-                        cx.notify();
-                    });
-                },
-            );
-            if selected { b.primary() } else { b.outline() }
-        });
-
-        let arr_buttons = Arrangement::ALL.into_iter().enumerate().map(|(i, arr)| {
-            let selected = self.arrangement == arr;
-            let b = Button::new(SharedString::from(format!("fig-arr-{i}"))).xsmall().label(arr.title()).on_click(
-                cx.listener(move |this, _, window, cx| {
-                    this.set_arrangement(arr, window, cx);
-                }),
-            );
-            if selected { b.primary() } else { b.outline() }
-        });
+        // ---- Center Artboard + Tabbed Bottom Panel ----
+        let latest = vm_ref.analyses.first().cloned();
+        let headline = latest
+            .as_ref()
+            .map(|a| a.headline.clone())
+            .unwrap_or_else(|| "Run a test in Statistics to attach results to this figure.".into());
+        let table_name = vm_ref.active_table.as_ref().map(|t| t.name.clone()).unwrap_or_else(|| "table".into());
+        let y_col = vm_ref.selected_value_col.clone().unwrap_or_else(|| "value".into());
+        let grp_col = vm_ref.selected_group_col.clone();
 
         let vm_exp = self.vm.clone();
-        let export_btn = Button::new("fig-export-svg")
-            .outline()
-            .xsmall()
-            .label("Export SVG")
-            .on_click(move |_, _, cx| crate::export_svg(&vm_exp, cx));
+        let top_bar = h_flex()
+            .flex_none()
+            .h(px(36.0))
+            .justify_between()
+            .items_center()
+            .px(px(theme::MD))
+            .bg(color::panel())
+            .border_b_1()
+            .border_color(color::border())
+            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child(format!("{table_name} · {y_col}")))
+            .child(
+                h_flex()
+                    .gap(px(theme::SM))
+                    .items_center()
+                    .child(div().text_xs().font_family(theme::fonts::MONO).text_color(color::text_muted()).child(format!("{} · {:?}", self.width.mm(), vm_ref.active_theme)))
+                    .child(
+                        div()
+                            .id("fig-export-cta")
+                            .px(px(10.0))
+                            .py(px(4.0))
+                            .rounded(px(theme::RADIUS_SM))
+                            .bg(color::accent())
+                            .text_color(color::on_accent())
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .cursor_pointer()
+                            .on_click(move |_, _, cx| crate::export_svg(&vm_exp, cx))
+                            .child("Export SVG…"),
+                    ),
+            );
 
-        let dock_body = if self.panels.is_empty() {
+        let artboard = if self.panels.is_empty() {
             div()
                 .flex_1()
+                .min_h(px(260.0))
                 .flex()
                 .items_center()
                 .justify_center()
                 .bg(color::canvas())
-                .border_1()
-                .border_color(color::border())
-                .rounded(px(theme::RADIUS_LG))
                 .text_sm()
                 .text_color(color::text_muted())
-                .child("Click any figure preview on the left to add it to the visualization container.")
+                .child("Click any figure preview on the left to add it to the publication artboard.")
                 .into_any_element()
         } else {
             div()
                 .flex_1()
-                .min_h_0()
+                .min_h(px(260.0))
                 .bg(color::canvas())
-                .border_1()
-                .border_color(color::border())
-                .rounded(px(theme::RADIUS_LG))
                 .overflow_hidden()
                 .child(self.dock.clone())
                 .into_any_element()
         };
 
-        let right_container = v_flex()
+        let bottom_panel = if self.bottom_open {
+            let me_t1 = cx.entity().downgrade();
+            let me_t2 = cx.entity().downgrade();
+            let me_t3 = cx.entity().downgrade();
+            let me_hide = cx.entity().downgrade();
+            let body = match self.bottom_tab {
+                FigBottomTab::Summary => v_flex()
+                    .gap(px(theme::XS))
+                    .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child(headline.clone()))
+                    .child(div().text_xs().text_color(color::text_muted()).child(format!("Source: {table_name} · {} · {:?}", self.width.mm(), vm_ref.active_theme)))
+                    .into_any_element(),
+                FigBottomTab::Results => match latest.as_ref().and_then(|e| e.grid.as_ref()) {
+                    Some(grid) => crate::render_table_grid("fig-bottom-grid", grid).into_any_element(),
+                    None => div().text_xs().text_color(color::text_muted()).child("No result table yet.").into_any_element(),
+                },
+                FigBottomTab::Paper => {
+                    let report = garnish_viewmodels::session::build_paper_report(&table_name, "garnish:welch_anova", &headline, &y_col, grp_col.as_deref());
+                    v_flex()
+                        .gap(px(theme::SM))
+                        .child(div().text_xs().text_color(color::text()).child(report.results_text))
+                        .child(div().p(px(theme::SM)).bg(color::raised()).border_1().border_color(color::border()).rounded(px(theme::RADIUS_SM)).text_xs().font_family(theme::fonts::MONO).text_color(color::text_muted()).child(report.cli_command))
+                        .into_any_element()
+                }
+            };
+            v_flex()
+                .h(px(176.0))
+                .flex_none()
+                .bg(color::panel())
+                .border_t_1()
+                .border_color(color::border())
+                .child(
+                    h_flex()
+                        .justify_between()
+                        .items_center()
+                        .px(px(theme::MD))
+                        .py(px(4.0))
+                        .bg(color::raised())
+                        .border_b_1()
+                        .border_color(color::border())
+                        .child(
+                            h_flex()
+                                .gap(px(theme::XS))
+                                .child(chip("fig-bt-sum", "Summary", self.bottom_tab == FigBottomTab::Summary, move |_, cx| {
+                                    let _ = me_t1.update(cx, |this, cx| { this.bottom_tab = FigBottomTab::Summary; cx.notify(); });
+                                }))
+                                .child(chip("fig-bt-res", "Results table", self.bottom_tab == FigBottomTab::Results, move |_, cx| {
+                                    let _ = me_t2.update(cx, |this, cx| { this.bottom_tab = FigBottomTab::Results; cx.notify(); });
+                                }))
+                                .child(chip("fig-bt-pap", "For the paper & Code", self.bottom_tab == FigBottomTab::Paper, move |_, cx| {
+                                    let _ = me_t3.update(cx, |this, cx| { this.bottom_tab = FigBottomTab::Paper; cx.notify(); });
+                                })),
+                        )
+                        .child(Button::new("fig-bt-hide").ghost().xsmall().label("Hide").on_click(move |_, _, cx| {
+                            let _ = me_hide.update(cx, |this, cx| { this.bottom_open = false; cx.notify(); });
+                        })),
+                )
+                .child(div().id("fig-bt-scroll").flex_1().min_h_0().overflow_y_scroll().p(px(theme::MD)).child(body))
+                .into_any_element()
+        } else {
+            let me_show = cx.entity().downgrade();
+            h_flex()
+                .flex_none()
+                .h(px(32.0))
+                .justify_between()
+                .items_center()
+                .px(px(theme::MD))
+                .bg(color::raised())
+                .border_t_1()
+                .border_color(color::border())
+                .child(div().text_xs().font_family(theme::fonts::MONO).text_color(color::text_muted()).truncate().child(headline))
+                .child(Button::new("fig-bt-show").ghost().xsmall().label("Show details").on_click(move |_, _, cx| {
+                    let _ = me_show.update(cx, |this, cx| { this.bottom_open = true; cx.notify(); });
+                }))
+                .into_any_element()
+        };
+
+        let center_col = v_flex()
             .flex_1()
+            .h_full()
             .min_w_0()
             .min_h_0()
-            .gap(px(theme::SM))
+            .child(top_bar)
+            .child(artboard)
+            .child(bottom_panel);
+
+        // ---- Right Publication Inspector (full height!) ----
+        let geom_chips = PlotKind::ALL.into_iter().enumerate().map(|(i, kind)| {
+            let active = vm_ref.plot_kind == kind;
+            let wb_g = self.vm.clone();
+            chip(format!("fig-geom-{i}"), kind.label(), active, move |_, cx| {
+                wb_g.update(cx, |w, cx| { w.vm.set_plot_kind(kind); cx.notify(); });
+            })
+        });
+        let width_chips = JournalWidth::ALL.into_iter().enumerate().map(|(i, w)| {
+            let active = self.width == w;
+            let me_w = cx.entity().downgrade();
+            chip(format!("fig-w-{i}"), w.label(), active, move |_, cx| {
+                let _ = me_w.update(cx, |this, cx| { this.width = w; cx.notify(); });
+            })
+        });
+        let theme_chips = [
+            ("Nature", ThemeName::Nature),
+            ("Science", ThemeName::Science),
+            ("Cell", ThemeName::Cell),
+            ("Minimal", ThemeName::Minimal),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, (lbl, t))| {
+            let active = vm_ref.active_theme == t;
+            let wb_t = self.vm.clone();
+            chip(format!("fig-th-{i}"), lbl, active, move |_, cx| {
+                wb_t.update(cx, |w, cx| { w.vm.set_figure_theme(t); cx.notify(); });
+            })
+        });
+        let arr_chips = Arrangement::ALL.into_iter().enumerate().map(|(i, arr)| {
+            let active = self.arrangement == arr;
+            let me_a = cx.entity().downgrade();
+            chip(format!("fig-arr-{i}"), arr.title(), active, move |window, cx| {
+                let _ = me_a.update(cx, |this, cx| this.set_arrangement(arr, window, cx));
+            })
+        });
+
+        let right_inspector = v_flex()
+            .w(px(248.0))
+            .h_full()
+            .flex_none()
+            .min_h_0()
+            .gap(px(theme::LG))
             .p(px(theme::MD))
             .bg(color::panel())
-            .rounded(px(theme::RADIUS_LG))
-            .child(
-                h_flex()
-                    .justify_between()
-                    .items_center()
-                    .flex_wrap()
-                    .gap(px(theme::SM))
-                    .child(
-                        h_flex()
-                            .flex_wrap()
-                            .gap(px(theme::XS))
-                            .items_center()
-                            .children(geom_buttons)
-                            .child(div().w(px(theme::XS)))
-                            .children(theme_buttons)
-                            .child(div().w(px(theme::XS)))
-                            .children(arr_buttons),
-                    )
-                    .child(export_btn),
-            )
-            .child(dock_body);
+            .border_l_1()
+            .border_color(color::border())
+            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("INSPECTOR"))
+            .child(v_flex().gap(px(theme::XS)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("PLOT")).child(h_flex().flex_wrap().gap(px(4.0)).children(geom_chips)))
+            .child(v_flex().gap(px(theme::XS)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("JOURNAL WIDTH")).child(h_flex().flex_wrap().gap(px(4.0)).children(width_chips)))
+            .child(v_flex().gap(px(theme::XS)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("STYLE")).child(h_flex().flex_wrap().gap(px(4.0)).children(theme_chips)))
+            .child(v_flex().gap(px(theme::XS)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("CONTAINER")).child(h_flex().flex_wrap().gap(px(4.0)).children(arr_chips)));
 
-        h_flex().size_full().gap(px(theme::PANE_GAP)).p(px(theme::PANE_GAP)).child(left_gallery).child(right_container)
+        // CRITICAL: `.items_stretch()` so all 3 columns stretch 100% of the window height!
+        div()
+            .flex()
+            .flex_row()
+            .items_stretch()
+            .size_full()
+            .child(left_gallery)
+            .child(center_col)
+            .child(right_inspector)
     }
 }

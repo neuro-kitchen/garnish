@@ -106,20 +106,23 @@ impl PipelineHost for GarnishPipeline {
                 return;
             }
         };
+        let started = std::time::Instant::now();
         let task = cx.background_executor().spawn(async move { job.run() });
         let wb = self.wb.clone();
         cx.spawn(async move |cx| {
             let outcome = task.await;
+            let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
             let _ = wb.update(cx, |w, cx| {
                 w.vm.take_pipeline(&outcome);
                 w.busy = false;
                 cx.notify();
             });
             let _ = doc.update(cx, |d, cx| {
+                let per_node_ms = elapsed_ms / (pipeline.nodes.len().max(1) as f64);
                 for id in pipeline.nodes.keys() {
                     let state = match &outcome.error {
-                        Some(why) => NodeState::Failed(why.clone()),
-                        None => NodeState::Done { ms: 0. },
+                        Some(why) if outcome.line(id).is_none() => NodeState::Failed(why.clone()),
+                        _ => NodeState::Done { ms: per_node_ms },
                     };
                     d.set_state(id, state, cx);
                 }

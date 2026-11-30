@@ -3377,6 +3377,7 @@ dependencies = [
  "garnish-viewmodels",
  "garnish-views",
  "gpui-kit",
+ "kitchen-client",
  "kitchen-ui",
 ]
 
@@ -3557,7 +3558,7 @@ dependencies = [
  "garnish-core",
  "garnish-io",
  "garnish-model",
- "garnish-ops",
+ "garnish-operations",
  "garnish-plot",
  "garnish-runtime",
  "kitchen-client",
