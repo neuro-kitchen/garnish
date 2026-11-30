@@ -105,3 +105,97 @@ pub fn kruskal_wallis(groups: &[&[f64]]) -> OpsResult<TestResult> {
     result.n = groups.iter().map(|g| g.len()).collect();
     Ok(result)
 }
+
+/// Exact Mann–Whitney U test via dynamic programming over rank-sum partitions (for small samples
+/// without ties, up to `a.len() + b.len() <= 40`). Falls back to [`mann_whitney`] if ties are
+/// present or the sample is larger.
+pub fn mann_whitney_exact(a: &[f64], b: &[f64], alternative: Alternative) -> OpsResult<TestResult> {
+    if a.is_empty() || b.is_empty() {
+        return Err(OpsError::TooFew { op: "Mann–Whitney U (exact)", need: 1, got: a.len().min(b.len()) });
+    }
+    let (n1, n2) = (a.len(), b.len());
+    let all: Vec<f64> = a.iter().chain(b).copied().collect();
+    let (ranks, ties) = rank_average(&all);
+    if !ties.is_empty() || n1 + n2 > 40 {
+        return mann_whitney(a, b, alternative);
+    }
+    let r1: f64 = ranks[..n1].iter().sum();
+    let u1 = (r1 - (n1 * (n1 + 1)) as f64 / 2.0).round() as usize;
+    let max_u = n1 * n2;
+
+    // DP: dp[k][u] = number of subsets of size k from {0..n1+n2} with U-statistic u
+    let mut dp = vec![vec![0.0_f64; max_u + 1]; n1 + 1];
+    dp[0][0] = 1.0;
+    for step in 0..(n1 + n2) {
+        let max_k = (step + 1).min(n1);
+        for k in (1..=max_k).rev() {
+            let add = step + 1 - k;
+            if add > max_u {
+                continue;
+            }
+            for u in add..=max_u {
+                dp[k][u] += dp[k - 1][u - add];
+            }
+        }
+    }
+    let total: f64 = dp[n1].iter().sum();
+    let cdf_le: f64 = dp[n1][..=u1].iter().sum::<f64>() / total;
+    let sf_ge: f64 = dp[n1][u1..].iter().sum::<f64>() / total;
+    let p = match alternative {
+        Alternative::TwoSided => (2.0 * cdf_le.min(sf_ge)).min(1.0),
+        Alternative::Less => cdf_le.clamp(0.0, 1.0),
+        Alternative::Greater => sf_ge.clamp(0.0, 1.0),
+    };
+    let mut result = TestResult::new("Mann–Whitney U (exact)", "U", u1 as f64, p);
+    result.alternative = alternative;
+    result.effect = Some(("rank-biserial r".into(), 2.0 * u1 as f64 / max_u as f64 - 1.0));
+    result.n = vec![n1, n2];
+    Ok(result)
+}
+
+/// Exact Wilcoxon signed-rank test via dynamic programming over signed-rank sums (for small
+/// samples without ties, up to 30 non-zero pairs). Falls back to [`wilcoxon`] when ties are
+/// present or `n > 30`.
+pub fn wilcoxon_exact(a: &[f64], b: &[f64], alternative: Alternative) -> OpsResult<TestResult> {
+    if a.len() != b.len() {
+        return Err(OpsError::Parameter {
+            op: "Wilcoxon signed-rank (exact)",
+            message: format!("{} and {} values: pairs need equal counts", a.len(), b.len()),
+        });
+    }
+    let differences: Vec<f64> = a.iter().zip(b).map(|(x, y)| x - y).filter(|d| *d != 0.0).collect();
+    if differences.is_empty() {
+        return Err(OpsError::TooFew { op: "Wilcoxon signed-rank (exact)", need: 1, got: 0 });
+    }
+    let magnitudes: Vec<f64> = differences.iter().map(|d| d.abs()).collect();
+    let (ranks, ties) = rank_average(&magnitudes);
+    let n = differences.len();
+    if !ties.is_empty() || n > 30 {
+        return wilcoxon(a, b, alternative);
+    }
+    let plus = ranks.iter().zip(&differences).filter(|(_, d)| **d > 0.0).map(|(r, _)| *r).sum::<f64>().round() as usize;
+    let max_sum = n * (n + 1) / 2;
+    let minus = max_sum - plus;
+
+    let mut dp = vec![0.0_f64; max_sum + 1];
+    dp[0] = 1.0;
+    for r in 1..=n {
+        for s in (r..=max_sum).rev() {
+            dp[s] += dp[s - r];
+        }
+    }
+    let total = 2.0_f64.powi(n as i32);
+    let cdf_le = dp[..=plus].iter().sum::<f64>() / total;
+    let sf_ge = dp[plus..].iter().sum::<f64>() / total;
+    let p = match alternative {
+        Alternative::TwoSided => (2.0 * cdf_le.min(sf_ge)).min(1.0),
+        Alternative::Less => cdf_le.clamp(0.0, 1.0),
+        Alternative::Greater => sf_ge.clamp(0.0, 1.0),
+    };
+    let stat = if alternative == Alternative::TwoSided { plus.min(minus) as f64 } else { plus as f64 };
+    let mut result = TestResult::new("Wilcoxon signed-rank (exact)", "W", stat, p);
+    result.alternative = alternative;
+    result.effect = Some(("matched-pairs rank-biserial r".into(), (plus as f64 - minus as f64) / max_sum as f64));
+    result.n = vec![n];
+    Ok(result)
+}

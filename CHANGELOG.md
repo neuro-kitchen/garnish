@@ -7,6 +7,11 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ### Added
 
+- **Extended statistics** (`garnish-ops`): Tukey's HSD (studentized range quadrature) and Dunn's
+  post-hoc tests, exact small-sample Mann–Whitney U and Wilcoxon signed-rank tests, normality tests
+  (Shapiro–Wilk, 1-sample and 2-sample Kolmogorov–Smirnov), two-way and repeated-measures ANOVA
+  (with Greenhouse–Geisser ε), curve fitting (polynomial + Levenberg–Marquardt nonlinear models),
+  and survival analysis (Kaplan–Meier with Greenwood SE / log-log CI and Mantel–Haenszel log-rank).
 - **Compute layer** (`garnish-core`): integrated `kitchen-compute` (`v0.0.1`) with `compute`,
   `wgpu`, `cpu`, `cuda`, and `hip` feature flags and `GARNISH` env prefix setup in `init()`.
 - **Linear algebra & dimensionality reduction** (`garnish-linalg`): device-resident CubeCL
