@@ -179,3 +179,6 @@ tempCodeRunnerFile.py
 .garnish-auth/
 # The release's binaries for the container image (--build-arg BINARIES=prebuilt)
 deploy/prebuilt/
+
+# A workspace's runs, results and cached tables (garnish-runtime)
+.garnish/

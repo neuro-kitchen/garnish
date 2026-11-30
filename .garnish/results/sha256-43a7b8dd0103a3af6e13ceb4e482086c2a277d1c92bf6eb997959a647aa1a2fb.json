@@ -1,7 +1,0 @@
-{
-  "id": "sha256:43a7b8dd0103a3af6e13ceb4e482086c2a277d1c92bf6eb997959a647aa1a2fb",
-  "type": "table",
-  "format": "parquet",
-  "size": 3015,
-  "path": "/home/yezuss1/dev/rustProjects/neuro-kitchen/garnish/.garnish/tables/Fisher_s_Iris.parquet"
-}
