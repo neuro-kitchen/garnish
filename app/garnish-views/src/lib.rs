@@ -9,6 +9,7 @@ pub mod palette_view;
 pub mod pipeline_host;
 pub mod plot_canvas;
 pub mod plot_icons;
+pub mod plot_settings;
 pub mod settings_view;
 pub mod statistics_view;
 pub mod studio_dock;
