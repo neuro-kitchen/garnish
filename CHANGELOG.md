@@ -7,6 +7,10 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ### Added
 
+- **Domain & kitchen runtime (`v0.0.11`)** (`garnish-model`, `garnish-formats`,
+  `garnish-operations`, `garnish-runtime`): wired garnish's types, ops, `.garnish/ops` scripts,
+  and `.garnish/` content-addressed store onto `kitchen-contract`, `kitchen-scripts`,
+  `kitchen-store`, and `kitchen-client::Local`.
 - **Extended figures** (`garnish-plot`): violin plots (`Geom::Violin` + `Stat::Density` Gaussian
   KDE), multi-panel facets (`facet_wrap`, `facet_grid`), significance brackets (`Bracket`, `stars`),
   and journal publication themes (`Nature`, `Science`, `Cell`, `Minimal`).

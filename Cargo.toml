@@ -12,6 +12,12 @@ members = [
     "lib/garnish-cluster",
     "lib/garnish-plot",
 
+    # ---- domain/: Model — garnish described to kitchen's contract & runtime ----
+    "domain/garnish-model",
+    "domain/garnish-formats",
+    "domain/garnish-operations",
+    "domain/garnish-runtime",
+
     # ---- app/: front ends ----
     "app/garnish-cli",
 
@@ -42,8 +48,25 @@ garnish-ops = { path = "lib/garnish-ops", version = "0.0.1", default-features = 
 garnish-linalg = { path = "lib/garnish-linalg", version = "0.0.1", default-features = false }
 garnish-cluster = { path = "lib/garnish-cluster", version = "0.0.1", default-features = false }
 garnish-plot = { path = "lib/garnish-plot", version = "0.0.1", default-features = false }
+garnish-model = { path = "domain/garnish-model", version = "0.0.1" }
+garnish-formats = { path = "domain/garnish-formats", version = "0.0.1" }
+garnish-operations = { path = "domain/garnish-operations", version = "0.0.1", default-features = false }
+garnish-runtime = { path = "domain/garnish-runtime", version = "0.0.1", default-features = false }
 garnish-py-core = { path = "bindings/python/garnish-py-core", default-features = false }
 garnish-py-plot = { path = "bindings/python/garnish-py-plot", default-features = false }
+
+# ---- Kitchen shared contract, runtime and interface (versions/v0.0.11) ----
+kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-engine = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-services = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-views = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-chat = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
 
 # ---- Compute layer (decision 0018): CubeCL pinned through kitchen-compute ----
 kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.1", default-features = false }

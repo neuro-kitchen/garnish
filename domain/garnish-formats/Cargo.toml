@@ -1,0 +1,18 @@
+[package]
+name = "garnish-formats"
+description = "Garnish workspace source discovery, table descriptions, and figure exports"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+garnish-core.workspace = true
+garnish-io.workspace = true
+garnish-plot = { workspace = true, features = ["pdf", "png"] }
+garnish-model.workspace = true
+kitchen-contract.workspace = true
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,26 @@
+[package]
+name = "garnish-operations"
+description = "Garnish operations described to kitchen-contract and executed over tables and figures"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["garnish-linalg/wgpu", "garnish-cluster/wgpu"]
+cpu = ["garnish-linalg/cpu", "garnish-cluster/cpu"]
+cuda = ["garnish-linalg/cuda", "garnish-cluster/cuda"]
+hip = ["garnish-linalg/hip", "garnish-cluster/hip"]
+
+[dependencies]
+garnish-core = { workspace = true, features = ["compute"] }
+garnish-ops.workspace = true
+garnish-linalg = { workspace = true, default-features = false }
+garnish-cluster = { workspace = true, default-features = false }
+garnish-plot.workspace = true
+garnish-model.workspace = true
+kitchen-contract.workspace = true
+serde_json.workspace = true

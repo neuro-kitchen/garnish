@@ -1,0 +1,97 @@
+//! Source discovery, table inspection, and figure export for garnish workspaces.
+
+use std::path::{Path, PathBuf};
+
+use garnish_core::Table;
+use garnish_io::{read_table, write_table};
+use garnish_model::PortType;
+use garnish_plot::{Figure, render_svg};
+use kitchen_contract::Format;
+use serde_json::{Value, json};
+
+/// File extensions garnish recognizes as input tables.
+pub const TABLE_EXTENSIONS: [&str; 3] = ["csv", "tsv", "parquet"];
+
+/// Whether `path` is a table file garnish reads.
+pub fn is_table_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .is_some_and(|e| TABLE_EXTENSIONS.contains(&e.as_str()))
+}
+
+/// Format of a table file by extension.
+pub fn table_format(path: &Path) -> Format {
+    match path.extension().and_then(|e| e.to_str()).map(|s| s.to_ascii_lowercase()).as_deref() {
+        Some("csv") => Format::new("csv"),
+        Some("tsv") => Format::new("tsv"),
+        Some("parquet") => Format::new("parquet"),
+        _ => PortType::Table.default_format(),
+    }
+}
+
+/// Discovers table files inside `folder` (non-recursive + 1 level deep, ignoring dot-folders).
+pub fn discover_tables(folder: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let Ok(entries) = std::fs::read_dir(folder) else { return found };
+    for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        let name = entry.file_name();
+        if name.to_str().is_some_and(|s| s.starts_with('.')) {
+            continue;
+        }
+        if path.is_file() && is_table_path(&path) {
+            found.push(path);
+        } else if path.is_dir() {
+            if let Ok(sub) = std::fs::read_dir(&path) {
+                for sub_entry in sub.filter_map(Result::ok) {
+                    let sp = sub_entry.path();
+                    if sp.is_file() && is_table_path(&sp) {
+                        found.push(sp);
+                    }
+                }
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// JSON summary of a table file (`height`, `width`, `columns`).
+pub fn describe_table(path: &Path) -> Result<Value, String> {
+    let table = read_table(path).map_err(|e| e.to_string())?;
+    let cols: Vec<Value> = table
+        .names()
+        .into_iter()
+        .map(|name| {
+            let meta = table.meta(&name);
+            json!({
+                "name": name,
+                "label": table.axis_label(&name),
+                "unit": meta.unit,
+                "role": format!("{:?}", meta.role),
+            })
+        })
+        .collect();
+    Ok(json!({
+        "path": path.display().to_string(),
+        "rows": table.height(),
+        "columns": cols,
+    }))
+}
+
+/// Reads a table from disk.
+pub fn load_table(path: &Path) -> Result<Table, String> {
+    read_table(path).map_err(|e| e.to_string())
+}
+
+/// Writes a table to disk (Parquet, CSV, or TSV by extension).
+pub fn save_table(table: &Table, path: &Path) -> Result<(), String> {
+    write_table(table, path).map_err(|e| e.to_string())
+}
+
+/// Renders `figure` over `table` and exports to `.svg`, `.pdf`, or `.png`.
+pub fn export_figure(figure: &Figure, table: &Table, output: &Path) -> Result<(), String> {
+    let svg = render_svg(figure, table).map_err(|e| e.to_string())?;
+    garnish_plot::export::write(&svg, output).map_err(|e| e.to_string())
+}
