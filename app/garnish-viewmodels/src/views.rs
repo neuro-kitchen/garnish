@@ -85,17 +85,24 @@ pub fn view_figure(view: &StatViewDoc, t: &Table, dark: bool, palette: &[String]
             if let Some(c) = &colour {
                 a = a.color(c);
             }
-            base = base.aes(a) + geom_histogram(24).alpha(0.75);
+            let bins = view.bins.clamp(4, 120);
+            base = base.aes(a) + geom_histogram(bins).alpha(0.75);
             base.x_label(&t.axis_label(&y)).y_label("count")
         }
-        StatPlotKind::Scatter | StatPlotKind::Line => {
+        StatPlotKind::Scatter | StatPlotKind::Bubble | StatPlotKind::ConnectedScatter | StatPlotKind::Line | StatPlotKind::TimeSeries => {
             let x = x.ok_or("choose a second measure (x)")?;
             let mut a = aes().x(&x).y(&y);
             if let Some(c) = &colour {
                 a = a.color(c);
             }
             base = base.aes(a);
-            base = if view.kind == StatPlotKind::Line { base + geom_line().size(2.0) + geom_point().size(3.0) } else { base + geom_point().size(3.2).alpha(0.8) };
+            base = match view.kind {
+                StatPlotKind::Line | StatPlotKind::TimeSeries | StatPlotKind::ConnectedScatter => {
+                    base + geom_line().size(2.0) + geom_point().size(3.0)
+                }
+                StatPlotKind::Bubble => base + geom_point().size(5.5).alpha(0.68),
+                _ => base + geom_point().size(3.2).alpha(0.8),
+            };
             base.x_label(&t.axis_label(&x)).y_label(&t.axis_label(&y))
         }
         kind => {
@@ -104,13 +111,13 @@ pub fn view_figure(view: &StatViewDoc, t: &Table, dark: bool, palette: &[String]
             base = match kind {
                 StatPlotKind::Box => base + geom_boxplot().width(0.45).alpha(0.7),
                 StatPlotKind::Violin => base + geom_violin().width(0.6).alpha(0.6),
-                StatPlotKind::Bar => base + stat_summary(Geom::Bar, Interval::MeanCi).width(0.55).alpha(0.85) + stat_summary(Geom::ErrorBar, Interval::MeanCi),
+                StatPlotKind::Bar => base + stat_summary(Geom::Bar, Interval::MeanCi).width(0.55).alpha(0.85),
                 _ => base,
             };
-            if view.show_points || kind == StatPlotKind::Strip {
-                base = base + geom_point().position(jitter(if kind == StatPlotKind::Strip { 0.25 } else { 0.1 })).size(2.6).alpha(0.7);
+            if view.show_points || kind == StatPlotKind::Beeswarm {
+                base = base + geom_point().position(jitter(if kind == StatPlotKind::Beeswarm { 0.25 } else { 0.1 })).size(2.6).alpha(0.7);
             }
-            if view.show_ci && kind != StatPlotKind::Bar {
+            if view.show_ci {
                 base = base + stat_summary(Geom::ErrorBar, Interval::MeanCi);
             }
             base.x_label(&t.axis_label(&g)).y_label(&t.axis_label(&y))
@@ -147,9 +154,16 @@ impl ViewJob {
             let num = t.is_numeric(&n);
             (n, num)
         }).collect();
-        match view_figure(&self.view, &t, self.dark, &self.palette).and_then(|fig| garnish_plot::build(&fig, &t).map(|b| (fig, b)).map_err(|e| e.to_string())) {
-            Ok((fig, built)) => out.scene = Some(garnish_plot::layout::layout(&built, &fig)),
-            Err(e) => out.error = out.error.or(Some(e)),
+        if let Some(custom) = crate::gallery_plots::custom_scene(&self.view, &t, self.dark, &self.palette) {
+            match custom {
+                Ok(scene) => out.scene = Some(scene),
+                Err(e) => out.error = out.error.or(Some(e)),
+            }
+        } else {
+            match view_figure(&self.view, &t, self.dark, &self.palette).and_then(|fig| garnish_plot::build(&fig, &t).map(|b| (fig, b)).map_err(|e| e.to_string())) {
+                Ok((fig, built)) => out.scene = Some(garnish_plot::layout::layout(&built, &fig)),
+                Err(e) => out.error = out.error.or(Some(e)),
+            }
         }
         // The checks of the view's question: per group, or of the one measure
         if let Some(y) = self.view.y.as_deref().filter(|y| t.is_numeric(y)) {

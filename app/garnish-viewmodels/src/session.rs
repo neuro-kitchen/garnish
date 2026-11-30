@@ -10,97 +10,320 @@ use garnish_operations::guide;
 use kitchen_contract::{Endpoint, Node, ParamValue, Pipeline};
 use serde::{Deserialize, Serialize};
 
-/// The plots a Statistics view draws, grouped as the R Graph Gallery groups them. A PCA or a
-/// clustering is not a plot: it is a step that adds columns (PC1, PC2, cluster), drawn by a
-/// scatter like any other columns.
+/// The plots garnish draws, grouped by the R Graph Gallery taxonomy (excluding Map).
+/// PCA, ICA, PPCA, and clustering are feature functions (not plots): they add derived columns
+/// (`PC1`, `PC2`, `PC3`, `cluster`) visualized with Scatter (2D or 3D) or any other plot.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StatPlotKind {
+    // Distribution
+    Violin,
+    Density,
     Histogram,
     #[default]
     Box,
-    Violin,
-    Strip,
-    Bar,
+    Ridgeline,
+    #[serde(alias = "strip")]
+    Beeswarm,
+    Qq,
+    // Correlation
     Scatter,
+    Heatmap,
+    Correlogram,
+    Bubble,
+    ConnectedScatter,
+    Density2d,
+    // Ranking
+    Bar,
+    Radar,
+    Wordcloud,
+    Parallel,
+    Lollipop,
+    CircularBar,
+    // Part of a whole
+    GroupedStackedBar,
+    Treemap,
+    Doughnut,
+    Pie,
+    Dendrogram,
+    CircularPacking,
+    Waffle,
+    // Evolution
     Line,
+    Area,
+    StackedArea,
+    Streamchart,
+    TimeSeries,
+    // Flow
+    Chord,
+    Network,
+    Sankey,
+    Arc,
+    EdgeBundling,
 }
 
-/// A group of plots in the picker.
+/// R Graph Gallery plot families (excluding Map).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlotGroup {
     Distribution,
     Correlation,
     Ranking,
+    PartOfWhole,
     Evolution,
+    Flow,
 }
 
 impl PlotGroup {
-    pub const ALL: [Self; 4] = [Self::Distribution, Self::Correlation, Self::Ranking, Self::Evolution];
+    pub const ALL: [Self; 6] = [
+        Self::Distribution,
+        Self::Correlation,
+        Self::Ranking,
+        Self::PartOfWhole,
+        Self::Evolution,
+        Self::Flow,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Distribution => "Distribution",
             Self::Correlation => "Correlation",
             Self::Ranking => "Ranking",
+            Self::PartOfWhole => "Part of a whole",
             Self::Evolution => "Evolution",
+            Self::Flow => "Flow",
         }
+    }
+
+    pub fn plots(self) -> Vec<StatPlotKind> {
+        StatPlotKind::ALL.into_iter().filter(|p| p.group() == self).collect()
     }
 }
 
 impl StatPlotKind {
-    pub const ALL: [Self; 7] = [Self::Histogram, Self::Box, Self::Violin, Self::Strip, Self::Scatter, Self::Bar, Self::Line];
+    pub const ALL: [Self; 36] = [
+        // Distribution
+        Self::Box,
+        Self::Violin,
+        Self::Density,
+        Self::Histogram,
+        Self::Ridgeline,
+        Self::Beeswarm,
+        Self::Qq,
+        // Correlation
+        Self::Scatter,
+        Self::Heatmap,
+        Self::Correlogram,
+        Self::Bubble,
+        Self::ConnectedScatter,
+        Self::Density2d,
+        // Ranking
+        Self::Bar,
+        Self::Radar,
+        Self::Wordcloud,
+        Self::Parallel,
+        Self::Lollipop,
+        Self::CircularBar,
+        // Part of a whole
+        Self::GroupedStackedBar,
+        Self::Treemap,
+        Self::Doughnut,
+        Self::Pie,
+        Self::Dendrogram,
+        Self::CircularPacking,
+        Self::Waffle,
+        // Evolution
+        Self::Line,
+        Self::Area,
+        Self::StackedArea,
+        Self::Streamchart,
+        Self::TimeSeries,
+        // Flow
+        Self::Chord,
+        Self::Network,
+        Self::Sankey,
+        Self::Arc,
+        Self::EdgeBundling,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Histogram => "Histogram",
-            Self::Box => "Box",
             Self::Violin => "Violin",
-            Self::Strip => "Strip",
-            Self::Bar => "Bar ± CI",
+            Self::Density => "Density",
+            Self::Histogram => "Histogram",
+            Self::Box => "Boxplot",
+            Self::Ridgeline => "Ridgeline",
+            Self::Beeswarm => "Beeswarm",
+            Self::Qq => "Q–Q",
             Self::Scatter => "Scatter",
-            Self::Line => "Line",
+            Self::Heatmap => "Heatmap",
+            Self::Correlogram => "Correlogram",
+            Self::Bubble => "Bubble",
+            Self::ConnectedScatter => "Connected scatter",
+            Self::Density2d => "Density 2D",
+            Self::Bar => "Barplot",
+            Self::Radar => "Spider / Radar",
+            Self::Wordcloud => "Wordcloud",
+            Self::Parallel => "Parallel",
+            Self::Lollipop => "Lollipop",
+            Self::CircularBar => "Circular bar",
+            Self::GroupedStackedBar => "Grouped / Stacked bar",
+            Self::Treemap => "Treemap",
+            Self::Doughnut => "Doughnut",
+            Self::Pie => "Pie chart",
+            Self::Dendrogram => "Dendrogram",
+            Self::CircularPacking => "Circular packing",
+            Self::Waffle => "Waffle",
+            Self::Line => "Line plot",
+            Self::Area => "Area",
+            Self::StackedArea => "Stacked area",
+            Self::Streamchart => "Streamchart",
+            Self::TimeSeries => "Time series",
+            Self::Chord => "Chord",
+            Self::Network => "Network",
+            Self::Sankey => "Sankey",
+            Self::Arc => "Arc diagram",
+            Self::EdgeBundling => "Edge bundling",
         }
     }
 
-    /// One line on what it shows (the picker's tooltip).
+    /// Concise tooltip describing the plot (no baked-in CI phrasing).
     pub fn hint(self) -> &'static str {
         match self {
-            Self::Histogram => "How one measure is spread",
-            Self::Box => "Median, quartiles and outliers per group",
-            Self::Violin => "Each group's distribution as a density",
-            Self::Strip => "Every value, per group",
-            Self::Bar => "Group means with their 95% CI",
-            Self::Scatter => "Two measures against each other",
-            Self::Line => "A measure along an ordered x (time, dose)",
+            Self::Violin => "Distribution density per group",
+            Self::Density => "Smoothed continuous distribution",
+            Self::Histogram => "Binned distribution of one measure",
+            Self::Box => "Median, quartiles and spread per group",
+            Self::Ridgeline => "Stacked group density profiles",
+            Self::Beeswarm => "Individual observations arranged without overlap",
+            Self::Qq => "Sample quantiles against theoretical normal quantiles",
+            Self::Scatter => "Two or three measures (X, Y, optional Z 3D) coloured by feature",
+            Self::Heatmap => "Matrix intensity across variables or groups",
+            Self::Correlogram => "Pairwise correlation matrix across numeric columns",
+            Self::Bubble => "Scatter encoded with a third measure as point size",
+            Self::ConnectedScatter => "Ordered trajectory linking consecutive X–Y points",
+            Self::Density2d => "2D binned density of two continuous measures",
+            Self::Bar => "Summary values compared across groups",
+            Self::Radar => "Multi-variable profile across radial axes",
+            Self::Wordcloud => "Category frequencies sized by weight",
+            Self::Parallel => "Multi-column trajectories across parallel axes",
+            Self::Lollipop => "Ranked values as stems and markers",
+            Self::CircularBar => "Radial bar comparison across categories",
+            Self::GroupedStackedBar => "Multi-variable bars grouped or stacked by category",
+            Self::Treemap => "Proportional nested rectangles by group value",
+            Self::Doughnut => "Proportional ring segments by group",
+            Self::Pie => "Proportional slices of a whole",
+            Self::Dendrogram => "Hierarchical clustering tree of columns or groups",
+            Self::CircularPacking => "Proportional packed circles by group",
+            Self::Waffle => "10×10 proportional unit grid",
+            Self::Line => "Measure along an ordered X axis",
+            Self::Area => "Filled evolution curve along X",
+            Self::StackedArea => "Cumulative evolution of multiple measures",
+            Self::Streamchart => "Centered organic flow of multiple series",
+            Self::TimeSeries => "Sequential observations over time or index",
+            Self::Chord => "Circular flow matrix between categories",
+            Self::Network => "Nodes and weighted links between features",
+            Self::Sankey => "Weighted directional flows across stages",
+            Self::Arc => "Linear node layout with curved connection arcs",
+            Self::EdgeBundling => "Hierarchical radial links bundled toward center",
         }
     }
 
     pub fn group(self) -> PlotGroup {
         match self {
-            Self::Histogram | Self::Box | Self::Violin | Self::Strip => PlotGroup::Distribution,
-            Self::Scatter => PlotGroup::Correlation,
-            Self::Bar => PlotGroup::Ranking,
-            Self::Line => PlotGroup::Evolution,
+            Self::Violin | Self::Density | Self::Histogram | Self::Box | Self::Ridgeline | Self::Beeswarm | Self::Qq => {
+                PlotGroup::Distribution
+            }
+            Self::Scatter | Self::Heatmap | Self::Correlogram | Self::Bubble | Self::ConnectedScatter | Self::Density2d => {
+                PlotGroup::Correlation
+            }
+            Self::Bar | Self::Radar | Self::Wordcloud | Self::Parallel | Self::Lollipop | Self::CircularBar => {
+                PlotGroup::Ranking
+            }
+            Self::GroupedStackedBar
+            | Self::Treemap
+            | Self::Doughnut
+            | Self::Pie
+            | Self::Dendrogram
+            | Self::CircularPacking
+            | Self::Waffle => PlotGroup::PartOfWhole,
+            Self::Line | Self::Area | Self::StackedArea | Self::Streamchart | Self::TimeSeries => PlotGroup::Evolution,
+            Self::Chord | Self::Network | Self::Sankey | Self::Arc | Self::EdgeBundling => PlotGroup::Flow,
         }
     }
 
-    /// x is a second measure (numeric), not the groups.
+    /// X is a numeric/ordered measure rather than a categorical grouping column.
     pub fn numeric_x(self) -> bool {
-        matches!(self, Self::Scatter | Self::Line)
+        matches!(
+            self,
+            Self::Scatter
+                | Self::Bubble
+                | Self::ConnectedScatter
+                | Self::Density2d
+                | Self::Line
+                | Self::Area
+                | Self::StackedArea
+                | Self::Streamchart
+                | Self::TimeSeries
+        )
     }
 
-    /// Draws one value per group (groups on x).
+    /// Supports an optional Z axis for 3D projection.
+    pub fn supports_z(self) -> bool {
+        matches!(self, Self::Scatter | Self::Bubble)
+    }
+
+    /// Supports a size-encoding column.
+    pub fn supports_size(self) -> bool {
+        matches!(self, Self::Bubble | Self::Scatter | Self::Wordcloud | Self::Treemap | Self::CircularPacking)
+    }
+
+    /// Supports adding/removing multiple Y columns.
+    pub fn supports_multi_y(self) -> bool {
+        matches!(
+            self,
+            Self::Box
+                | Self::Violin
+                | Self::Beeswarm
+                | Self::Bar
+                | Self::Lollipop
+                | Self::Heatmap
+                | Self::Correlogram
+                | Self::Radar
+                | Self::Parallel
+                | Self::GroupedStackedBar
+                | Self::StackedArea
+                | Self::Streamchart
+                | Self::Dendrogram
+        )
+    }
+
+    /// Draws one summary or distribution per group (groups on x).
     pub fn by_groups(self) -> bool {
-        matches!(self, Self::Box | Self::Violin | Self::Strip | Self::Bar)
+        matches!(
+            self,
+            Self::Box
+                | Self::Violin
+                | Self::Beeswarm
+                | Self::Ridgeline
+                | Self::Bar
+                | Self::Lollipop
+                | Self::CircularBar
+                | Self::GroupedStackedBar
+                | Self::Pie
+                | Self::Doughnut
+                | Self::Treemap
+                | Self::CircularPacking
+                | Self::Waffle
+                | Self::Wordcloud
+        )
     }
 
     pub fn supports_ci(self) -> bool {
-        self.by_groups()
+        matches!(self, Self::Box | Self::Violin | Self::Beeswarm | Self::Bar | Self::Lollipop | Self::Line)
     }
 }
 
-/// One view inside the Statistics dock, serialized into `session.json`.
+/// One view inside the Explore or Statistics dock, serialized into `session.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StatViewDoc {
     pub id: usize,
@@ -110,12 +333,25 @@ pub struct StatViewDoc {
     pub kind: StatPlotKind,
     pub x: Option<String>,
     pub y: Option<String>,
+    /// Optional Z axis (enables 3D projection on Scatter / Bubble).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub z: Option<String>,
     pub groups: Option<String>,
     pub color_by: Option<String>,
+    /// Optional size encoding feature (Bubble / Scatter).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_by: Option<String>,
     pub pair_by: Option<String>,
+    /// Multi-column list (for multi-column Box/Violin/Bar, Heatmap, Correlogram, Radar, Parallel).
     pub columns: Vec<String>,
     pub show_points: bool,
     pub show_ci: bool,
+    /// Histogram / Density 2D bin count.
+    #[serde(default = "default_bins")]
+    pub bins: usize,
+    /// Grouped vs stacked toggle for multi-series bar plots.
+    #[serde(default)]
+    pub stacked: bool,
     /// Optional pre-plot data transforms (e.g. `garnish:pca`, `garnish:kmeans`) run before plotting.
     pub transforms: Vec<String>,
     /// Statistical test op attached to this view (e.g. `garnish:welch_anova`).
@@ -132,12 +368,37 @@ pub struct StatViewDoc {
     pub step_params: BTreeMap<String, BTreeMap<String, ParamValue>>,
 }
 
+fn default_bins() -> usize {
+    24
+}
+
 impl StatViewDoc {
     pub fn title(&self) -> String {
         let y = self.y.as_deref().unwrap_or("value");
         match self.kind {
-            StatPlotKind::Scatter | StatPlotKind::Line => format!("{} · {y} vs {}", self.kind.label(), self.x.as_deref().unwrap_or("x")),
-            StatPlotKind::Histogram => format!("Histogram · {y}"),
+            StatPlotKind::Scatter | StatPlotKind::Bubble if self.z.is_some() => format!(
+                "3D {} · {}, {}, {}",
+                self.kind.label(),
+                self.x.as_deref().unwrap_or("x"),
+                y,
+                self.z.as_deref().unwrap_or("z")
+            ),
+            StatPlotKind::Scatter
+            | StatPlotKind::Bubble
+            | StatPlotKind::ConnectedScatter
+            | StatPlotKind::Density2d
+            | StatPlotKind::Line
+            | StatPlotKind::Area
+            | StatPlotKind::TimeSeries => {
+                format!("{} · {y} vs {}", self.kind.label(), self.x.as_deref().unwrap_or("x"))
+            }
+            StatPlotKind::Histogram | StatPlotKind::Density | StatPlotKind::Qq => {
+                format!("{} · {y}", self.kind.label())
+            }
+            StatPlotKind::Heatmap | StatPlotKind::Correlogram | StatPlotKind::Parallel | StatPlotKind::Radar => {
+                let n = self.columns.len().max(1);
+                format!("{} · {n} cols", self.kind.label())
+            }
             _ => match self.groups.as_deref() {
                 Some(g) => format!("{} · {y} by {g}", self.kind.label()),
                 None => format!("{} · {y}", self.kind.label()),
@@ -691,12 +952,16 @@ mod tests {
                 kind: StatPlotKind::Scatter,
                 x: Some("PC1".into()),
                 y: Some("PC2".into()),
+                z: None,
                 groups: Some("cluster".into()),
                 color_by: Some("cluster".into()),
+                size_by: None,
                 pair_by: None,
                 columns: vec!["sepal_length".into(), "sepal_width".into()],
                 show_points: true,
                 show_ci: false,
+                bins: 24,
+                stacked: false,
                 transforms: vec!["garnish:pca".into(), "garnish:kmeans".into()],
                 test_id: "garnish:describe".into(),
                 provider: "garnish".into(),

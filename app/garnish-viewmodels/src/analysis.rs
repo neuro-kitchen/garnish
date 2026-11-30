@@ -32,11 +32,18 @@ pub fn plot_kind(name: &str) -> Option<StatPlotKind> {
     Some(match name {
         "box" => StatPlotKind::Box,
         "violin" => StatPlotKind::Violin,
-        "strip" => StatPlotKind::Strip,
+        "strip" | "beeswarm" => StatPlotKind::Beeswarm,
         "bar" => StatPlotKind::Bar,
         "histogram" => StatPlotKind::Histogram,
+        "density" => StatPlotKind::Density,
+        "ridgeline" => StatPlotKind::Ridgeline,
+        "qq" => StatPlotKind::Qq,
         "scatter" => StatPlotKind::Scatter,
+        "heatmap" => StatPlotKind::Heatmap,
+        "correlogram" => StatPlotKind::Correlogram,
+        "bubble" => StatPlotKind::Bubble,
         "line" => StatPlotKind::Line,
+        "area" => StatPlotKind::Area,
         _ => return None,
     })
 }

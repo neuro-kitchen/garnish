@@ -5,6 +5,7 @@
 
 pub mod datasets;
 pub mod device;
+pub mod gallery_plots;
 pub mod jobs;
 pub mod session;
 pub mod views;
@@ -1079,12 +1080,16 @@ impl AppViewModel {
             kind,
             x,
             y,
+            z: None,
             groups: groups.clone(),
             color_by: if kind.numeric_x() { self.selected_group_col.clone() } else { groups },
+            size_by: None,
             pair_by: None,
             columns: nums,
             show_points: true,
             show_ci: false,
+            bins: 24,
+            stacked: false,
             transforms: Vec::new(),
             test_id: test.into(),
             provider: "garnish".into(),
