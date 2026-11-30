@@ -23,9 +23,9 @@ pub fn is_table_path(path: &Path) -> bool {
 /// Format of a table file by extension.
 pub fn table_format(path: &Path) -> Format {
     match path.extension().and_then(|e| e.to_str()).map(|s| s.to_ascii_lowercase()).as_deref() {
-        Some("csv") => Format::new("csv"),
-        Some("tsv") => Format::new("tsv"),
-        Some("parquet") => Format::new("parquet"),
+        Some("csv") => Format("csv".into()),
+        Some("tsv") => Format("tsv".into()),
+        Some("parquet") => Format("parquet".into()),
         _ => PortType::Table.default_format(),
     }
 }

@@ -65,7 +65,7 @@ impl AppViewModel {
     pub fn new(runtime: Arc<dyn Runtime>, workspace: PathBuf) -> Self {
         let mut vm = Self {
             runtime,
-            caller: Caller::local("garnish-app"),
+            caller: Caller::new("local", "garnish-app"),
             workspace,
             screen: Screen::Explore,
             sources: Vec::new(),
@@ -124,15 +124,16 @@ impl AppViewModel {
         let idx = self
             .selected_source
             .ok_or_else(|| RuntimeError::Invalid("no table source selected".into()))?;
-        let rel_path = &self.sources[idx].path;
-        let full_path = self.workspace.join(rel_path);
+        let src = &self.sources[idx];
+        let full_path = self.workspace.join(&src.path);
         let mut filling = BTreeMap::new();
-        filling.insert("table".to_string(), Source::Path(full_path));
-        let mut target_params = params;
-        let _ = &mut target_params;
-        let run_id = self.runtime.run(&self.caller, Target::Op(op_id.to_string()), filling)?;
+        filling.insert(
+            "table".to_string(),
+            Source::Path { path: full_path, ty: src.ty.clone(), format: src.format.clone() },
+        );
+        let run_id = self.runtime.run(&self.caller, Target::Op { op: op_id.to_string(), params }, filling)?;
         let record = self.runtime.wait(&self.caller, &run_id)?;
-        self.status = format!("Completed {op_id} ({})", record.id);
+        self.status = format!("Completed {} ({})", record.op.id, run_id);
         self.last_run = Some(record.clone());
         Ok(record)
     }

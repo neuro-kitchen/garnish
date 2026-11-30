@@ -5,9 +5,15 @@
 
 use statrs::distribution::{ContinuousCDF, Normal};
 
-use crate::describe::{mean, sample_sd};
+use crate::describe::mean;
 use crate::result::TestResult;
 use crate::{OpsError, OpsResult};
+
+fn sample_sd(values: &[f64]) -> f64 {
+    let m = mean(values);
+    let ss: f64 = values.iter().map(|v| (v - m).powi(2)).sum();
+    (ss / (values.len() - 1) as f64).sqrt()
+}
 
 fn poly(c: &[f64], x: f64) -> f64 {
     c.iter().rev().fold(0.0, |acc, &coef| acc * x + coef)

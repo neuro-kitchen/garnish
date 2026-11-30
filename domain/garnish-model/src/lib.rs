@@ -39,9 +39,9 @@ impl PortType {
 
     pub fn default_format(self) -> Format {
         match self {
-            PortType::Table | PortType::Stats => Format::new("parquet"),
-            PortType::Figure => Format::new("svg"),
-            PortType::Fit => Format::new("json"),
+            PortType::Table | PortType::Stats => Format("parquet".into()),
+            PortType::Figure => Format("svg".into()),
+            PortType::Fit => Format("json".into()),
         }
     }
 }

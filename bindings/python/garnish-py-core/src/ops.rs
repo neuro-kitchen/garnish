@@ -207,7 +207,7 @@ pub fn multipletests(p_values: Vec<f64>, method: &str) -> PyResult<Vec<f64>> {
             return Err(PyValueError::new_err(format!("method {other:?}: holm, bonferroni, sidak, fdr_bh or none")));
         }
     };
-    Ok(adjust(&p_values, correction).map_err(error)?)
+    Ok(adjust(&p_values, correction))
 }
 
 /// Shapiro–Wilk test of normality (3 <= n <= 5000).
@@ -382,7 +382,7 @@ pub fn pca(rows: Vec<Vec<f64>>, components: usize) -> PyResult<Vec<Vec<f64>>> {
     let projected = target
         .run(PyDeviceTask(move |client| {
             let model = PcaModel::fit::<f32>(&client, &feat_major, n_cols, n_rows, k);
-            model.transform(&client, &feat_major, n_rows)
+            model.project_cpu(&feat_major, n_cols, n_rows)
         }))
         .map_err(error)?;
     let mut out = vec![vec![0.0_f64; k]; n_rows];

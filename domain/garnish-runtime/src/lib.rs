@@ -107,7 +107,7 @@ impl Runner for GarnishRunner {
             return Err("cancelled".into());
         }
         match &job.target {
-            Target::Op(op_id) => {
+            Target::Op { op: op_id, .. } => {
                 let input_path = job
                     .inputs
                     .get("table")
@@ -119,7 +119,7 @@ impl Runner for GarnishRunner {
                 progress(1, 1);
                 Ok(vec![Self::write_output(&job.out_dir, "result", out)?])
             }
-            Target::Pipeline(pipeline) => {
+            Target::Pipeline { pipeline } => {
                 let (cat, _) = catalog(&[]);
                 let plan = pipeline
                     .check(&cat)

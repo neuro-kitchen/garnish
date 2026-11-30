@@ -192,7 +192,7 @@ pub fn dunn(groups: &[(&str, &[f64])], correction: Correction) -> OpsResult<Vec<
             pairs.push((format!("{} vs {}", groups[i].0, groups[j].0), res));
         }
     }
-    let adjusted = adjust(&raw_p, correction)?;
+    let adjusted = adjust(&raw_p, correction);
     for ((_, res), p_adj) in pairs.iter_mut().zip(adjusted) {
         res.p_adjusted = Some(p_adj);
     }
