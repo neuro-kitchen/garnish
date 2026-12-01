@@ -24,7 +24,7 @@ use garnish_plot::{Geom, Interval, ThemeName};
 use kitchen_client::{Caller, Runtime, Source, Target};
 use kitchen_contract::{Endpoint, Format, Node, ParamValue, Pipeline, RunRecord, RunStatus};
 
-use crate::session::{DataCheckItem, StatPlotKind, StatViewDoc, compute_data_checks};
+use crate::session::{BracketStyle, DataCheckItem, StatPlotKind, StatViewDoc, compute_data_checks};
 use crate::{AnalysisEntry, AppViewModel, TableGrid};
 
 /// What a view shows.
@@ -125,7 +125,116 @@ pub fn view_figure(view: &StatViewDoc, t: &Table, dark: bool, palette: &[String]
     };
     let mut fig = fig.theme(if dark { ThemeName::Dark } else { ThemeName::Light }).palette(palette.to_vec()).size(640.0, 340.0);
     fig.style = view.style.clone();
+    if view.draw_overlay
+        && matches!(view.kind, StatPlotKind::Box | StatPlotKind::Violin | StatPlotKind::Beeswarm | StatPlotKind::Bar)
+        && let Some(g) = &groups
+    {
+        fig.brackets = pairwise_brackets(t, &y, g, view.bracket_style);
+    }
     Ok(fig)
+}
+
+/// Computes pairwise Welch t-test p-values with Holm-Bonferroni correction for significance brackets.
+fn pairwise_brackets(t: &Table, y_col: &str, g_col: &str, style: BracketStyle) -> Vec<garnish_plot::Bracket> {
+    let Ok(vals) = t.values(y_col) else { return Vec::new() };
+    let Ok(labels) = t.labels(g_col) else { return Vec::new() };
+    let mut order: Vec<String> = Vec::new();
+    let mut buckets: HashMap<String, Vec<f64>> = HashMap::new();
+    for (v, l) in vals.into_iter().zip(labels) {
+        if let Some(v) = v
+            && v.is_finite()
+            && !l.is_empty()
+        {
+            if !buckets.contains_key(&l) {
+                order.push(l.clone());
+            }
+            buckets.entry(l).or_default().push(v);
+        }
+    }
+    if order.len() < 2 || order.len() > 6 {
+        return Vec::new();
+    }
+    let mut raw: Vec<(String, String, f64)> = Vec::new();
+    for i in 0..order.len() {
+        for j in (i + 1)..order.len() {
+            let a = &buckets[&order[i]];
+            let b = &buckets[&order[j]];
+            if let Some(p) = welch_two_sided_p(a, b) {
+                raw.push((order[i].clone(), order[j].clone(), p));
+            }
+        }
+    }
+    let m = raw.len();
+    if m == 0 {
+        return Vec::new();
+    }
+    // Holm-Bonferroni step-down adjustment
+    let mut idx: Vec<usize> = (0..m).collect();
+    idx.sort_by(|&a, &b| raw[a].2.total_cmp(&raw[b].2));
+    let mut adj = vec![1.0_f64; m];
+    let mut running_max = 0.0_f64;
+    for (rank, &k) in idx.iter().enumerate() {
+        let p_adj = (raw[k].2 * (m - rank) as f64).min(1.0);
+        running_max = running_max.max(p_adj);
+        adj[k] = running_max;
+    }
+    raw.into_iter()
+        .enumerate()
+        .map(|(k, (start, end, _))| {
+            let p = adj[k];
+            let label = match style {
+                BracketStyle::Stars => {
+                    if p < 0.0001 {
+                        "****".into()
+                    } else if p < 0.001 {
+                        "***".into()
+                    } else if p < 0.01 {
+                        "**".into()
+                    } else if p < 0.05 {
+                        "*".into()
+                    } else {
+                        "ns".into()
+                    }
+                }
+                BracketStyle::ExactP => {
+                    if p < 0.0001 {
+                        "p < 0.0001".into()
+                    } else {
+                        format!("p = {p:.4}")
+                    }
+                }
+            };
+            garnish_plot::Bracket { start, end, label, y: None }
+        })
+        .collect()
+}
+
+/// Fast two-sided Welch's t-test p-value (normal/Abramowitz-Stegun tail approximation for df >= 2).
+fn welch_two_sided_p(a: &[f64], b: &[f64]) -> Option<f64> {
+    if a.len() < 2 || b.len() < 2 {
+        return None;
+    }
+    let (na, nb) = (a.len() as f64, b.len() as f64);
+    let ma = a.iter().sum::<f64>() / na;
+    let mb = b.iter().sum::<f64>() / nb;
+    let va = a.iter().map(|x| (x - ma).powi(2)).sum::<f64>() / (na - 1.0);
+    let vb = b.iter().map(|x| (x - mb).powi(2)).sum::<f64>() / (nb - 1.0);
+    let se2 = va / na + vb / nb;
+    if se2 <= 1e-18 {
+        return Some(if (ma - mb).abs() <= 1e-12 { 1.0 } else { 0.0 });
+    }
+    let t_abs = ((ma - mb) / se2.sqrt()).abs();
+    // Cornish-Fisher / Wallace normal approximation for Student-t with Welch-Satterthwaite df
+    let df_num = se2 * se2;
+    let df_den = (va / na).powi(2) / (na - 1.0) + (vb / nb).powi(2) / (nb - 1.0);
+    let df = (df_num / df_den.max(1e-18)).max(1.0);
+    let z = t_abs * (1.0 - 1.0 / (4.0 * df)) / (1.0 + (t_abs * t_abs) / (2.0 * df)).sqrt();
+    // erfc(z / sqrt(2)) via Abramowitz & Stegun 7.1.26
+    let x = z / std::f64::consts::SQRT_2;
+    let k = 1.0 / (1.0 + 0.3275911 * x);
+    let poly = k * (0.254829592 + k * (-0.284496736 + k * (1.421413741 + k * (-1.453152027 + k * 1.061405429))));
+    let erfc = poly * (-x * x).exp();
+    Some(erfc.clamp(0.0, 1.0))
 }
 
 /// The work that draws one view.

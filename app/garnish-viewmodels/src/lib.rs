@@ -1094,6 +1094,7 @@ impl AppViewModel {
             test_id: test.into(),
             provider: "garnish".into(),
             draw_overlay: true,
+            bracket_style: session::BracketStyle::default(),
             step_params: Default::default(),
             style: Default::default(),
         }

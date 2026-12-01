@@ -323,6 +323,15 @@ impl StatPlotKind {
     }
 }
 
+/// How p-value significance brackets are labelled on grouped plots.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BracketStyle {
+    #[default]
+    Stars,
+    ExactP,
+}
+
 /// One view inside the Explore or Statistics dock, serialized into `session.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StatViewDoc {
@@ -360,6 +369,9 @@ pub struct StatViewDoc {
     pub provider: String,
     /// Whether to draw test brackets / fit lines directly on the plot.
     pub draw_overlay: bool,
+    /// Label format for significance brackets (`Stars` vs `ExactP`).
+    #[serde(default)]
+    pub bracket_style: BracketStyle,
     /// Its look: background, grid, axis lines, ticks, number format, legend, sizes.
     #[serde(default)]
     pub style: garnish_plot::PlotStyle,
@@ -966,6 +978,7 @@ mod tests {
                 test_id: "garnish:describe".into(),
                 provider: "garnish".into(),
                 draw_overlay: true,
+                bracket_style: BracketStyle::default(),
                 step_params: Default::default(),
                 style: Default::default(),
             }],
