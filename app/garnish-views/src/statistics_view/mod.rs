@@ -20,7 +20,7 @@ use gpui::{
     div, px,
 };
 use kitchen_ui::theme::{self, color};
-use kitchen_ui::widgets::{MenuSelect, TextView};
+use kitchen_ui::widgets::TextView;
 
 use crate::{SharedVm, Workbench, WorkbenchEvent};
 
@@ -183,7 +183,7 @@ pub(super) fn field(label: &'static str, control: AnyElement) -> gpui::Div {
 
 impl Render for StatisticsWorkspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (has_table, selected, palettes, active_pal) = {
+        let (has_table, selected) = {
             let vm = &self.wb.read(cx).vm;
             let plots: Vec<StatViewDoc> = vm
                 .selected_analysis()
@@ -194,12 +194,7 @@ impl Render for StatisticsWorkspace {
                 .find(|v| v.id == vm.selected_view_id)
                 .or_else(|| plots.first())
                 .cloned();
-            (
-                vm.active_table.is_some(),
-                sel,
-                vm.palettes.clone(),
-                vm.active_palette().name.clone(),
-            )
+            (vm.active_table.is_some(), sel)
         };
         if !has_table {
             let wb = self.wb.clone();
@@ -238,52 +233,9 @@ impl Render for StatisticsWorkspace {
                 .into_any_element();
         }
 
-        // ---- Top toolbar ----
+        // ---- Floating Kitchen Rails (no duplicate second top bar!) ----
         let dock_add = self.dock.clone();
-        let add_plot = Button::new("st-add-plot")
-            .outline()
-            .xsmall()
-            .icon(Icon::new(IconName::Plus))
-            .label("Add plot…")
-            .tooltip("Add a plot, or arrange the views")
-            .on_click(move |_, window, cx| dock_add.update(cx, |d, cx| d.open_dialog(window, cx)));
-        let mut names: Vec<SharedString> = palettes.iter().map(|p| SharedString::from(p.name.clone())).collect();
-        names.push("+ Create new…".into());
-        let pal_at = palettes.iter().position(|p| p.name == active_pal);
-        let (wb_pal, list) = (self.wb.clone(), palettes.clone());
-        let palette = MenuSelect::new("st-palette", names, pal_at, move |i, _, cx| match list.get(i) {
-            Some(p) => {
-                let name = p.name.clone();
-                wb_pal.update(cx, |w, cx| {
-                    w.vm.select_palette(name);
-                    cx.notify();
-                });
-            }
-            None => wb_pal.update(cx, |_, cx| cx.emit(WorkbenchEvent::OpenPaletteCreator)),
-        });
         let me_json = cx.entity().downgrade();
-        let menu_row = h_flex()
-            .flex_none()
-            .h(px(34.0))
-            .px(px(theme::SM))
-            .gap(px(theme::SM))
-            .items_center()
-            .bg(color::panel())
-            .border_b_1()
-            .border_color(color::border())
-            .child(add_plot)
-            .child(div().w(px(1.0)).h(px(18.0)).bg(color::border()))
-            .child(div().text_xs().text_color(color::text_muted()).child("Palette"))
-            .child(div().w(px(170.0)).child(palette))
-            .child(div().flex_1())
-            .child(Button::new("st-json").ghost().xsmall().label("{ } Session & pipeline").on_click(move |_, _, cx| {
-                let _ = me_json.update(cx, |this, cx| {
-                    this.json_open = !this.json_open;
-                    cx.notify();
-                });
-            }));
-
-        // ---- Rails ----
         let tab_button = |id: &'static str, icon: IconName, tip: &'static str, tab: LeftTab, this: &Self, cx: &mut Context<Self>| {
             let me = cx.entity().downgrade();
             rail(id, icon, tip, this.left == Some(tab), move |_, cx| {
@@ -295,7 +247,11 @@ impl Render for StatisticsWorkspace {
         };
         let left_rail = crate::ui::kitchen_rail()
             .child(tab_button("st-l-analysis", IconName::SlidersHorizontal, "Tests & diagnostics", LeftTab::Analysis, self, cx))
-            .child(tab_button("st-l-src", IconName::Table, "The table's columns", LeftTab::Source, self, cx));
+            .child(tab_button("st-l-src", IconName::Table, "The table's columns", LeftTab::Source, self, cx))
+            .child(div().w(px(22.0)).h(px(1.0)).my(px(2.0)).bg(color::border()))
+            .child(rail("st-add-plot-rail", IconName::Plus, "Add plot or arrange views…", false, move |window, cx| {
+                dock_add.update(cx, |d, cx| d.open_dialog(window, cx));
+            }));
         let right_button = |id: &'static str, icon: IconName, tip: &'static str, tab: RightTab, this: &Self, cx: &mut Context<Self>| {
             let me = cx.entity().downgrade();
             rail(id, icon, tip, this.right == Some(tab), move |_, cx| {
@@ -307,12 +263,19 @@ impl Render for StatisticsWorkspace {
         };
         let right_rail = crate::ui::kitchen_rail()
             .child(right_button("st-r-vars", IconName::SlidersHorizontal, "Analysis variables & options", RightTab::Variables, self, cx))
-            .child(right_button("st-r-plot", IconName::Palette, "Plot settings & gallery", RightTab::Plot, self, cx))
+            .child(right_button("st-r-plot", IconName::Palette, "View settings & palette", RightTab::Plot, self, cx))
             .child(div().w(px(22.0)).h(px(1.0)).my(px(2.0)).bg(color::border()))
             .child(right_button("st-r-res", IconName::FileText, "Results", RightTab::Results, self, cx))
             .child(right_button("st-r-rep", IconName::CodeXml, "For the paper", RightTab::Report, self, cx))
             .child(right_button("st-r-exp", IconName::Info, "Explain the test", RightTab::Explain, self, cx))
-            .child(right_button("st-r-ses", IconName::Clock, "This session's runs", RightTab::Session, self, cx));
+            .child(right_button("st-r-ses", IconName::Clock, "This session's runs", RightTab::Session, self, cx))
+            .child(div().flex_1())
+            .child(rail("st-json-rail", IconName::CodeXml, "Toggle Session & pipeline JSON", self.json_open, move |_, cx| {
+                let _ = me_json.update(cx, |this, cx| {
+                    this.json_open = !this.json_open;
+                    cx.notify();
+                });
+            }));
 
         let left = match (self.left, selected.as_ref()) {
             (Some(LeftTab::Analysis), plot) => Some(self.analysis_panel(plot, cx)),
@@ -408,7 +371,6 @@ impl Render for StatisticsWorkspace {
         v_flex()
             .size_full()
             .bg(color::chrome())
-            .child(menu_row)
             .child(
                 div()
                     .flex()
