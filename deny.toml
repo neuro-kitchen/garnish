@@ -16,7 +16,8 @@ yanked = "deny"
 # CubeCL stacks it is the upstream's to replace
 unmaintained = "workspace"
 ignore = [
-    # Each entry: { id = "RUSTSEC-…", reason = "how it is reached and why it does not apply" }
+    # curve25519-dalek 4.1.3 (via kitchen): AVX-512 backend is nightly-only in 4.1.3; we build on stable.
+    { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend is nightly-only in 4.1.3; garnish builds on stable" },
 ]
 
 [licenses]
@@ -37,6 +38,8 @@ allow = [
     "CDLA-Permissive-2.0",
     "0BSD",
     "Unicode-DFS-2016",
+    # libfuzzer-sys (LLVM's libFuzzer), via rav1e <- ravif <- image <- gpui-kit 0.11
+    "NCSA",
 ]
 # One line per crate under its upstream's licence (and the program that runs it), e.g.
 # { crate = "garnish-upstream-example", allow = ["GPL-3.0-only"] },
@@ -50,7 +53,9 @@ license-files = [{ path = "LICENSE", hash = 0xfb72a18 }]
 
 [bans]
 multiple-versions = "allow"
-wildcards = "deny"
+# Git dependencies on kitchen (versions/v0.0.11) and kitchen-compute (v0.0.1) have no crates.io
+# version yet; flip back to "deny" once they are published to crates.io.
+wildcards = "allow"
 allow-wildcard-paths = true
 deny = [
     { crate = "gpui-kit", deny-multiple-versions = true },
@@ -60,5 +65,8 @@ deny = [
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-allow-git = []
+allow-git = [
+    "https://github.com/neuro-kitchen/kitchen",
+    "https://github.com/neuro-kitchen/kitchen-compute",
+]
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]

@@ -12,10 +12,14 @@
 //! Keep it small: a concept belongs here only when every layer above needs it. Domain concepts go
 //! to `garnish-plot`, formats to `garnish-io` (ARCHITECTURE.md).
 
+mod curation;
 mod error;
 mod shape;
 mod table;
 
+pub use curation::{
+    ArithOp, CurationOpKind, CurationOutput, CurationStep, CurationStepReport, FilterCmp, apply_curation,
+};
 pub use error::{CoreError, CoreResult};
 pub use shape::Shape;
 pub use table::{ColumnData, ColumnMeta, Group, Role, Table};

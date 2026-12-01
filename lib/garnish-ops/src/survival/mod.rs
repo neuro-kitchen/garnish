@@ -124,12 +124,7 @@ pub fn kaplan_meier(times: &[f64], events: &[bool], confidence: f64) -> OpsResul
 }
 
 /// Mantel–Haenszel log-rank test comparing two survival groups.
-pub fn log_rank(
-    times_a: &[f64],
-    events_a: &[bool],
-    times_b: &[f64],
-    events_b: &[bool],
-) -> OpsResult<TestResult> {
+pub fn log_rank(times_a: &[f64], events_a: &[bool], times_b: &[f64], events_b: &[bool]) -> OpsResult<TestResult> {
     if times_a.len() != events_a.len() || times_b.len() != events_b.len() {
         return Err(OpsError::Parameter {
             op: "log-rank test",

@@ -1,23 +1,37 @@
-//! Garnish's built-in operations described to `kitchen-contract` (`specs`) and executed over
-//! [`Table`]s (`execute`).
+//! Garnish's built-in operations described to `kitchen-contract` ([`specs`]) and run over
+//! [`Table`]s ([`execute`]).
+//!
+//! Every op has three parts that travel together: its contract (`OpSpec`: ports and parameters),
+//! its [`Kind`] (what question it answers, for the guide: [`guide`]) and its explainer
+//! ([`doc`]: Markdown shipped with the op, the same text the app, the docs and an agent show).
+//!
+//! | Kind | Ops |
+//! |---|---|
+//! | describe, normality | describe, shapiro_wilk, ks_normal |
+//! | compare two | ttest, mann_whitney, ks_two; paired: ttest_paired, wilcoxon; one sample: ttest_one |
+//! | compare many | anova, welch_anova, kruskal, anova_two_way; repeated: anova_rm |
+//! | pairs (post hoc) | pairwise, tukey_hsd, dunn |
+//! | relationship, models | correlation, linear_regression, poly_fit, curve_fit |
+//! | survival | kaplan_meier, log_rank |
+//! | clusters | kmeans, emeans, gmm, hdbscan, density_peaks, kde_merge |
+//! | reductions | pca, ppca, ica |
+//! | figures | plot |
+//!
+//! Clusters and reductions keep the table's rows: one label (or score) per row, missing where a
+//! row had a missing value, so their output can join the table as derived columns.
 
 use std::collections::BTreeMap;
 
-use garnish_cluster::{HdbscanOptions, KMeansOptions, cluster_hdbscan, cluster_kmeans};
 use garnish_core::compute::{ComputeTarget, ComputeTask};
 use garnish_core::{ColumnData, Table};
-use garnish_linalg::PcaModel;
 use garnish_model::PortType;
-use garnish_ops::corrections::Correction;
-use garnish_ops::describe::{Describe, describe_table};
-use garnish_ops::dist::Alternative;
-use garnish_ops::normality::shapiro_wilk;
-use garnish_ops::pairwise::{PairTest, Pairwise, pairwise_table};
-use garnish_ops::posthoc::{dunn_table, tukey_hsd_table};
-use garnish_ops::result::results_table;
-use garnish_ops::{anova, correlation, nonparametric, ttest};
-use garnish_plot::{Figure, render_svg};
 use kitchen_contract::{OpSpec, ParamSpec, ParamValue, PortSpec};
+
+mod exec;
+pub mod guide;
+pub mod roles;
+
+pub use exec::execute;
 
 /// Output produced by running a garnish op.
 pub enum OpOutput {
@@ -25,182 +39,490 @@ pub enum OpOutput {
     Figure { svg: String, spec_json: String },
 }
 
-fn op(id: &str, title: &str, family: &str, summary: &str, out: PortType, params: Vec<ParamSpec>) -> OpSpec {
-    let mut s = OpSpec::new(id, title).family(family).summary(summary);
+/// What question an op answers: the guide picks ops by it, and a provider (statsmodels, R)
+/// offers ops of the same kinds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Kind {
+    /// Centre and spread.
+    Describe,
+    /// Whether values are normal.
+    Normality,
+    /// Two independent groups.
+    CompareTwo,
+    /// Two paired measurements.
+    ComparePaired,
+    /// One sample against a value.
+    CompareOne,
+    /// Two or more independent groups.
+    CompareMany,
+    /// Conditions measured on the same subjects.
+    CompareRepeated,
+    /// Two factors.
+    CompareFactorial,
+    /// Which pairs differ, after an omnibus test.
+    PostHoc,
+    /// Two numeric measures together.
+    Relationship,
+    /// A curve or line through x and y.
+    Model,
+    /// Time to an event.
+    Survival,
+    /// Groups of rows.
+    Cluster,
+    /// Fewer columns that keep the variation.
+    Reduce,
+    /// A figure.
+    Figure,
+}
+
+impl Kind {
+    /// Its group in the Analysis pane.
+    pub fn group(self) -> &'static str {
+        match self {
+            Kind::Describe | Kind::Normality => "Describe",
+            Kind::CompareTwo
+            | Kind::ComparePaired
+            | Kind::CompareOne
+            | Kind::CompareMany
+            | Kind::CompareRepeated
+            | Kind::CompareFactorial
+            | Kind::PostHoc => "Tests",
+            Kind::Relationship | Kind::Model | Kind::Survival => "Models",
+            Kind::Cluster => "Clusters",
+            Kind::Reduce => "Reductions",
+            Kind::Figure => "Figures",
+        }
+    }
+}
+
+/// One op: its contract, its kind, its explainer.
+pub struct OpDef {
+    pub spec: OpSpec,
+    pub kind: Kind,
+    pub doc: &'static str,
+}
+
+fn def(
+    id: &str,
+    title: &str,
+    kind: Kind,
+    summary: &str,
+    out: PortType,
+    params: Vec<ParamSpec>,
+    doc: &'static str,
+) -> OpDef {
+    let mut s = OpSpec::new(id, title).family(kind.group()).summary(summary);
     s.inputs = vec![PortSpec::new("table", PortType::Table.name())];
     s.outputs = vec![PortSpec::new("result", out.name())];
     s.params = params;
-    s
+    OpDef { spec: s, kind, doc }
 }
 
-/// All built-in garnish operations as `kitchen-contract::OpSpec`s.
-pub fn specs() -> Vec<OpSpec> {
+fn value() -> ParamSpec {
+    ParamSpec::text("value", "value")
+}
+fn by(default: &str) -> ParamSpec {
+    ParamSpec::text("by", default)
+}
+fn alternative() -> ParamSpec {
+    ParamSpec::choice("alternative", &["two-sided", "less", "greater"])
+}
+fn confidence() -> ParamSpec {
+    ParamSpec::number("confidence", 0.95).range(0.5, 0.9999)
+}
+fn correction() -> ParamSpec {
+    ParamSpec::choice("correction", &["holm", "bonferroni", "sidak", "fdr", "none"])
+}
+fn columns() -> ParamSpec {
+    ParamSpec::text("columns", "")
+}
+fn standardize() -> ParamSpec {
+    ParamSpec::switch("standardize", true)
+}
+fn seed() -> ParamSpec {
+    ParamSpec::integer("seed", 0).range(0.0, 1_000_000.0)
+}
+
+/// Every built-in op.
+pub fn defs() -> Vec<OpDef> {
+    use Kind::*;
+    let t = PortType::Table;
     vec![
-        op(
+        def(
             "garnish:describe",
             "Describe",
-            "Statistics",
-            "Per-group n, mean, SD, SEM, CI, median, quartiles, min and max",
-            PortType::Table,
-            vec![
-                ParamSpec::text("value", "value"),
-                ParamSpec::text("by", ""),
-                ParamSpec::number("confidence", 0.95).range(0.5, 0.9999),
-            ],
+            Describe,
+            "Count, mean, SD, SEM, CI, median and quartiles, overall or per group",
+            t,
+            vec![value(), by(""), confidence()],
+            include_str!("../docs/describe.md"),
         ),
-        op(
+        def(
+            "garnish:shapiro_wilk",
+            "Shapiro–Wilk",
+            Normality,
+            "Whether the values (per group) could be normal",
+            t,
+            vec![value(), by("")],
+            include_str!("../docs/shapiro_wilk.md"),
+        ),
+        def(
+            "garnish:ks_normal",
+            "Kolmogorov–Smirnov (normal)",
+            Normality,
+            "Whether the values follow a normal distribution",
+            t,
+            vec![value()],
+            include_str!("../docs/ks_normal.md"),
+        ),
+        def(
             "garnish:ttest",
-            "Two-sample t-test",
-            "Statistics",
-            "Welch's or Student's t-test comparing two groups",
-            PortType::Stats,
-            vec![
-                ParamSpec::text("value", "value"),
-                ParamSpec::text("by", "group"),
-                ParamSpec::switch("equal_var", false),
-                ParamSpec::choice("alternative", &["two-sided", "less", "greater"]),
-                ParamSpec::number("confidence", 0.95).range(0.5, 0.9999),
-            ],
+            "t-test",
+            CompareTwo,
+            "Two groups' means (Welch by default, Student with equal variances)",
+            t,
+            vec![value(), by("group"), ParamSpec::switch("equal_var", false), alternative(), confidence()],
+            include_str!("../docs/ttest.md"),
         ),
-        op(
-            "garnish:anova",
-            "One-way ANOVA",
-            "Statistics",
-            "One-way analysis of variance across two or more groups",
-            PortType::Stats,
-            vec![ParamSpec::text("value", "value"), ParamSpec::text("by", "group")],
-        ),
-        op(
-            "garnish:kruskal",
-            "Kruskal–Wallis",
-            "Statistics",
-            "Non-parametric rank ANOVA across two or more groups",
-            PortType::Stats,
-            vec![ParamSpec::text("value", "value"), ParamSpec::text("by", "group")],
-        ),
-        op(
+        def(
             "garnish:mann_whitney",
             "Mann–Whitney U",
-            "Statistics",
-            "Non-parametric rank test comparing two groups",
-            PortType::Stats,
+            CompareTwo,
+            "Two groups by ranks",
+            t,
+            vec![value(), by("group"), alternative(), ParamSpec::switch("exact", false)],
+            include_str!("../docs/mann_whitney.md"),
+        ),
+        def(
+            "garnish:ks_two",
+            "Kolmogorov–Smirnov (two samples)",
+            CompareTwo,
+            "Whether two groups have the same distribution",
+            t,
+            vec![value(), by("group")],
+            include_str!("../docs/ks_two.md"),
+        ),
+        def(
+            "garnish:ttest_paired",
+            "Paired t-test",
+            ComparePaired,
+            "Mean of the differences of two paired columns",
+            t,
+            vec![ParamSpec::text("x", "before"), ParamSpec::text("y", "after"), alternative(), confidence()],
+            include_str!("../docs/ttest_paired.md"),
+        ),
+        def(
+            "garnish:wilcoxon",
+            "Wilcoxon signed-rank",
+            ComparePaired,
+            "Two paired columns by ranks of their differences",
+            t,
             vec![
-                ParamSpec::text("value", "value"),
-                ParamSpec::text("by", "group"),
-                ParamSpec::choice("alternative", &["two-sided", "less", "greater"]),
+                ParamSpec::text("x", "before"),
+                ParamSpec::text("y", "after"),
+                alternative(),
                 ParamSpec::switch("exact", false),
             ],
+            include_str!("../docs/wilcoxon.md"),
         ),
-        op(
+        def(
+            "garnish:ttest_one",
+            "One-sample t-test",
+            CompareOne,
+            "A mean against a given value",
+            t,
+            vec![value(), ParamSpec::number("mu", 0.0), alternative(), confidence()],
+            include_str!("../docs/ttest_one.md"),
+        ),
+        def(
+            "garnish:anova",
+            "One-way ANOVA",
+            CompareMany,
+            "Group means, equal variances",
+            t,
+            vec![value(), by("group")],
+            include_str!("../docs/anova.md"),
+        ),
+        def(
+            "garnish:welch_anova",
+            "Welch's ANOVA",
+            CompareMany,
+            "Group means, variances may differ",
+            t,
+            vec![value(), by("group")],
+            include_str!("../docs/welch_anova.md"),
+        ),
+        def(
+            "garnish:kruskal",
+            "Kruskal–Wallis",
+            CompareMany,
+            "Groups by ranks",
+            t,
+            vec![value(), by("group")],
+            include_str!("../docs/kruskal.md"),
+        ),
+        def(
+            "garnish:anova_two_way",
+            "Two-way ANOVA",
+            CompareFactorial,
+            "Two factors and their interaction",
+            t,
+            vec![value(), ParamSpec::text("a", "factor_a"), ParamSpec::text("b", "factor_b")],
+            include_str!("../docs/anova_two_way.md"),
+        ),
+        def(
+            "garnish:anova_rm",
+            "Repeated-measures ANOVA",
+            CompareRepeated,
+            "Conditions measured on the same subjects (long table)",
+            t,
+            vec![value(), ParamSpec::text("subject", "subject"), ParamSpec::text("condition", "condition")],
+            include_str!("../docs/anova_rm.md"),
+        ),
+        def(
             "garnish:pairwise",
-            "Pairwise comparisons",
-            "Statistics",
-            "All group pairs with multiple-comparison p-value correction",
-            PortType::Stats,
-            vec![
-                ParamSpec::text("value", "value"),
-                ParamSpec::text("by", "group"),
-                ParamSpec::switch("rank", false),
-                ParamSpec::choice("correction", &["holm", "bonferroni", "sidak", "fdr", "none"]),
-            ],
+            "Pairwise tests",
+            PostHoc,
+            "Every pair of groups, p-values adjusted",
+            t,
+            vec![value(), by("group"), ParamSpec::switch("rank", false), correction()],
+            include_str!("../docs/pairwise.md"),
         ),
-        op(
+        def(
             "garnish:tukey_hsd",
             "Tukey HSD",
-            "Post-hoc",
-            "Tukey–Kramer studentized range post-hoc comparisons",
-            PortType::Stats,
-            vec![ParamSpec::text("value", "value"), ParamSpec::text("by", "group")],
+            PostHoc,
+            "Pairs of means after an ANOVA",
+            t,
+            vec![value(), by("group")],
+            include_str!("../docs/tukey_hsd.md"),
         ),
-        op(
+        def(
             "garnish:dunn",
-            "Dunn's test",
-            "Post-hoc",
-            "Non-parametric post-hoc pairwise rank-sum comparisons",
-            PortType::Stats,
-            vec![
-                ParamSpec::text("value", "value"),
-                ParamSpec::text("by", "group"),
-                ParamSpec::choice("correction", &["holm", "bonferroni", "sidak", "fdr", "none"]),
-            ],
+            "Dunn",
+            PostHoc,
+            "Pairs by ranks after Kruskal–Wallis",
+            t,
+            vec![value(), by("group"), correction()],
+            include_str!("../docs/dunn.md"),
         ),
-        op(
-            "garnish:shapiro_wilk",
-            "Shapiro–Wilk normality",
-            "Diagnostics",
-            "Test whether a column departs from normality",
-            PortType::Stats,
-            vec![ParamSpec::text("value", "value")],
-        ),
-        op(
+        def(
             "garnish:correlation",
             "Correlation",
-            "Statistics",
-            "Pearson or Spearman correlation between two numeric columns",
-            PortType::Stats,
+            Relationship,
+            "Pearson or Spearman between two columns",
+            t,
             vec![
                 ParamSpec::text("x", "x"),
                 ParamSpec::text("y", "y"),
                 ParamSpec::choice("method", &["pearson", "spearman"]),
             ],
+            include_str!("../docs/correlation.md"),
         ),
-        op(
-            "garnish:pca",
-            "PCA",
-            "Dimensionality reduction",
-            "Principal Component Analysis over numeric columns (CubeCL GPU/CPU)",
-            PortType::Table,
+        def(
+            "garnish:linear_regression",
+            "Linear regression",
+            Model,
+            "Slope, intercept, R² and the slope's test",
+            t,
+            vec![ParamSpec::text("x", "x"), ParamSpec::text("y", "y")],
+            include_str!("../docs/linear_regression.md"),
+        ),
+        def(
+            "garnish:poly_fit",
+            "Polynomial fit",
+            Model,
+            "A polynomial of a chosen degree",
+            t,
             vec![
-                ParamSpec::text("columns", ""),
-                ParamSpec::integer("components", 2).range(1.0, 64.0),
+                ParamSpec::text("x", "x"),
+                ParamSpec::text("y", "y"),
+                ParamSpec::integer("degree", 2).range(1.0, 10.0),
             ],
+            include_str!("../docs/poly_fit.md"),
         ),
-        op(
+        def(
+            "garnish:curve_fit",
+            "Curve fit",
+            Model,
+            "Exponential, 4PL, Gaussian or Michaelis–Menten",
+            t,
+            vec![
+                ParamSpec::text("x", "x"),
+                ParamSpec::text("y", "y"),
+                ParamSpec::choice("model", &["sigmoid_4pl", "exponential", "gaussian", "michaelis_menten"]),
+            ],
+            include_str!("../docs/curve_fit.md"),
+        ),
+        def(
+            "garnish:kaplan_meier",
+            "Kaplan–Meier",
+            Survival,
+            "Survival over time, per group",
+            t,
+            vec![ParamSpec::text("time", "time"), ParamSpec::text("event", "event"), by(""), confidence()],
+            include_str!("../docs/kaplan_meier.md"),
+        ),
+        def(
+            "garnish:log_rank",
+            "Log-rank test",
+            Survival,
+            "Whether two survival curves differ",
+            t,
+            vec![ParamSpec::text("time", "time"), ParamSpec::text("event", "event"), by("group")],
+            include_str!("../docs/log_rank.md"),
+        ),
+        def(
             "garnish:kmeans",
-            "K-Means",
-            "Clustering",
-            "K-Means clustering over numeric columns (CubeCL GPU/CPU)",
-            PortType::Table,
-            vec![
-                ParamSpec::text("columns", ""),
-                ParamSpec::integer("k", 3).range(1.0, 256.0),
-                ParamSpec::integer("seed", 0).range(0.0, 1_000_000.0),
-            ],
+            "k-means",
+            Cluster,
+            "k round clusters (GPU or CPU)",
+            t,
+            vec![columns(), ParamSpec::integer("k", 3).range(1.0, 256.0), standardize(), seed()],
+            include_str!("../docs/kmeans.md"),
         ),
-        op(
+        def(
+            "garnish:emeans",
+            "E-Means",
+            Cluster,
+            "k clusters by mini-batch epochs, with revival (GPU or CPU)",
+            t,
+            vec![
+                columns(),
+                ParamSpec::integer("k", 3).range(1.0, 4096.0),
+                ParamSpec::number("epochs", 1.0).range(0.1, 100.0),
+                standardize(),
+                seed(),
+            ],
+            include_str!("../docs/emeans.md"),
+        ),
+        def(
+            "garnish:gmm",
+            "Gaussian mixture",
+            Cluster,
+            "Gaussian components, k chosen by BIC (GPU or CPU)",
+            t,
+            vec![
+                columns(),
+                ParamSpec::integer("k_min", 1).range(1.0, 64.0),
+                ParamSpec::integer("k_max", 6).range(1.0, 64.0),
+                standardize(),
+            ],
+            include_str!("../docs/gmm.md"),
+        ),
+        def(
             "garnish:hdbscan",
             "HDBSCAN",
-            "Clustering",
-            "Density-based hierarchical clustering over numeric columns (CubeCL GPU/CPU)",
-            PortType::Table,
-            vec![
-                ParamSpec::text("columns", ""),
-                ParamSpec::integer("min_cluster_size", 5).range(2.0, 10_000.0),
-            ],
+            Cluster,
+            "Dense clusters of any shape, noise left out (GPU or CPU)",
+            t,
+            vec![columns(), ParamSpec::integer("min_cluster_size", 5).range(2.0, 10_000.0), standardize()],
+            include_str!("../docs/hdbscan.md"),
         ),
-        op(
+        def(
+            "garnish:density_peaks",
+            "Density peaks",
+            Cluster,
+            "Centres dense and far from denser points",
+            t,
+            vec![
+                columns(),
+                ParamSpec::integer("k", 3).range(1.0, 256.0),
+                ParamSpec::number("cutoff", 1.0).range(1e-6, 1e6),
+                standardize(),
+            ],
+            include_str!("../docs/density_peaks.md"),
+        ),
+        def(
+            "garnish:kde_merge",
+            "KDE merge",
+            Cluster,
+            "k-means over-clustering merged where no density dip separates",
+            t,
+            vec![
+                columns(),
+                ParamSpec::integer("initial_k", 12).range(2.0, 512.0),
+                ParamSpec::number("dip_threshold", 1.5).range(0.0, 100.0),
+                ParamSpec::integer("min_cluster_size", 5).range(1.0, 100_000.0),
+                standardize(),
+            ],
+            include_str!("../docs/kde_merge.md"),
+        ),
+        def(
+            "garnish:pca",
+            "PCA",
+            Reduce,
+            "Principal components of numeric columns (GPU or CPU)",
+            t,
+            vec![columns(), ParamSpec::integer("components", 2).range(1.0, 64.0), standardize()],
+            include_str!("../docs/pca.md"),
+        ),
+        def(
+            "garnish:ppca",
+            "Probabilistic PCA",
+            Reduce,
+            "PCA with a noise model (GPU or CPU)",
+            t,
+            vec![columns(), ParamSpec::integer("components", 2).range(1.0, 64.0), standardize()],
+            include_str!("../docs/ppca.md"),
+        ),
+        def(
+            "garnish:ica",
+            "ICA",
+            Reduce,
+            "Independent components, FastICA (GPU or CPU)",
+            t,
+            vec![
+                columns(),
+                ParamSpec::integer("components", 2).range(1.0, 64.0),
+                ParamSpec::choice("contrast", &["logcosh", "cube", "skew"]),
+                standardize(),
+            ],
+            include_str!("../docs/ica.md"),
+        ),
+        def(
             "garnish:plot",
             "Figure",
-            "Figures",
-            "Render a plot-json grammar-of-graphics Figure spec to SVG",
+            Figure,
+            "Render a figure spec to SVG",
             PortType::Figure,
             vec![ParamSpec::text("spec", "")],
+            include_str!("../docs/plot.md"),
         ),
     ]
 }
 
-fn str_param<'a>(params: &'a BTreeMap<String, ParamValue>, key: &str, default: &'a str) -> &'a str {
+/// Every built-in op as `kitchen-contract` specs.
+pub fn specs() -> Vec<OpSpec> {
+    defs().into_iter().map(|d| d.spec).collect()
+}
+
+/// The kind of op `id`.
+pub fn kind(id: &str) -> Option<Kind> {
+    defs().into_iter().find(|d| d.spec.id == id).map(|d| d.kind)
+}
+
+/// The explainer of op `id` (Markdown).
+pub fn doc(id: &str) -> Option<&'static str> {
+    defs().into_iter().find(|d| d.spec.id == id).map(|d| d.doc)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Parameters
+// ---------------------------------------------------------------------------------------------
+
+pub(crate) fn str_param<'a>(params: &'a BTreeMap<String, ParamValue>, key: &str, default: &'a str) -> &'a str {
     match params.get(key) {
         Some(ParamValue::Text(s)) => s.as_str(),
         _ => default,
     }
 }
 
-fn f64_param(params: &BTreeMap<String, ParamValue>, key: &str, default: f64) -> f64 {
+pub(crate) fn f64_param(params: &BTreeMap<String, ParamValue>, key: &str, default: f64) -> f64 {
     params.get(key).and_then(ParamValue::as_f64).unwrap_or(default)
 }
 
-fn i64_param(params: &BTreeMap<String, ParamValue>, key: &str, default: i64) -> i64 {
+pub(crate) fn i64_param(params: &BTreeMap<String, ParamValue>, key: &str, default: i64) -> i64 {
     match params.get(key) {
         Some(ParamValue::Integer(v)) => *v,
         Some(ParamValue::Number(v)) => *v as i64,
@@ -208,61 +530,94 @@ fn i64_param(params: &BTreeMap<String, ParamValue>, key: &str, default: i64) -> 
     }
 }
 
-fn bool_param(params: &BTreeMap<String, ParamValue>, key: &str, default: bool) -> bool {
+pub(crate) fn bool_param(params: &BTreeMap<String, ParamValue>, key: &str, default: bool) -> bool {
     match params.get(key) {
         Some(ParamValue::Switch(b)) => *b,
         _ => default,
     }
 }
 
-fn parse_list(s: &str) -> Vec<&str> {
+pub(crate) fn parse_list(s: &str) -> Vec<&str> {
     s.split(',').map(str::trim).filter(|c| !c.is_empty()).collect()
 }
 
-fn parse_alt(s: &str) -> Alternative {
-    match s {
-        "less" => Alternative::Less,
-        "greater" => Alternative::Greater,
-        _ => Alternative::TwoSided,
-    }
+/// The rows a matrix op uses: the chosen numeric columns (all numeric ones when none are named),
+/// as `[rows, cols]` `f32`, only rows with every value present; standardised per column when
+/// asked. Also which table rows they are.
+pub(crate) struct Matrix {
+    pub data: Vec<f32>,
+    pub rows: usize,
+    pub cols: usize,
+    /// For every matrix row, its row in the table.
+    pub at: Vec<usize>,
+    /// The table's rows.
+    pub height: usize,
 }
 
-fn parse_corr(s: &str) -> Correction {
-    match s {
-        "none" => Correction::None,
-        "bonferroni" => Correction::Bonferroni,
-        "sidak" => Correction::Sidak,
-        "fdr" => Correction::BenjaminiHochberg,
-        _ => Correction::Holm,
-    }
-}
-
-/// Extract a dense `[n_rows, n_cols]` `f32` matrix from selected numeric columns (or all numeric
-/// columns if `cols` is empty).
-fn extract_matrix(table: &Table, cols: &[&str]) -> Result<(Vec<f32>, usize, usize), String> {
-    let names: Vec<String> = if cols.is_empty() {
-        table.names().into_iter().filter(|n| table.values(n).is_ok()).collect()
+pub(crate) fn matrix(table: &Table, params: &BTreeMap<String, ParamValue>) -> Result<Matrix, String> {
+    let named = parse_list(str_param(params, "columns", ""));
+    let names: Vec<String> = if named.is_empty() {
+        table.names().into_iter().filter(|n| table.is_numeric(n)).collect()
     } else {
-        cols.iter().map(|s| s.to_string()).collect()
+        named.iter().map(|s| s.to_string()).collect()
     };
     if names.is_empty() {
-        return Err("no numeric columns found".into());
+        return Err("no numeric columns to use".into());
     }
-    let col_vecs: Vec<Vec<Option<f64>>> =
+    let cols: Vec<Vec<Option<f64>>> =
         names.iter().map(|n| table.values(n).map_err(|e| e.to_string())).collect::<Result<_, _>>()?;
-    let n_rows = table.height();
-    let n_cols = names.len();
-    let mut data = Vec::with_capacity(n_rows * n_cols);
-    for r in 0..n_rows {
-        for c in 0..n_cols {
-            let v = col_vecs[c][r].ok_or_else(|| format!("missing numeric value at row {r}, column {}", names[c]))?;
-            data.push(v as f32);
+    let height = table.height();
+    let at: Vec<usize> = (0..height).filter(|&r| cols.iter().all(|c| c[r].is_some())).collect();
+    if at.len() < 2 {
+        return Err(format!("only {} complete row(s) in {}", at.len(), names.join(", ")));
+    }
+    let mut scale: Vec<(f64, f64)> = vec![(0.0, 1.0); names.len()];
+    if bool_param(params, "standardize", true) {
+        for (j, c) in cols.iter().enumerate() {
+            let v: Vec<f64> = at.iter().map(|&r| c[r].unwrap_or_default()).collect();
+            let m = v.iter().sum::<f64>() / v.len() as f64;
+            let sd = (v.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (v.len() as f64 - 1.0).max(1.0)).sqrt();
+            scale[j] = (m, if sd > 0.0 { sd } else { 1.0 });
         }
     }
-    Ok((data, n_rows, n_cols))
+    let mut data = Vec::with_capacity(at.len() * names.len());
+    for &r in &at {
+        for (j, c) in cols.iter().enumerate() {
+            data.push(((c[r].unwrap_or_default() - scale[j].0) / scale[j].1) as f32);
+        }
+    }
+    Ok(Matrix { data, rows: at.len(), cols: names.len(), at, height })
 }
 
-struct DeviceClosure<F>(F);
+impl Matrix {
+    /// The data feature-major (`[cols, rows]`), as the linear-algebra models take it.
+    pub fn feature_major(&self) -> Vec<f32> {
+        let mut out = vec![0.0_f32; self.data.len()];
+        for r in 0..self.rows {
+            for c in 0..self.cols {
+                out[c * self.rows + r] = self.data[r * self.cols + c];
+            }
+        }
+        out
+    }
+
+    /// A column of the table's height from one value per matrix row (missing elsewhere).
+    pub fn spread(&self, values: impl IntoIterator<Item = f64>) -> Vec<f64> {
+        let mut out = vec![f64::NAN; self.height];
+        for (r, v) in self.at.iter().zip(values) {
+            out[*r] = v;
+        }
+        out
+    }
+
+    /// A one-column label table (`cluster`), the table's height; negative labels (noise) missing.
+    pub fn labels(&self, labels: impl IntoIterator<Item = i64>) -> Result<Table, String> {
+        let col = self.spread(labels.into_iter().map(|l| if l < 0 { f64::NAN } else { l as f64 }));
+        Table::from_columns(vec![("cluster", ColumnData::F64(col))]).map_err(|e| e.to_string())
+    }
+}
+
+pub(crate) struct DeviceClosure<F>(pub F);
 impl<T, F: FnOnce(garnish_core::compute::cubecl::prelude::Client) -> T> ComputeTask for DeviceClosure<F> {
     type Output = T;
     fn run(self, client: garnish_core::compute::cubecl::prelude::Client) -> T {
@@ -270,185 +625,9 @@ impl<T, F: FnOnce(garnish_core::compute::cubecl::prelude::Client) -> T> ComputeT
     }
 }
 
-/// Execute a built-in garnish op `op_id` on `table`.
-pub fn execute(
-    op_id: &str,
-    params: &BTreeMap<String, ParamValue>,
-    table: &Table,
+pub(crate) fn on_device<T>(
     target: ComputeTarget,
-) -> Result<OpOutput, String> {
-    match op_id {
-        "garnish:describe" => {
-            let value = str_param(params, "value", "value");
-            let by = parse_list(str_param(params, "by", ""));
-            let confidence = f64_param(params, "confidence", 0.95);
-            let out = describe_table(table, value, &by, Describe { confidence }).map_err(|e| e.to_string())?;
-            Ok(OpOutput::Table(out))
-        }
-        "garnish:ttest" => {
-            let value = str_param(params, "value", "value");
-            let by = parse_list(str_param(params, "by", "group"));
-            let equal_var = bool_param(params, "equal_var", false);
-            let alternative = parse_alt(str_param(params, "alternative", "two-sided"));
-            let confidence = f64_param(params, "confidence", 0.95);
-            let groups = table.groups(value, &by).map_err(|e| e.to_string())?;
-            if groups.len() != 2 {
-                return Err(format!("t-test needs 2 groups, got {}", groups.len()));
-            }
-            let res = ttest::two_sample(
-                &groups[0].values,
-                &groups[1].values,
-                equal_var,
-                ttest::TTest { alternative, confidence },
-            )
-            .map_err(|e| e.to_string())?;
-            let label = format!("{} vs {}", groups[0].label(), groups[1].label());
-            Ok(OpOutput::Table(results_table(&[(label, res)]).map_err(|e| e.to_string())?))
-        }
-        "garnish:anova" => {
-            let value = str_param(params, "value", "value");
-            let by = parse_list(str_param(params, "by", "group"));
-            let res = anova::one_way_table(table, value, &by).map_err(|e| e.to_string())?;
-            Ok(OpOutput::Table(results_table(&[(value.to_string(), res)]).map_err(|e| e.to_string())?))
-        }
-        "garnish:kruskal" => {
-            let value = str_param(params, "value", "value");
-            let by = parse_list(str_param(params, "by", "group"));
-            let groups = table.groups(value, &by).map_err(|e| e.to_string())?;
-            let slices: Vec<&[f64]> = groups.iter().map(|g| g.values.as_slice()).collect();
-            let res = nonparametric::kruskal_wallis(&slices).map_err(|e| e.to_string())?;
-            Ok(OpOutput::Table(results_table(&[(value.to_string(), res)]).map_err(|e| e.to_string())?))
-        }
-        "garnish:mann_whitney" => {
-            let value = str_param(params, "value", "value");
-            let by = parse_list(str_param(params, "by", "group"));
-            let alternative = parse_alt(str_param(params, "alternative", "two-sided"));
-            let exact = bool_param(params, "exact", false);
-            let groups = table.groups(value, &by).map_err(|e| e.to_string())?;
-            if groups.len() != 2 {
-                return Err(format!("Mann–Whitney needs 2 groups, got {}", groups.len()));
-            }
-            let res = if exact {
-                nonparametric::mann_whitney_exact(&groups[0].values, &groups[1].values, alternative)
-            } else {
-                nonparametric::mann_whitney(&groups[0].values, &groups[1].values, alternative)
-            }
-            .map_err(|e| e.to_string())?;
-            let label = format!("{} vs {}", groups[0].label(), groups[1].label());
-            Ok(OpOutput::Table(results_table(&[(label, res)]).map_err(|e| e.to_string())?))
-        }
-        "garnish:pairwise" => {
-            let value = str_param(params, "value", "value");
-            let by = parse_list(str_param(params, "by", "group"));
-            let test = if bool_param(params, "rank", false) { PairTest::MannWhitney } else { PairTest::Welch };
-            let correction = parse_corr(str_param(params, "correction", "holm"));
-            let out = pairwise_table(table, value, &by, Pairwise { test, correction }).map_err(|e| e.to_string())?;
-            Ok(OpOutput::Table(out))
-        }
-        "garnish:tukey_hsd" => {
-            let value = str_param(params, "value", "value");
-            let by = parse_list(str_param(params, "by", "group"));
-            let out = tukey_hsd_table(table, value, &by).map_err(|e| e.to_string())?;
-            Ok(OpOutput::Table(out))
-        }
-        "garnish:dunn" => {
-            let value = str_param(params, "value", "value");
-            let by = parse_list(str_param(params, "by", "group"));
-            let correction = parse_corr(str_param(params, "correction", "holm"));
-            let out = dunn_table(table, value, &by, correction).map_err(|e| e.to_string())?;
-            Ok(OpOutput::Table(out))
-        }
-        "garnish:shapiro_wilk" => {
-            let value = str_param(params, "value", "value");
-            let vals: Vec<f64> = table.values(value).map_err(|e| e.to_string())?.into_iter().flatten().collect();
-            let res = shapiro_wilk(&vals).map_err(|e| e.to_string())?;
-            Ok(OpOutput::Table(results_table(&[(value.to_string(), res)]).map_err(|e| e.to_string())?))
-        }
-        "garnish:correlation" => {
-            let x_col = str_param(params, "x", "x");
-            let y_col = str_param(params, "y", "y");
-            let method = str_param(params, "method", "pearson");
-            let xv = table.values(x_col).map_err(|e| e.to_string())?;
-            let yv = table.values(y_col).map_err(|e| e.to_string())?;
-            let (xs, ys): (Vec<f64>, Vec<f64>) =
-                xv.into_iter().zip(yv).filter_map(|(a, b)| Some((a?, b?))).unzip();
-            let res = match method {
-                "spearman" => correlation::spearman(&xs, &ys, Alternative::TwoSided),
-                _ => correlation::pearson(&xs, &ys, Alternative::TwoSided, 0.95),
-            }
-            .map_err(|e| e.to_string())?;
-            Ok(OpOutput::Table(
-                results_table(&[(format!("{x_col} vs {y_col}"), res)]).map_err(|e| e.to_string())?,
-            ))
-        }
-        "garnish:pca" => {
-            let cols = parse_list(str_param(params, "columns", ""));
-            let k = i64_param(params, "components", 2).max(1) as usize;
-            let (data, n_rows, n_cols) = extract_matrix(table, &cols)?;
-            let k = k.min(n_cols);
-            // PcaModel expects channel-major [features, samples]
-            let mut feat_major = vec![0.0_f32; n_cols * n_rows];
-            for r in 0..n_rows {
-                for c in 0..n_cols {
-                    feat_major[c * n_rows + r] = data[r * n_cols + c];
-                }
-            }
-            let projected = target
-                .run(DeviceClosure(move |client| {
-                    let model = PcaModel::fit::<f32>(&client, &feat_major, n_cols, n_rows, k);
-                    model.project_cpu(&feat_major, n_cols, n_rows)
-                }))
-                .map_err(|e| e.to_string())?;
-            let mut out_cols = Vec::with_capacity(k);
-            for comp in 0..k {
-                let col: Vec<f64> = (0..n_rows).map(|r| projected[comp * n_rows + r] as f64).collect();
-                out_cols.push((format!("PC{}", comp + 1), ColumnData::F64(col)));
-            }
-            let refs: Vec<(&str, ColumnData)> = out_cols.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
-            Ok(OpOutput::Table(Table::from_columns(refs).map_err(|e| e.to_string())?))
-        }
-        "garnish:kmeans" => {
-            let cols = parse_list(str_param(params, "columns", ""));
-            let k = i64_param(params, "k", 3).max(1) as usize;
-            let seed = i64_param(params, "seed", 0).max(0) as u64;
-            let (data, n_rows, n_cols) = extract_matrix(table, &cols)?;
-            let res = target
-                .run(DeviceClosure(move |client| {
-                    cluster_kmeans(&client, &data, n_rows, n_cols, k, &KMeansOptions { seed, ..Default::default() })
-                }))
-                .map_err(|e| e.to_string())?;
-            let labels: Vec<u64> = res.labels.into_iter().map(|l| l as u64).collect();
-            Ok(OpOutput::Table(
-                Table::from_columns(vec![("cluster", ColumnData::U64(labels))]).map_err(|e| e.to_string())?,
-            ))
-        }
-        "garnish:hdbscan" => {
-            let cols = parse_list(str_param(params, "columns", ""));
-            let min_cluster_size = i64_param(params, "min_cluster_size", 5).max(2) as usize;
-            let (data, n_rows, n_cols) = extract_matrix(table, &cols)?;
-            let labels = target
-                .run(DeviceClosure(move |client| {
-                    cluster_hdbscan(
-                        &client,
-                        &data,
-                        n_rows,
-                        n_cols,
-                        &HdbscanOptions { min_cluster_size, ..Default::default() },
-                    )
-                }))
-                .map_err(|e| e.to_string())?;
-            let labels_f64: Vec<f64> = labels.into_iter().map(|l| l as f64).collect();
-            Ok(OpOutput::Table(
-                Table::from_columns(vec![("cluster", ColumnData::F64(labels_f64))]).map_err(|e| e.to_string())?,
-            ))
-        }
-        "garnish:plot" => {
-            let spec_str = str_param(params, "spec", "");
-            let figure: Figure =
-                serde_json::from_str(spec_str).map_err(|e| format!("invalid figure spec JSON: {e}"))?;
-            let svg = render_svg(&figure, table).map_err(|e| e.to_string())?;
-            Ok(OpOutput::Figure { svg, spec_json: spec_str.to_string() })
-        }
-        other => Err(format!("unknown garnish op `{other}`")),
-    }
+    f: impl FnOnce(garnish_core::compute::cubecl::prelude::Client) -> T,
+) -> Result<T, String> {
+    target.run(DeviceClosure(f)).map_err(|e| e.to_string())
 }

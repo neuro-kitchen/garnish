@@ -1,0 +1,275 @@
+//! Window frame wiring: `kitchen-shell` workspaces, command registry, menus, and keybindings.
+
+use garnish_plot::ThemeName;
+use garnish_viewmodels::{AppViewModel, StatOp};
+use gpui::{AnyWindowHandle, App, AppContext as _, Entity, Window, WindowOptions};
+use kitchen_editor::{CodeEvent, CodeWorkspace};
+use kitchen_shell::{CommandSpec, FileKind, MenuItem, MenuSpec, OpenSpec, Registry, Shell, ShellSpec, WorkspaceSpec};
+use kitchen_ui::icons::standard;
+use serde_json::json;
+
+use crate::screens::{AnalysesScreen, TablesSidePane, WelcomeOverlay};
+use crate::workbench::export_svg;
+use crate::{
+    SharedVm, Workbench, WorkbenchEvent, explore_view, figures_view, palette_view, pipeline_host, settings_view,
+    statistics_view,
+};
+
+/// Binds workspace-scoped keys (including `kitchen-editor`'s `[code]` keybindings).
+pub fn bind_keys(cx: &mut App) {
+    kitchen_editor::keys::bind_keys(cx);
+}
+
+/// File formats accepted by garnish's File → Open… picker.
+pub fn file_kinds() -> Vec<FileKind> {
+    vec![
+        FileKind::new("Table", &["csv", "tsv", "parquet", "ipc", "arrow", "feather", "json", "ndjson"])
+            .icon(standard::FILE_TABLE),
+        FileKind::folder("Zarr", &["zarr"]).icon(standard::FILE_TABLE),
+        FileKind::new("Script", &["py"]).icon(standard::FILE_CODE),
+    ]
+}
+
+fn cmd(id: &'static str, title: &'static str, action: impl Fn(&mut Window, &mut App) + 'static) -> CommandSpec {
+    CommandSpec::new(id, title, gpui::assets::IconName::Dash, action).group("garnish")
+}
+
+/// Opens the full `kitchen-shell` frame window for garnish with `Explore`, `Statistics`, `Figures`,
+/// `Analyses`, `Pipeline`, and `kitchen_editor::CodeWorkspace`, plus Welcome as a dismissible
+/// `Shell` overlay.
+pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (AnyWindowHandle, Entity<Shell>) {
+    let show_welcome_on_start = vm.active_table.is_none();
+    let wb: SharedVm = cx.new(|_| Workbench { vm, busy: false });
+    let mut registry_out = None;
+
+    let (window, shell) = gpui_kit::open_window(options, cx, |window, cx| {
+        let welcome_view = cx.new(|cx| WelcomeOverlay::new(wb.clone(), cx));
+        let palette_modal = cx.new(|cx| palette_view::PaletteCreatorModal::new(wb.clone(), window, cx));
+        let side_drawer = cx.new(|cx| TablesSidePane::new(wb.clone(), cx));
+        let stats_view = cx.new(|cx| statistics_view::StatisticsWorkspace::new(wb.clone(), window, cx));
+        let figures_view = cx.new(|cx| figures_view::FiguresScreen::new(wb.clone(), window, cx));
+        let analyses_view = cx.new(|cx| AnalysesScreen::new(wb.clone(), cx));
+
+        let pipeline_host: std::rc::Rc<dyn kitchen_pipeline::PipelineHost> =
+            std::rc::Rc::new(pipeline_host::GarnishPipeline::new(wb.clone()));
+        let first_pipeline = pipeline_host::GarnishPipeline::starting_pipeline(&wb, cx);
+        let pipeline_view =
+            cx.new(|cx| kitchen_pipeline::PipelineWorkspace::new(pipeline_host, first_pipeline, window, cx));
+
+        let ops_dir = wb.read(cx).vm.ops_dir();
+        let _ = std::fs::create_dir_all(&ops_dir);
+        let types = ["table", "figure", "stats", "model", "clusters"].into_iter().map(String::from).collect();
+        let wb_ctx = wb.clone();
+        let code_view = cx.new(|cx| {
+            CodeWorkspace::new(
+                ops_dir,
+                types,
+                move |cx| {
+                    let vm = &wb_ctx.read(cx).vm;
+                    json!({
+                        "workspace": vm.workspace.display().to_string(),
+                        "table": vm.active_table.as_ref().map(|t| t.name.clone()),
+                        "value_col": vm.selected_value_col,
+                        "group_col": vm.selected_group_col,
+                    })
+                },
+                window,
+                cx,
+            )
+        });
+        let explore_view = cx.new(|cx| explore_view::ExploreWorkspace::new(wb.clone(), window, cx));
+
+        let change = |id: &'static str, title: &'static str, f: fn(&mut AppViewModel)| {
+            let wb = wb.clone();
+            cmd(id, title, move |_, cx| {
+                wb.update(cx, |w, cx| {
+                    f(&mut w.vm);
+                    cx.notify();
+                })
+            })
+        };
+        let run_cmd = |id: &'static str, title: &'static str, op: StatOp| {
+            let wb = wb.clone();
+            cmd(id, title, move |_, cx| Workbench::run(&wb, vec![op], false, cx))
+        };
+        let event = |id: &'static str, title: &'static str, e: WorkbenchEvent| {
+            let wb = wb.clone();
+            cmd(id, title, move |_, cx| wb.update(cx, |_, cx| cx.emit(e)))
+        };
+
+        let registry = Registry::new(vec![
+            event("help.welcome", "Welcome page", WorkbenchEvent::ShowWelcome),
+            change("file.recent.clear", "Clear recent", |vm| vm.opened_paths.clear()),
+            change("file.close", "Close table", |vm| vm.close_table()),
+            {
+                let wb = wb.clone();
+                cmd("file.export", "Export figure as SVG…", move |_, cx| export_svg(&wb, cx))
+            },
+            cmd("edit.undo", "Undo", |_, _| {}),
+            cmd("edit.redo", "Redo", |_, _| {}),
+            change("data.refresh", "Refresh operations", |vm| {
+                let _ = vm.refresh();
+            }),
+            run_cmd("stats.welch_anova", "Welch's ANOVA", StatOp::WelchAnova),
+            run_cmd("stats.describe", "Describe", StatOp::Describe),
+            run_cmd("stats.welch", "Pairwise Welch t-test", StatOp::PairwiseWelch),
+            run_cmd("stats.anova", "One-way ANOVA", StatOp::OneWayAnova),
+            run_cmd("stats.kruskal", "Kruskal–Wallis", StatOp::KruskalWallis),
+            run_cmd("stats.shapiro", "Shapiro–Wilk normality", StatOp::ShapiroWilk),
+            run_cmd("stats.tukey", "Tukey HSD", StatOp::TukeyHsd),
+            change("figure.generate", "Generate figure", |vm| vm.add_generated_figure()),
+            change("figure.theme.nature", "Theme: Nature", |vm| vm.set_figure_theme(ThemeName::Nature)),
+            change("figure.theme.science", "Theme: Science", |vm| vm.set_figure_theme(ThemeName::Science)),
+            change("figure.theme.cell", "Theme: Cell", |vm| vm.set_figure_theme(ThemeName::Cell)),
+            change("figure.theme.minimal", "Theme: Minimal", |vm| vm.set_figure_theme(ThemeName::Minimal)),
+        ]);
+
+        {
+            let r = registry.clone();
+            let weak = code_view.downgrade();
+            code_view.update(cx, |w, _| w.register(&r, weak));
+            let r_sub = registry.clone();
+            cx.subscribe(&code_view, move |ws, ev: &CodeEvent, cx| {
+                if matches!(ev, CodeEvent::ScriptsChanged) {
+                    let weak = ws.downgrade();
+                    ws.update(cx, |w, _| w.register(&r_sub, weak));
+                }
+            })
+            .detach();
+        }
+
+        let menus = |items: Vec<(&'static str, Vec<&'static str>)>| {
+            items
+                .into_iter()
+                .map(|(t, ids)| MenuSpec::new(t, ids.into_iter().map(MenuItem::command).collect()))
+                .collect::<Vec<_>>()
+        };
+
+        let workspaces = vec![
+            WorkspaceSpec::new("explore", "Explore", standard::EXPLORE, explore_view)
+                .hint("Curate tables with Polars ops, quick plots & Code")
+                .menus(menus(vec![("Table", vec!["file.close", "data.refresh"])]))
+                .drawer(side_drawer),
+            WorkspaceSpec::new("statistics", "Statistics", standard::ANALYSIS, stats_view)
+                .hint("Plot, test and model the table")
+                .menus(menus(vec![
+                    (
+                        "Analysis",
+                        vec![
+                            "stats.welch_anova",
+                            "stats.anova",
+                            "stats.kruskal",
+                            "stats.shapiro",
+                            "stats.tukey",
+                        ],
+                    ),
+                    ("Table", vec!["file.close", "data.refresh"]),
+                ])),
+            WorkspaceSpec::new("figures", "Figures", standard::FILE_IMAGE, figures_view)
+                .hint("Gallery & figure container")
+                .menus(menus(vec![
+                    ("Figure", vec!["figure.generate", "file.export"]),
+                    (
+                        "Theme",
+                        vec![
+                            "figure.theme.nature",
+                            "figure.theme.science",
+                            "figure.theme.cell",
+                            "figure.theme.minimal",
+                        ],
+                    ),
+                ])),
+            WorkspaceSpec::new("analyses", "Analyses", standard::CURATION, analyses_view)
+                .hint("Runs, lineage, and saved results"),
+            WorkspaceSpec::pipeline(pipeline_view.clone()).menus(kitchen_pipeline::PipelineWorkspace::menu_specs()),
+            WorkspaceSpec::code(code_view),
+        ];
+
+        let mut spec = ShellSpec::new("garnish", registry.clone(), workspaces);
+        let wb_open = wb.clone();
+        spec.open = Some(OpenSpec::new(file_kinds(), move |path, _, cx| Workbench::open(&wb_open, path, cx)));
+        spec.file_menu = vec![
+            MenuItem::submenu("Open recent", vec![MenuItem::command("file.recent.clear")]),
+            MenuItem::command("file.close"),
+            MenuItem::command("file.export"),
+        ];
+        spec.edit_menu = vec![MenuItem::command("edit.undo"), MenuItem::command("edit.redo")];
+        spec.help_menu = vec![
+            MenuItem::command("help.welcome"),
+            MenuItem::Label(format!("garnish {}", env!("CARGO_PKG_VERSION")).into()),
+        ];
+        spec.settings.push(settings_view::compute_section(wb.clone()));
+        spec.meters = true;
+
+        kitchen_pipeline::PipelineWorkspace::register(pipeline_view.downgrade(), &registry);
+        {
+            let doc = pipeline_view.read(cx).doc().clone();
+            cx.subscribe(&wb, move |_, e: &WorkbenchEvent, cx| {
+                if *e == WorkbenchEvent::TableOpened {
+                    doc.update(cx, |d, cx| {
+                        d.refresh_catalog(cx);
+                        if d.pipeline().sources.is_empty() {
+                            d.edit(cx, |g, _| {
+                                g.pipeline.sources.insert("table".into(), kitchen_contract::Type::new("table"));
+                                Ok(())
+                            });
+                        }
+                    });
+                }
+            })
+            .detach();
+        }
+        registry_out = Some(registry);
+        let shell_entity = cx.new(|cx| Shell::new(spec, window, cx));
+
+        let (shell_w, welcome_w, pal_w) = (shell_entity.downgrade(), welcome_view.clone(), palette_modal.clone());
+        window
+            .subscribe(&wb, cx, move |_, e: &WorkbenchEvent, window, cx| {
+                let e = *e;
+                let welcome = welcome_w.clone();
+                let pal = pal_w.clone();
+                let _ = shell_w.update(cx, |s, cx| match e {
+                    WorkbenchEvent::TableOpened => {
+                        s.set_overlay(None, window, cx);
+                        s.set_workspace("explore", cx);
+                    }
+                    WorkbenchEvent::DismissWelcome => s.set_overlay(None, window, cx),
+                    WorkbenchEvent::ShowWelcome => s.set_overlay(Some(welcome.into()), window, cx),
+                    WorkbenchEvent::OpenPicker => s.open_picker(window, cx),
+                    WorkbenchEvent::ShowData => {
+                        s.set_overlay(None, window, cx);
+                        s.set_workspace("explore", cx);
+                    }
+                    WorkbenchEvent::ShowStatistics => {
+                        s.set_overlay(None, window, cx);
+                        s.set_workspace("statistics", cx);
+                    }
+                    WorkbenchEvent::ShowFigures => {
+                        s.set_overlay(None, window, cx);
+                        s.set_workspace("figures", cx);
+                    }
+                    WorkbenchEvent::ShowCode => {
+                        s.set_overlay(None, window, cx);
+                        s.set_workspace("code", cx);
+                    }
+                    WorkbenchEvent::ClosePalette => s.set_overlay(None, window, cx),
+                    WorkbenchEvent::OpenPaletteCreator => {
+                        s.set_overlay(Some(pal.into()), window, cx);
+                    }
+                });
+            })
+            .detach();
+
+        if show_welcome_on_start {
+            shell_entity.update(cx, |s, cx| s.set_overlay(Some(welcome_view.into()), window, cx));
+        }
+        shell_entity
+    })
+    .expect("failed to open garnish window");
+
+    let registry = registry_out.expect("registry constructed");
+    for bad in registry.bind_keys(None, cx) {
+        eprintln!("key not bound: {bad}");
+    }
+    (window, shell)
+}

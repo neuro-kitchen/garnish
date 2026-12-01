@@ -1436,7 +1436,7 @@ checksum = "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681"
 dependencies = [
  "serde",
  "termcolor",
- "unicode-width 0.2.3",
+ "unicode-width 0.1.14",
 ]
 
 [[package]]
@@ -3439,6 +3439,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tracing",
+ "zarrs",
 ]
 
 [[package]]
@@ -3554,8 +3555,12 @@ dependencies = [
 name = "garnish-viewmodels"
 version = "0.0.1"
 dependencies = [
+ "garnish-core",
+ "garnish-io",
  "garnish-model",
+ "garnish-operations",
  "garnish-plot",
+ "garnish-runtime",
  "kitchen-client",
  "kitchen-contract",
  "serde",
@@ -3569,9 +3574,12 @@ dependencies = [
  "garnish-plot",
  "garnish-viewmodels",
  "gpui-kit",
+ "kitchen-contract",
+ "kitchen-editor",
+ "kitchen-pipeline",
  "kitchen-shell",
  "kitchen-ui",
- "kitchen-views",
+ "serde_json",
 ]
 
 [[package]]
@@ -5716,7 +5724,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 [[package]]
 name = "kitchen-client"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#c72eeaab94f26e9eba2c5e826f3e870e90fda6b8"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
 dependencies = [
  "jiff",
  "kitchen-contract",
@@ -5741,7 +5749,7 @@ dependencies = [
 [[package]]
 name = "kitchen-contract"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#c72eeaab94f26e9eba2c5e826f3e870e90fda6b8"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
 dependencies = [
  "schemars",
  "serde",
@@ -5753,7 +5761,7 @@ dependencies = [
 [[package]]
 name = "kitchen-downloads"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#c72eeaab94f26e9eba2c5e826f3e870e90fda6b8"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
 dependencies = [
  "flate2",
  "serde",
@@ -5764,9 +5772,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "kitchen-editor"
+version = "0.0.10"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
+dependencies = [
+ "anyhow",
+ "gpui-kit",
+ "kitchen-contract",
+ "kitchen-scripts",
+ "kitchen-shell",
+ "kitchen-ui",
+ "lsp-types",
+ "serde_json",
+]
+
+[[package]]
 name = "kitchen-engine"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#c72eeaab94f26e9eba2c5e826f3e870e90fda6b8"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
 dependencies = [
  "kitchen-contract",
  "serde",
@@ -5775,9 +5798,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "kitchen-pipeline"
+version = "0.0.10"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
+dependencies = [
+ "gpui-kit",
+ "kitchen-contract",
+ "kitchen-shell",
+ "kitchen-ui",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "kitchen-scripts"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#c72eeaab94f26e9eba2c5e826f3e870e90fda6b8"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
 dependencies = [
  "kitchen-contract",
  "kitchen-engine",
@@ -5790,7 +5827,7 @@ dependencies = [
 [[package]]
 name = "kitchen-services"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#c72eeaab94f26e9eba2c5e826f3e870e90fda6b8"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
 dependencies = [
  "serde",
  "serde_json",
@@ -5800,7 +5837,7 @@ dependencies = [
 [[package]]
 name = "kitchen-shell"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#c72eeaab94f26e9eba2c5e826f3e870e90fda6b8"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
 dependencies = [
  "gpui-kit",
  "jiff",
@@ -5819,7 +5856,7 @@ dependencies = [
 [[package]]
 name = "kitchen-store"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#c72eeaab94f26e9eba2c5e826f3e870e90fda6b8"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
 dependencies = [
  "kitchen-contract",
  "serde",
@@ -5832,7 +5869,7 @@ dependencies = [
 [[package]]
 name = "kitchen-tools"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#c72eeaab94f26e9eba2c5e826f3e870e90fda6b8"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
 dependencies = [
  "kitchen-contract",
  "kitchen-downloads",
@@ -5843,7 +5880,7 @@ dependencies = [
 [[package]]
 name = "kitchen-ui"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#c72eeaab94f26e9eba2c5e826f3e870e90fda6b8"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
 dependencies = [
  "gpui-kit",
  "jiff",
@@ -5855,7 +5892,7 @@ dependencies = [
 [[package]]
 name = "kitchen-views"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#c72eeaab94f26e9eba2c5e826f3e870e90fda6b8"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
 dependencies = [
  "gpui-kit",
  "image",
@@ -7732,7 +7769,7 @@ dependencies = [
  "combine",
  "downcast-rs 2.0.2",
  "dyn-clone",
- "hashbrown 0.17.2",
+ "hashbrown 0.15.5",
  "hi_sparse_bitset 0.10.1",
  "indexmap",
  "inventory",
@@ -8370,6 +8407,7 @@ dependencies = [
  "polars-utils",
  "rayon",
  "recursive",
+ "serde_json",
  "slotmap",
  "tokio",
  "uuid",

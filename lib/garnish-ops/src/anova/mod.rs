@@ -42,6 +42,65 @@ pub fn one_way(groups: &[&[f64]]) -> OpsResult<TestResult> {
     Ok(result)
 }
 
+/// Welch's one-way ANOVA: whether the means of several groups differ when their variances may
+/// not (Welch 1951). Reports F, its two degrees of freedom (the second fractional), the p-value and
+/// η² (from the ordinary sums of squares). Each group needs at least two values and some spread.
+pub fn welch(groups: &[&[f64]]) -> OpsResult<TestResult> {
+    if groups.len() < 2 {
+        return Err(OpsError::TooFew { op: "Welch's ANOVA (groups)", need: 2, got: groups.len() });
+    }
+    if let Some(small) = groups.iter().position(|g| g.len() < 2) {
+        return Err(OpsError::Parameter {
+            op: "Welch's ANOVA",
+            message: format!("group {small} has fewer than 2 values"),
+        });
+    }
+    let k = groups.len() as f64;
+    let stats: Vec<(f64, f64, f64)> = groups
+        .iter()
+        .map(|g| {
+            let n = g.len() as f64;
+            let m = mean(g);
+            let var = g.iter().map(|v| (v - m).powi(2)).sum::<f64>() / (n - 1.0);
+            (n, m, var)
+        })
+        .collect();
+    if let Some(flat) = stats.iter().position(|s| s.2 <= 0.0) {
+        return Err(OpsError::Parameter {
+            op: "Welch's ANOVA",
+            message: format!("group {flat} has no spread (all values equal)"),
+        });
+    }
+    let w: Vec<f64> = stats.iter().map(|(n, _, v)| n / v).collect();
+    let sw: f64 = w.iter().sum();
+    let mw: f64 = w.iter().zip(&stats).map(|(w, s)| w * s.1).sum::<f64>() / sw;
+    let a: f64 = w.iter().zip(&stats).map(|(w, s)| w * (s.1 - mw).powi(2)).sum::<f64>() / (k - 1.0);
+    let tmp: f64 = w.iter().zip(&stats).map(|(w, s)| (1.0 - w / sw).powi(2) / (s.0 - 1.0)).sum();
+    let b = 1.0 + 2.0 * (k - 2.0) / (k * k - 1.0) * tmp;
+    let f = a / b;
+    let (df1, df2) = (k - 1.0, (k * k - 1.0) / (3.0 * tmp));
+    let mut result = TestResult::new("Welch's ANOVA", "F", f, f_sf(f, df1, df2));
+    result.df = Some(df1);
+    result.df2 = Some(df2);
+    // η² from the ordinary sums of squares: the share of the variance the groups explain
+    let all: Vec<f64> = groups.iter().flat_map(|g| g.iter().copied()).collect();
+    let grand = mean(&all);
+    let between: f64 = stats.iter().map(|(n, m, _)| n * (m - grand).powi(2)).sum();
+    let total: f64 = all.iter().map(|v| (v - grand).powi(2)).sum();
+    if total > 0.0 {
+        result.effect = Some(("η²".into(), between / total));
+    }
+    result.n = groups.iter().map(|g| g.len()).collect();
+    Ok(result)
+}
+
+/// Welch's ANOVA of `value` across the groups of the `by` columns.
+pub fn welch_table(table: &Table, value: &str, by: &[&str]) -> OpsResult<TestResult> {
+    let groups = table.groups(value, by)?;
+    let slices: Vec<&[f64]> = groups.iter().map(|g| g.values.as_slice()).collect();
+    welch(&slices)
+}
+
 /// One-way ANOVA of `value` across the groups of the `by` columns.
 pub fn one_way_table(table: &Table, value: &str, by: &[&str]) -> OpsResult<TestResult> {
     let groups = table.groups(value, by)?;
@@ -173,9 +232,7 @@ pub fn repeated_measures(subjects: &[&[f64]]) -> OpsResult<(TestResult, f64)> {
     }
     let grand: f64 = subjects.iter().flat_map(|r| r.iter()).sum::<f64>() / (n * k) as f64;
     let subj_means: Vec<f64> = subjects.iter().map(|r| mean(r)).collect();
-    let cond_means: Vec<f64> = (0..k)
-        .map(|c| subjects.iter().map(|r| r[c]).sum::<f64>() / n as f64)
-        .collect();
+    let cond_means: Vec<f64> = (0..k).map(|c| subjects.iter().map(|r| r[c]).sum::<f64>() / n as f64).collect();
 
     let ss_cond: f64 = cond_means.iter().map(|&cm| n as f64 * (cm - grand).powi(2)).sum();
     let mut ss_err = 0.0;
@@ -218,4 +275,25 @@ pub fn repeated_measures(subjects: &[&[f64]]) -> OpsResult<(TestResult, f64)> {
     res.effect = Some(("partial η²".into(), ss_cond / (ss_cond + ss_err)));
     res.n = vec![n, k];
     Ok((res, gg_epsilon))
+}
+
+#[cfg(test)]
+mod welch_tests {
+    use super::*;
+
+    #[test]
+    fn welch_anova_of_two_groups_is_welch_t_squared() {
+        let a = [5.1, 4.9, 6.2, 5.8, 6.0, 5.5, 5.3];
+        let b = [6.9, 7.4, 8.8, 7.1, 9.3, 6.5, 8.0, 7.7];
+        let w = welch(&[&a, &b]).unwrap();
+        let t = crate::ttest::two_sample(&a, &b, false, crate::ttest::TTest::default()).unwrap();
+        assert!((w.statistic - t.statistic.powi(2)).abs() < 1e-9, "{} vs {}", w.statistic, t.statistic.powi(2));
+        assert!((w.p_value - t.p_value).abs() < 1e-9);
+        assert!((w.df2.unwrap() - t.df.unwrap()).abs() < 1e-9);
+        let c = [12.0, 3.0, 9.5, 15.2, 1.1, 7.7];
+        let w3 = welch(&[&a, &b, &c]).unwrap();
+        let o3 = one_way(&[&a, &b, &c]).unwrap();
+        assert!(w3.df2.unwrap() < o3.df2.unwrap());
+        assert!(w3.statistic.is_finite() && w3.p_value > 0.0 && w3.p_value < 1.0);
+    }
 }

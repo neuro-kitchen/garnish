@@ -116,6 +116,22 @@ impl Table {
         Ok(Self::new(DataFrame::new(height, columns).map_err(table_error)?))
     }
 
+    /// This table with `other`'s columns added (same height; a column of the same name is
+    /// replaced). Roles and units of both are kept. Used for derived columns: PCA scores, cluster
+    /// labels, residuals.
+    pub fn with_columns_of(&self, other: &Table) -> CoreResult<Table> {
+        if other.height() != self.height() {
+            return Err(CoreError::Table(format!("{} rows cannot join a table of {}", other.height(), self.height())));
+        }
+        let mut frame = self.frame.clone();
+        for c in other.frame.columns() {
+            frame.with_column(c.clone()).map_err(table_error)?;
+        }
+        let mut meta = self.meta.clone();
+        meta.extend(other.meta.clone());
+        Ok(Table { frame, meta })
+    }
+
     /// The data frame, for what the accessors do not cover.
     pub fn frame(&self) -> &DataFrame {
         &self.frame
@@ -169,6 +185,11 @@ impl Table {
         self.frame
             .column(column)
             .map_err(|_| CoreError::Table(format!("no column {column:?} (the table has {})", self.names().join(", "))))
+    }
+
+    /// Whether a column holds numbers (by its type: text that would parse as numbers is text).
+    pub fn is_numeric(&self, column: &str) -> bool {
+        self.column(column).is_ok_and(|c| c.dtype().is_primitive_numeric())
     }
 
     /// A column as numbers (`None`: missing, or not a number).

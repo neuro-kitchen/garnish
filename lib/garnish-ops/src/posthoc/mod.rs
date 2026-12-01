@@ -114,11 +114,8 @@ pub fn tukey_hsd(groups: &[(&str, &[f64])]) -> OpsResult<Vec<(String, TestResult
     }
     let df = (total_n - k) as f64;
     let means: Vec<f64> = groups.iter().map(|(_, g)| mean(g)).collect();
-    let ss_within: f64 = groups
-        .iter()
-        .zip(&means)
-        .map(|((_, g), &m)| g.iter().map(|v| (v - m).powi(2)).sum::<f64>())
-        .sum();
+    let ss_within: f64 =
+        groups.iter().zip(&means).map(|((_, g), &m)| g.iter().map(|v| (v - m).powi(2)).sum::<f64>()).sum();
     let mse = ss_within / df;
 
     let mut out = Vec::with_capacity(k * (k - 1) / 2);

@@ -11,7 +11,11 @@ repository.workspace = true
 [dependencies]
 gpui-kit.workspace = true
 kitchen-ui.workspace = true
-kitchen-views.workspace = true
+kitchen-editor.workspace = true
 kitchen-shell.workspace = true
-garnish-plot.workspace = true
+# The Pipeline workspace every app shares
+kitchen-pipeline.workspace = true
+kitchen-contract.workspace = true
+garnish-plot = { workspace = true, features = ["png"] }
 garnish-viewmodels.workspace = true
+serde_json.workspace = true
