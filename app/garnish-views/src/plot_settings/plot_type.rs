@@ -9,7 +9,7 @@ use gpui::{
 };
 use kitchen_ui::theme::{self, color};
 
-use super::{PlotSettingsPanel, card_heading, quiet_pill, section_box};
+use super::{PlotSettingsPanel, card_heading, section_box};
 use crate::plot_icons;
 
 impl PlotSettingsPanel {
@@ -18,22 +18,51 @@ impl PlotSettingsPanel {
         let current_kind = view.kind;
         let active_group = self.active_group;
 
-        // Quiet neutral family chips (Paprika reserved for active plot tile only)
-        let family_chips = h_flex().flex_wrap().gap(px(3.0)).children(PlotGroup::ALL.into_iter().map(|group| {
+        // Tidy 2×3 family pill grid (no redundant corner label)
+        let fam_btn = |group: PlotGroup| {
             let active = group == active_group;
             let me = cx.entity().downgrade();
-            quiet_pill(
-                format!("ps-fam-{id}-{}", group.label()),
-                group.label(),
-                active,
-                move |_, cx| {
+            div()
+                .id(SharedString::from(format!("ps-fam-{id}-{}", group.label())))
+                .flex_1()
+                .py(px(5.0))
+                .px(px(6.0))
+                .rounded(px(theme::RADIUS_SM))
+                .bg(if active { color::control() } else { color::raised() })
+                .text_center()
+                .truncate()
+                .text_xs()
+                .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+                .text_color(if active { color::text() } else { color::text_muted() })
+                .cursor_pointer()
+                .hover(|d| d.bg(color::hover()))
+                .on_click(move |_, _, cx| {
                     let _ = me.update(cx, |this, cx| {
                         this.active_group = group;
                         cx.notify();
                     });
-                },
+                })
+                .child(group.label())
+        };
+        let family_grid = v_flex()
+            .w_full()
+            .gap(px(4.0))
+            .child(
+                h_flex()
+                    .w_full()
+                    .gap(px(4.0))
+                    .child(fam_btn(PlotGroup::Distribution))
+                    .child(fam_btn(PlotGroup::Correlation))
+                    .child(fam_btn(PlotGroup::Ranking)),
             )
-        }));
+            .child(
+                h_flex()
+                    .w_full()
+                    .gap(px(4.0))
+                    .child(fam_btn(PlotGroup::PartOfWhole))
+                    .child(fam_btn(PlotGroup::Evolution))
+                    .child(fam_btn(PlotGroup::Flow)),
+            );
 
         let plots = active_group.plots();
         let grid = h_flex().flex_wrap().gap(px(6.0)).children(plots.into_iter().map(|kind| {
@@ -43,7 +72,7 @@ impl PlotSettingsPanel {
             let hint = kind.hint();
             v_flex()
                 .id(SharedString::from(format!("ps-kind-{id}-{}", kind.label())))
-                .w(px(82.0))
+                .w(px(90.0))
                 .px(px(6.0))
                 .py(px(8.0))
                 .gap(px(5.0))
@@ -81,15 +110,8 @@ impl PlotSettingsPanel {
         }));
 
         section_box(false)
-            .child(
-                h_flex()
-                    .w_full()
-                    .items_center()
-                    .justify_between()
-                    .child(card_heading("Plot type"))
-                    .child(div().text_xs().text_color(color::text_muted()).child(active_group.label())),
-            )
-            .child(family_chips)
+            .child(card_heading("Plot type"))
+            .child(family_grid)
             .child(grid)
             .into_any_element()
     }

@@ -4,7 +4,7 @@
 //! Tick angle (0° / 30° / 45° / 90°), Tick marks (Out / In / None), and quiet neutral segmented tracks.
 
 use garnish_plot::TickDirection;
-use garnish_viewmodels::session::StatViewDoc;
+use garnish_viewmodels::session::{BracketStyle, StatViewDoc};
 use gpui::assets::IconName;
 use gpui::component::button::{Button, ButtonVariants as _};
 use gpui::component::checkbox::Checkbox;
@@ -34,7 +34,7 @@ impl PlotSettingsPanel {
 
         let mut card = section_box(true).child(header);
         if open {
-            let (wb_ci, wb_pts) = (self.wb.clone(), self.wb.clone());
+            let (wb_ci, wb_pts, wb_brk) = (self.wb.clone(), self.wb.clone(), self.wb.clone());
             let mut row = h_flex().flex_wrap().gap(px(theme::MD));
             if view.kind.supports_ci() {
                 row = row.child(
@@ -51,20 +51,51 @@ impl PlotSettingsPanel {
                 );
             }
             if view.kind.by_groups() {
-                row = row.child(
-                    Checkbox::new(SharedString::from(format!("ps-pts-{id}")))
-                        .checked(view.show_points)
-                        .label("Every point")
-                        .on_click(move |v: &bool, _, cx| {
-                            let v = *v;
-                            wb_pts.update(cx, |w, cx| {
-                                w.vm.edit_view(id, move |d| d.show_points = v);
-                                cx.notify();
-                            });
-                        }),
-                );
+                row = row
+                    .child(
+                        Checkbox::new(SharedString::from(format!("ps-pts-{id}")))
+                            .checked(view.show_points)
+                            .label("Every point")
+                            .on_click(move |v: &bool, _, cx| {
+                                let v = *v;
+                                wb_pts.update(cx, |w, cx| {
+                                    w.vm.edit_view(id, move |d| d.show_points = v);
+                                    cx.notify();
+                                });
+                            }),
+                    )
+                    .child(
+                        Checkbox::new(SharedString::from(format!("ps-brk-{id}")))
+                            .checked(view.draw_overlay)
+                            .label("p-value brackets")
+                            .on_click(move |v: &bool, _, cx| {
+                                let v = *v;
+                                wb_brk.update(cx, |w, cx| {
+                                    w.vm.edit_view(id, move |d| d.draw_overlay = v);
+                                    cx.notify();
+                                });
+                            }),
+                    );
             }
             card = card.child(row);
+            if view.kind.by_groups() && view.draw_overlay {
+                let wb_s1 = self.wb.clone();
+                let wb_s2 = self.wb.clone();
+                let fmt_track = seg_track()
+                    .child(seg_item(format!("ps-bs-st-{id}"), "Stars (*)", view.bracket_style == BracketStyle::Stars, move |_, cx| {
+                        wb_s1.update(cx, |w, cx| {
+                            w.vm.edit_view(id, |d| d.bracket_style = BracketStyle::Stars);
+                            cx.notify();
+                        });
+                    }))
+                    .child(seg_item(format!("ps-bs-ex-{id}"), "Exact p", view.bracket_style == BracketStyle::ExactP, move |_, cx| {
+                        wb_s2.update(cx, |w, cx| {
+                            w.vm.edit_view(id, |d| d.bracket_style = BracketStyle::ExactP);
+                            cx.notify();
+                        });
+                    }));
+                card = card.child(field_row("Bracket text", fmt_track.into_any_element()));
+            }
         }
 
         Some(card.into_any_element())

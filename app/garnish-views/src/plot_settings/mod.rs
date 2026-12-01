@@ -27,6 +27,7 @@ pub struct PlotSettingsPanel {
     /// When true (Figures), plots attached to a Statistics analysis lock plot type & Y/X variables
     /// so styling never invalidates the statistical test.
     pub(super) lock_stats_data: bool,
+    pub(super) palette_open: bool,
     pub(super) overlays_open: bool,
     pub(super) appearance_open: bool,
     _sub: Subscription,
@@ -63,6 +64,7 @@ impl PlotSettingsPanel {
             active_group,
             last_view_id,
             lock_stats_data,
+            palette_open: false,
             overlays_open: true,
             appearance_open: lock_stats_data,
             _sub: sub,
@@ -87,28 +89,6 @@ pub(super) fn card_heading(title: &'static str) -> gpui::Div {
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(color::text())
         .child(title)
-}
-
-/// Quiet neutral pill for secondary family tabs (no loud orange border).
-pub(super) fn quiet_pill(
-    id: impl Into<SharedString>,
-    label: impl Into<SharedString>,
-    active: bool,
-    on_click: impl Fn(&mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    div()
-        .id(id.into())
-        .px(px(8.0))
-        .py(px(4.0))
-        .rounded(px(99.0))
-        .bg(if active { color::control() } else { gpui::transparent_black() })
-        .text_xs()
-        .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
-        .text_color(if active { color::text() } else { color::text_muted() })
-        .cursor_pointer()
-        .hover(|d| d.bg(color::hover()))
-        .on_click(move |_, window, cx| on_click(window, cx))
-        .child(label.into())
 }
 
 /// Quiet M3 Expressive segmented control track (`surface` track + elevated active pill).
