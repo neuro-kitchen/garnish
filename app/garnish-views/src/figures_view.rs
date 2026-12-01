@@ -1,6 +1,10 @@
 //! Figures publication studio: 3-column stretched layout matching the approved prototype:
 //! Left gallery (`+ New`) | Center artboard + collapsible tabbed bottom panel | Right publication inspector.
 
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
+
 use garnish_plot::ThemeName;
 use garnish_viewmodels::SavedFigure;
 use gpui::assets::IconName;
@@ -11,8 +15,8 @@ use gpui::component::dock::Panel;
 use gpui::component::{Sizable as _, h_flex, v_flex};
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
-    px,
+    IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
+    StyledImage as _, Window, div, px,
 };
 use kitchen_shell::container::{self, Arrangement};
 use kitchen_ui::theme::{self, color};
@@ -110,19 +114,15 @@ fn chip(
         .child(label.into())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum FigRightTab {
-    Global,
-    Settings,
-}
-
 /// Figures publication workspace.
 pub struct FiguresScreen {
     vm: SharedVm,
     dock: Entity<DockArea>,
     panels: Vec<Entity<FigurePanel>>,
     plot_settings: Entity<crate::plot_settings::PlotSettingsPanel>,
-    right_tab: Option<FigRightTab>,
+    /// Cached rasterized PNG thumbnails per figure id (`(scene_hash, Image)`), so text never overflows.
+    thumbs: HashMap<usize, (u64, Arc<gpui::Image>)>,
+    settings_open: bool,
     arrangement: Arrangement,
     width: JournalWidth,
     bottom_open: bool,
@@ -144,7 +144,8 @@ impl FiguresScreen {
             dock,
             panels: Vec::new(),
             plot_settings,
-            right_tab: Some(FigRightTab::Global),
+            thumbs: HashMap::new(),
+            settings_open: true,
             arrangement: Arrangement::Horizontal,
             width: JournalWidth::OneCol,
             bottom_open: true,
@@ -152,6 +153,25 @@ impl FiguresScreen {
         };
         screen.sync_initial_figure(window, cx);
         screen
+    }
+
+    fn thumb_for(&mut self, fig: &SavedFigure) -> Option<Arc<gpui::Image>> {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        fig.scene.background.hash(&mut h);
+        fig.scene.font_family.hash(&mut h);
+        fig.scene.shapes.len().hash(&mut h);
+        fig.subtitle.hash(&mut h);
+        let key = h.finish();
+        if let Some((cached_key, img)) = self.thumbs.get(&fig.id)
+            && *cached_key == key
+        {
+            return Some(img.clone());
+        }
+        let svg = garnish_plot::svg::to_svg(&fig.scene, None);
+        let png = garnish_plot::export::svg_to_png(&svg, 0.5).ok()?;
+        let img = Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png));
+        self.thumbs.insert(fig.id, (key, img.clone()));
+        Some(img)
     }
 
     fn sync_panel_scenes(&mut self, cx: &mut Context<Self>) {
@@ -206,13 +226,18 @@ impl Render for FiguresScreen {
         self.sync_initial_figure(window, cx);
         let vm_ref = &self.vm.read(cx).vm;
 
-        // ---- Left Gallery Column (full height) ----
-        let gallery_cards: Vec<_> = vm_ref
-            .figures
+        // ---- Left Gallery Column (rasterized PNG thumbnails — zero text overflow!) ----
+        let figures_snapshot = vm_ref.figures.clone();
+        let gallery_cards: Vec<_> = figures_snapshot
             .iter()
             .map(|fig| {
                 let fig_clone = fig.clone();
                 let in_dock = self.panels.iter().any(|p| p.read(cx).figure_id == fig.id);
+                let thumb = self.thumb_for(fig);
+                let preview: gpui::AnyElement = match thumb {
+                    Some(img) => gpui::img(img).w_full().h_full().object_fit(gpui::ObjectFit::Contain).into_any_element(),
+                    None => plot_canvas::mini_canvas(&fig.scene).into_any_element(),
+                };
                 v_flex()
                     .id(SharedString::from(format!("fig-gallery-{}", fig.id)))
                     .gap(px(theme::XS))
@@ -228,17 +253,18 @@ impl Render for FiguresScreen {
                     .child(
                         div()
                             .w_full()
-                            .h(px(108.0))
+                            .h(px(112.0))
                             .rounded(px(theme::RADIUS_SM))
                             .overflow_hidden()
                             .border_1()
                             .border_color(color::border())
-                            .child(plot_canvas::scene_canvas(&fig.scene)),
+                            .child(preview),
                     )
                     .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).truncate().child(fig.title.clone()))
                     .child(div().text_xs().text_color(color::text_muted()).truncate().child(fig.subtitle.clone()))
             })
             .collect();
+        let vm_ref = &self.vm.read(cx).vm;
 
         let left_gallery = v_flex()
             .w(px(238.0))
@@ -490,26 +516,10 @@ impl Render for FiguresScreen {
             })
         });
 
-        let right_inspector = self.right_tab.map(|tab| {
-            let (kicker, title, body): (&'static str, &'static str, gpui::AnyElement) = match tab {
-                FigRightTab::Global => (
-                    "FIGURE · GLOBAL",
-                    "Journal sheet & layout",
-                    v_flex()
-                        .gap(px(14.0))
-                        .child(v_flex().gap(px(6.0)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Journal width")).child(h_flex().flex_wrap().gap(px(4.0)).children(width_chips)))
-                        .child(v_flex().pt(px(12.0)).gap(px(6.0)).border_t_1().border_color(color::border()).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Journal style")).child(h_flex().flex_wrap().gap(px(4.0)).children(theme_chips)))
-                        .child(v_flex().pt(px(12.0)).gap(px(6.0)).border_t_1().border_color(color::border()).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Arrange panels")).child(h_flex().flex_wrap().gap(px(4.0)).children(arr_chips)))
-                        .into_any_element(),
-                ),
-                FigRightTab::Settings => (
-                    "VIEW SETTINGS",
-                    "Selected plot",
-                    self.plot_settings.clone().into_any_element(),
-                ),
-            };
+        // ---- Merged Single Settings Panel (Journal sheet + Selected plot) ----
+        let right_inspector = self.settings_open.then(|| {
             v_flex()
-                .w(px(320.0))
+                .w(px(332.0))
                 .h_full()
                 .flex_none()
                 .min_h_0()
@@ -524,40 +534,47 @@ impl Render for FiguresScreen {
                         .py(px(10.0))
                         .border_b_1()
                         .border_color(color::border())
-                        .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child(kicker))
-                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child(title)),
+                        .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("SETTINGS"))
+                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Figure & selected plot")),
                 )
-                .child(div().id("fig-right-scroll").flex_1().min_h_0().overflow_y_scroll().p(px(14.0)).child(body))
+                .child(
+                    div().id("fig-right-scroll").flex_1().min_h_0().overflow_y_scroll().p(px(14.0)).child(
+                        v_flex()
+                            .w_full()
+                            .gap(px(14.0))
+                            .child(
+                                v_flex()
+                                    .gap(px(10.0))
+                                    .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Journal sheet"))
+                                    .child(v_flex().gap(px(4.0)).child(div().text_xs().text_color(color::text_muted()).child("Width")).child(h_flex().flex_wrap().gap(px(4.0)).children(width_chips)))
+                                    .child(v_flex().gap(px(4.0)).child(div().text_xs().text_color(color::text_muted()).child("Style")).child(h_flex().flex_wrap().gap(px(4.0)).children(theme_chips)))
+                                    .child(v_flex().gap(px(4.0)).child(div().text_xs().text_color(color::text_muted()).child("Arrange")).child(h_flex().flex_wrap().gap(px(4.0)).children(arr_chips))),
+                            )
+                            .child(
+                                v_flex()
+                                    .pt(px(12.0))
+                                    .border_t_1()
+                                    .border_color(color::border())
+                                    .child(self.plot_settings.clone()),
+                            ),
+                    ),
+                )
         });
 
         // ---- Kitchen Floating Rounded Right Icon Rail ----
-        let me_rg = cx.entity().downgrade();
         let me_rs = cx.entity().downgrade();
-        let right_rail = crate::ui::kitchen_rail()
-            .child(crate::ui::kitchen_rail_btn(
-                "fig-rail-global",
-                IconName::SlidersHorizontal,
-                "Figure (Global settings)",
-                self.right_tab == Some(FigRightTab::Global),
-                move |_, cx| {
-                    let _ = me_rg.update(cx, |this, cx| {
-                        this.right_tab = if this.right_tab == Some(FigRightTab::Global) { None } else { Some(FigRightTab::Global) };
-                        cx.notify();
-                    });
-                },
-            ))
-            .child(crate::ui::kitchen_rail_btn(
-                "fig-rail-plot",
-                IconName::Palette,
-                "View settings (Plot appearance & palette)",
-                self.right_tab == Some(FigRightTab::Settings),
-                move |_, cx| {
-                    let _ = me_rs.update(cx, |this, cx| {
-                        this.right_tab = if this.right_tab == Some(FigRightTab::Settings) { None } else { Some(FigRightTab::Settings) };
-                        cx.notify();
-                    });
-                },
-            ));
+        let right_rail = crate::ui::kitchen_rail().child(crate::ui::kitchen_rail_btn(
+            "fig-rail-settings",
+            IconName::SlidersHorizontal,
+            "Figure & plot settings",
+            self.settings_open,
+            move |_, cx| {
+                let _ = me_rs.update(cx, |this, cx| {
+                    this.settings_open = !this.settings_open;
+                    cx.notify();
+                });
+            },
+        ));
 
         // Floating rounded Kitchen shell layout
         div()
