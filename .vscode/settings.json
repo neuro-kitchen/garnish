@@ -52,11 +52,11 @@
   // ---- Python (uv environment at .venv, ruff, pytest) ----
   "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
   "python.terminal.activateEnvironment": true,
-  "python.analysis.extraPaths": ["bindings/python/python"],
+  "python.analysis.extraPaths": ["packages/python/python"],
   "python.analysis.typeCheckingMode": "basic",
   "python.testing.pytestEnabled": true,
   "python.testing.unittestEnabled": false,
-  "python.testing.pytestArgs": ["bindings/python/tests"],
+  "python.testing.pytestArgs": ["packages/python/tests"],
   "[python]": {
     "editor.defaultFormatter": "charliermarsh.ruff",
     "editor.codeActionsOnSave": {

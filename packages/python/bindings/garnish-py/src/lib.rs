@@ -15,10 +15,13 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
 pyo3_stub_gen::module_variable!("garnish._native", "__version__", String, env!("CARGO_PKG_VERSION").to_string());
 
-/// Stub information for `src/bin/stub_gen.rs`, read from `bindings/python/pyproject.toml` (one
-/// level above this crate: module name, Python source folder).
+/// Stub information for `src/bin/stub_gen.rs`, read from `packages/python/pyproject.toml` (two
+/// levels above this crate: module name, Python source folder).
 pub fn stub_info() -> pyo3_stub_gen::Result<pyo3_stub_gen::StubInfo> {
     let manifest_dir: &std::path::Path = env!("CARGO_MANIFEST_DIR").as_ref();
-    let project = manifest_dir.parent().expect("garnish-py sits in bindings/python");
+    let project = manifest_dir
+        .parent()
+        .and_then(std::path::Path::parent)
+        .expect("garnish-py sits in packages/python/bindings");
     pyo3_stub_gen::StubInfo::from_pyproject_toml(project.join("pyproject.toml"))
 }

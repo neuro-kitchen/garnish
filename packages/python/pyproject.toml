@@ -18,7 +18,7 @@ dependencies = ["numpy>=2.2"]
 Repository = "https://github.com/neuro-kitchen/garnish"
 
 [tool.maturin]
-manifest-path = "garnish-py/Cargo.toml"
+manifest-path = "bindings/garnish-py/Cargo.toml"
 module-name = "garnish._native"
 python-source = "python"
 features = ["extension-module"]

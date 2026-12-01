@@ -50,7 +50,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The runtimes, for a project that computes on the GPU (kitchen.toml `gpu`). HIP (AMD):
+          # The runtimes, for a project that computes on the GPU (garnish.toml `gpu`). HIP (AMD):
           # Linux only in cubecl-hip; no CUDA on macOS
           - { os: ubuntu-latest, target: x86_64, runtimes: "wgpu,cuda,hip,cpu" }
           - { os: windows-latest, target: x64, runtimes: "wgpu,cuda,cpu" }
@@ -64,14 +64,14 @@ jobs:
         id: features
         shell: bash
         run: |
-          if grep -qE '^gpu *= *false' kitchen.toml; then
+          if grep -qE '^gpu *= *false' garnish.toml; then
             echo "list=extension-module" >> "$GITHUB_OUTPUT"
           else
             echo "list=extension-module,${{ matrix.runtimes }}" >> "$GITHUB_OUTPUT"
           fi
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
-          working-directory: bindings/python
+          working-directory: packages/python
           target: ${{ matrix.target }}
           # 2_34: CubeCL's CPU runtime downloads a prebuilt LLVM that needs glibc >= 2.34
           manylinux: "2_34"
@@ -79,7 +79,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wheel-${{ matrix.os }}
-          path: bindings/python/dist
+          path: packages/python/dist
 
   sdist:
     name: Source distribution
@@ -89,13 +89,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
-          working-directory: bindings/python
+          working-directory: packages/python
           command: sdist
           args: --out dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sdist
-          path: bindings/python/dist
+          path: packages/python/dist
 
   publish-crates:
     name: Publish to crates.io

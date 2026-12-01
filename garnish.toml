@@ -1,0 +1,65 @@
+# garnish's layout, as data: `cargo xtask check-layers` checks it in CI. The format is
+# dsp-kitchen's and lucem's (kitchen.toml before): licences per crate, the one build, the places
+# and their rules, exceptions with why.
+
+[project]
+name = "garnish"
+prefix = "garnish"
+env_prefix = "GARNISH"
+gpu = true
+domain = "plot"
+license = "MIT OR Apache-2.0"
+
+# The one build (`cargo xtask build`, `cargo xtask test`): one profile, so the build and the tests
+# share what they compiled
+[build]
+profile = "validate"
+# Built by their own tools, not by `cargo build --workspace`: the Python extension (maturin) and
+# the desktop GUI binary (built in its own GUI stage)
+exclude = ["garnish-py", "garnish-views", "garnish-app"]
+
+# Where each crate sits, and what it may depend on, follow from its folder:
+#
+#   packages/<package>/<part>/   libraries, never a screen or a main()
+#   apps/<app>/                  how people use the packages (cli, desktop)
+#   xtask/                       never published: no rule
+#
+# 1. packages → packages: a package sees itself and the packages before it in `packages`; inside
+#    one, a part sees itself and the parts before it in `parts`. A package never knows an app.
+# 2. apps → packages and their own crates; never another app.
+# Outside crates each place may not reach are refused by name prefix (`forbid`, unless `allow`).
+[layout]
+packages = ["garnish", "python"]
+parts = ["lib", "domain", "bindings"]
+
+# packages/garnish/lib: pure algorithms, tables, formats and plotting (kitchen-compute only)
+[places.lib]
+forbid = ["kitchen-", "gpui"]
+allow = ["kitchen-compute"]
+
+# packages/garnish/domain: garnish described to kitchen's contract and run on its runtime (no GPUI)
+[places.domain]
+forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views"]
+
+# packages/python/bindings: the Python extension and its binding crates
+[places.bindings]
+forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views"]
+
+# apps/desktop/viewmodels: headless-testable state and commands over kitchen-client (no GPUI)
+[crates.garnish-viewmodels]
+forbid = ["gpui", "kitchen-ui", "kitchen-views", "kitchen-engine", "kitchen-store"]
+
+# apps/desktop/views: GPUI drawing on kitchen-ui, views and shell; never the runtime
+[crates.garnish-views]
+forbid = ["kitchen-client", "kitchen-engine", "kitchen-store", "garnish-runtime"]
+
+[rules]
+# Dependencies against the rules that exist today, each with why and the step that drops it; the
+# check fails if one is added without being listed here, or if one listed no longer happens.
+exceptions = []
+
+# Polars comes only through garnish-core (`garnish_core::polars`, the `Table` accessors)
+[[rules.only]]
+crate = "polars"
+allowed_in = ["garnish-core"]
+instead = "garnish-core"

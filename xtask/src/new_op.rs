@@ -1,5 +1,5 @@
 //! `cargo xtask new-op <name>`: a new operation in `<px>-ops`, laid out as every operation is.
-//! With a GPU (kitchen.toml `gpu = true`):
+//! With a GPU (garnish.toml `gpu = true`):
 //!
 //! - `src/<name>/mod.rs`: the launcher (`execute_<name>`), host side: sizes, geometry, launch;
 //! - `src/<name>/kernels.rs`: the `#[cube]` kernel, beside the code that launches it;
@@ -13,20 +13,17 @@
 
 use std::path::Path;
 
-use crate::TaskResult;
-use crate::config::Kitchen;
+type TaskResult = Result<(), String>;
 
 const MARKER: &str = "// xtask new-op";
 
-pub fn create(root: &Path, name: &str) -> TaskResult {
+pub fn create(root: &Path, name: &str, px: &str, gpu: bool) -> TaskResult {
     let valid = name.chars().next().is_some_and(|c| c.is_ascii_lowercase())
         && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
     if !valid {
         return Err(format!("`{name}`: an operation name is snake_case (lowercase letters, digits, _)"));
     }
-    let config = Kitchen::load(root)?;
-    let px = &config.project.prefix;
-    let ops = root.join("lib").join(format!("{px}-ops"));
+    let ops = root.join("packages").join(px).join("lib").join(format!("{px}-ops"));
     let module = ops.join("src").join(name);
     if module.exists() {
         return Err(format!("{} exists already", module.display()));
@@ -34,7 +31,7 @@ pub fn create(root: &Path, name: &str) -> TaskResult {
 
     let fill = |text: &str| text.replace("__px__", px).replace("__op__", name);
     let test = ops.join("tests").join("it").join(format!("{name}.rs"));
-    if config.project.gpu {
+    if gpu {
         write(&module.join("mod.rs"), &fill(LAUNCHER))?;
         write(&module.join("kernels.rs"), &fill(KERNEL))?;
         write(&test, &fill(TEST))?;
@@ -44,7 +41,7 @@ pub fn create(root: &Path, name: &str) -> TaskResult {
     }
     register(&ops.join("src").join("lib.rs"), &format!("pub mod {name};"))?;
     register(&ops.join("tests").join("it").join("main.rs"), &format!("mod {name};"))?;
-    let what = if config.project.gpu { "the kernel" } else { "the operation" };
+    let what = if gpu { "the kernel" } else { "the operation" };
     eprintln!(
         "xtask: added {px}_ops::{name} (src/{name}/, tests/it/{name}.rs): write {what}, then `cargo xtask test -- {name}::`"
     );
