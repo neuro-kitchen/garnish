@@ -60,18 +60,18 @@ garnish-views = { path = "apps/desktop/views", version = "0.0.1" }
 garnish-py-core = { path = "packages/python/bindings/garnish-py-core", default-features = false }
 garnish-py-plot = { path = "packages/python/bindings/garnish-py-plot", default-features = false }
 
-# ---- Kitchen shared contract, runtime and interface (versions/v0.0.11) ----
-kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+# ---- Kitchen shared contract, runtime and interface (versions/v0.0.13 until it is tagged) ----
+kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
+kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
+kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
+kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
+kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
 
 # ---- Compute layer (decision 0018): CubeCL pinned through kitchen-compute ----
-kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.1", default-features = false }
+kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.2", version = "0.0.2", default-features = false }
 # Kernel crates name cubecl directly for `#[cube]`; version matches kitchen-compute's pin
 cubecl = { version = "0.11.4", default-features = false, features = ["std", "stdlib", "persistence"] }
 cubek-matmul = "0.3.1"
