@@ -9,7 +9,7 @@ use kitchen_ui::icons::standard;
 use serde_json::json;
 
 use crate::screens::{AnalysesScreen, TablesSidePane, WelcomeOverlay};
-use crate::workbench::export_figure;
+use crate::workbench::{export_figure, open_session, save_session, save_table};
 use crate::{
     SharedVm, Workbench, WorkbenchEvent, explore_view, figures_view, palette_view, pipeline_host, settings_view,
     statistics_view,
@@ -114,6 +114,18 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
                 let wb = wb.clone();
                 cmd("file.export", "Export figure…", move |_, cx| export_figure(&wb, cx))
             },
+            {
+                let wb = wb.clone();
+                cmd("table.save", "Save table as new file…", move |_, cx| save_table(&wb, cx))
+            },
+            {
+                let wb = wb.clone();
+                cmd("session.open", "Open session…", move |_, cx| open_session(&wb, cx))
+            },
+            {
+                let wb = wb.clone();
+                cmd("session.save", "Save session…", move |_, cx| save_session(&wb, cx))
+            },
             cmd("edit.undo", "Undo", |_, _| {}),
             cmd("edit.redo", "Redo", |_, _| {}),
             change("data.refresh", "Refresh operations", |vm| {
@@ -156,7 +168,7 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
 
         let workspaces = vec![
             WorkspaceSpec::new("explore", "Explore", standard::EXPLORE, explore_view)
-                .hint("Curate tables with Polars ops, quick plots & Code")
+                .hint("Curate tables with steps, quick plots & Code")
                 .menus(menus(vec![("Table", vec!["file.close", "data.refresh"])]))
                 .drawer(side_drawer),
             WorkspaceSpec::new("statistics", "Statistics", standard::ANALYSIS, stats_view)
@@ -199,6 +211,9 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
         spec.open = Some(OpenSpec::new(file_kinds(), move |path, _, cx| Workbench::open(&wb_open, path, cx)));
         spec.file_menu = vec![
             MenuItem::submenu("Open recent", vec![MenuItem::command("file.recent.clear")]),
+            MenuItem::command("table.save"),
+            MenuItem::command("session.open"),
+            MenuItem::command("session.save"),
             MenuItem::command("file.close"),
             MenuItem::command("file.export"),
         ];

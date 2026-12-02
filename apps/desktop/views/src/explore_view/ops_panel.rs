@@ -1,4 +1,4 @@
-//! Non-destructive Polars curation ops pipeline panel for Explore.
+//! Non-destructive curation ops pipeline panel for Explore.
 
 use garnish_viewmodels::{ArithOp, CurationOpKind, CurationStep, CurationStepReport, FilterCmp, LoadedTable};
 use gpui::assets::IconName;
@@ -336,6 +336,8 @@ impl ExploreWorkspace {
                                 })),
                         );
                     }
+                    // Made in code, not edited here
+                    CurationOpKind::GroupBy { .. } => pbox = pbox.child(muted(step.summary())),
                 }
                 card = card.child(pbox);
             }
@@ -434,7 +436,7 @@ impl ExploreWorkspace {
                     .outline()
                     .small()
                     .icon(Icon::new(IconName::Plus).xsmall())
-                    .label("Add Polars op")
+                    .label("Add a step")
                     .on_click(move |_, _, cx| {
                         me_add.update(cx, |m, cx| { m.show_add_menu = !m.show_add_menu; cx.notify(); });
                     }),

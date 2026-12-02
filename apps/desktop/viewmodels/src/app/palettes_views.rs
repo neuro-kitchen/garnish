@@ -35,7 +35,7 @@ impl AppViewModel {
         let Some(loaded) = &self.active_table else {
             return;
         };
-        self.session.source = Some(loaded.name.clone());
+        self.session.source = Some(loaded.path.as_ref().map_or_else(|| loaded.name.clone(), |p| p.display().to_string()));
         if !self.session.views.is_empty() {
             return;
         }

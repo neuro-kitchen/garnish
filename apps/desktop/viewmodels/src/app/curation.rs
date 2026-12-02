@@ -5,12 +5,12 @@ use garnish_core::{Role, CurationOpKind, CurationStep};
 use crate::{LoadedTable, AppViewModel};
 
 impl AppViewModel {
-    /// Whether any non-destructive Polars curation step is currently enabled.
+    /// Whether any non-destructive curation step is currently enabled.
     pub fn has_active_curation(&self) -> bool {
         self.curation_steps.iter().any(|s| s.enabled)
     }
 
-    /// Adds a non-destructive Polars curation step, recomputes the curated table, and returns its id.
+    /// Adds a non-destructive curation step, recomputes the curated table, and returns its id.
     pub fn add_curation_step(&mut self, kind: CurationOpKind) -> u64 {
         let id = self.next_curation_id;
         self.next_curation_id += 1;
@@ -53,7 +53,7 @@ impl AppViewModel {
         self.recompute_curated_table();
     }
 
-    /// Re-runs the non-destructive Polars curation steps on `raw_table` and updates `active_table`.
+    /// Re-runs the non-destructive curation steps on `raw_table` and updates `active_table`.
     pub fn recompute_curated_table(&mut self) {
         let Some(raw) = self.raw_table.clone() else { return };
         let out = garnish_core::apply_curation(&raw.table, &self.curation_steps);
@@ -66,7 +66,7 @@ impl AppViewModel {
             format!("{} ({} rows · raw source)", curated.name, curated.preview.total_rows)
         } else {
             format!(
-                "{}: {} → {} rows ({} active Polars op{})",
+                "{}: {} → {} rows ({} active step{})",
                 curated.name,
                 raw.preview.total_rows,
                 curated.preview.total_rows,

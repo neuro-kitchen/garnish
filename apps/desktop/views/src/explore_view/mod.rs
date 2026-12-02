@@ -1,26 +1,28 @@
-//! Explore workspace: non-destructive Polars table curation, live plotting, and embedded code console.
+//! Explore workspace: non-destructive table curation, live plotting, and embedded code console.
 //!
 //! Split into focused submodules:
-//! - `ops_panel`: Polars ops pipeline list, inline parameter editors, and Add-Op catalog menu.
+//! - `ops_panel`: ops pipeline list, inline parameter editors, and Add-Op catalog menu.
 
+mod controls;
 mod ops_panel;
 
 use std::sync::Arc;
 
-use garnish_viewmodels::{ColumnValues, LoadedTable};
+use garnish_viewmodels::LoadedTable;
 use gpui::assets::IconName;
 use gpui::component::button::Button;
 use gpui::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui::{
-    App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Task,
     Window, div, px,
 };
 use kitchen_ui::icons::standard;
-use kitchen_ui::table::{Column as UiColumn, TableData, TableEvent, TableView};
+use kitchen_ui::table::{TableData, TableEvent, TableView};
 use kitchen_ui::theme::{self, color};
 
 use crate::{SharedVm, Workbench, WorkbenchEvent, muted};
+use controls::seg_btn;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ExploreRightTab {
@@ -31,7 +33,7 @@ enum ExploreRightTab {
 
 /// The Explore workspace:
 /// - Center: Table & plots in one dock, with `Curated | Raw source` toggle and `+ Add plot…`
-/// - Right: Contextual `Plot Settings`, `Ops Pipeline` (non-destructive Polars steps), and `Code`.
+/// - Right: Contextual `Plot Settings`, `Ops Pipeline` (non-destructive steps), and `Code`.
 pub struct ExploreWorkspace {
     pub(super) wb: SharedVm,
     table_view: Entity<TableView>,
@@ -139,23 +141,7 @@ impl ExploreWorkspace {
         self.table_view.update(cx, |t, cx| t.set_roles(roles, cx));
 
         let work = cx.background_spawn(async move {
-            let columns = loaded
-                .column_values()
-                .into_iter()
-                .map(|(name, unit, vals)| {
-                    let c = match vals {
-                        ColumnValues::Numbers(v) => UiColumn::numbers(name, v),
-                        ColumnValues::Labels(v) => {
-                            UiColumn::text(name, v.into_iter().map(|x| x.map(SharedString::from)).collect())
-                        }
-                    };
-                    match unit {
-                        Some(u) => c.unit(u),
-                        None => c,
-                    }
-                })
-                .collect();
-            Arc::new(TableData::new(loaded.name.clone(), columns))
+            Arc::new(TableData::from_table(loaded.name.clone(), &loaded.table))
         });
 
         self.building = Some(cx.spawn(async move |this, cx| {
@@ -166,33 +152,6 @@ impl ExploreWorkspace {
             });
         }));
     }
-}
-
-fn seg_btn(
-    id: &'static str,
-    label: &'static str,
-    icon: Option<IconName>,
-    active: bool,
-    on_click: impl Fn(&mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    let mut d = div()
-        .id(id)
-        .px(px(9.0))
-        .py(px(4.0))
-        .rounded(px(theme::RADIUS_SM))
-        .text_xs()
-        .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
-        .bg(if active { color::accent() } else { gpui::transparent_black() })
-        .text_color(if active { color::on_accent() } else { color::text_muted() })
-        .cursor_pointer()
-        .flex()
-        .items_center()
-        .gap(px(4.0))
-        .on_click(move |_, window, cx| on_click(window, cx));
-    if let Some(ic) = icon {
-        d = d.child(Icon::new(ic).xsmall());
-    }
-    d.child(label)
 }
 
 impl Render for ExploreWorkspace {
@@ -494,7 +453,7 @@ impl Render for ExploreWorkspace {
                     cx.notify();
                 });
             }))
-            .child(crate::ui::kitchen_rail_btn("exp-rail-ops", standard::PIPELINE, "Polars ops pipeline", self.right_tab == Some(ExploreRightTab::Ops), move |_, cx| {
+            .child(crate::ui::kitchen_rail_btn("exp-rail-ops", standard::PIPELINE, "Table steps", self.right_tab == Some(ExploreRightTab::Ops), move |_, cx| {
                 me_ro.update(cx, |m, cx| {
                     m.right_tab = if m.right_tab == Some(ExploreRightTab::Ops) { None } else { Some(ExploreRightTab::Ops) };
                     cx.notify();

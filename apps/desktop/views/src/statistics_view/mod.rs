@@ -327,8 +327,8 @@ impl Render for StatisticsWorkspace {
         let json = self.json_open.then(|| {
             let vm = &self.wb.read(cx).vm;
             let text = match self.json_tab {
-                JsonTab::Session => vm.session.to_json(),
-                JsonTab::Pipeline => vm.session.compile_pipeline().to_json(),
+                JsonTab::Session => vm.session_doc().to_json(),
+                JsonTab::Pipeline => vm.session_doc().compile_pipeline().to_json(),
             };
             let (m1, m2, mc) = (cx.entity().downgrade(), cx.entity().downgrade(), cx.entity().downgrade());
             v_flex()

@@ -177,6 +177,7 @@ impl AppViewModel {
             table: t,
             scene,
             view_id: Some(id),
+            view: Some(view.clone()),
         });
         if !self.pinned_figures.contains(&fid) {
             self.pinned_figures.push(fid);

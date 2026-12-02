@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context as _, anyhow};
 use clap::Args;
-use garnish::io::{read_table, write_table};
+use garnish::io::{protect_raw, read_table, write_table};
 use garnish_operations::{OpOutput, execute};
 use garnish_session::{SessionDoc, builtin_palettes, load_custom_palettes, view_table};
 
@@ -19,7 +19,7 @@ pub struct SessionArgs {
     /// The table, when not the session's own source (a relative source is read beside the session)
     #[arg(long)]
     table: Option<PathBuf>,
-    /// The folder to write into: `a<id>.parquet` per analysis, `view<id>.svg` per view, `pipeline.json`
+    /// The folder to write into: `a<id>.parquet` per analysis, `view<id>.svg` per view, `figure<id>.svg` per figure, `pipeline.json`
     #[arg(short, long, default_value = "results")]
     output: PathBuf,
     /// Draw the views in the dark theme
@@ -36,6 +36,7 @@ pub fn run(args: SessionArgs) -> anyhow::Result<()> {
         (None, None) => return Err(anyhow!("the session names no table: pass --table")),
     };
     let table = read_table(&source).with_context(|| source.display().to_string())?;
+    let table = doc.curated(&table).map_err(|e| anyhow!(e))?;
     std::fs::create_dir_all(&args.output)?;
     let target = target();
 
@@ -48,11 +49,13 @@ pub fn run(args: SessionArgs) -> anyhow::Result<()> {
         match execute(&a.op, &a.params(), &table, target) {
             Ok(OpOutput::Table(t)) => {
                 let path = args.output.join(format!("a{}.parquet", a.id));
+                protect_raw(&source, &path)?;
                 write_table(&t, &path)?;
                 println!("analysis {}: {} → {}", a.id, a.title(), path.display());
             }
             Ok(OpOutput::Figure { svg, .. }) => {
                 let path = args.output.join(format!("a{}.svg", a.id));
+                protect_raw(&source, &path)?;
                 std::fs::write(&path, svg)?;
                 println!("analysis {}: {} → {}", a.id, a.title(), path.display());
             }
@@ -77,6 +80,7 @@ pub fn run(args: SessionArgs) -> anyhow::Result<()> {
         match drawn {
             Ok(svg) => {
                 let path = args.output.join(format!("view{}.svg", view.id));
+                protect_raw(&source, &path)?;
                 std::fs::write(&path, svg)?;
                 println!("view {}: {} → {}", view.id, view.title(), path.display());
             }
@@ -87,11 +91,27 @@ pub fn run(args: SessionArgs) -> anyhow::Result<()> {
         }
     }
 
+    for figure in &doc.figures {
+        match figure.table(&table, target).and_then(|t| figure.drawing.svg(&t).map_err(|e| e.to_string())) {
+            Ok(svg) => {
+                let path = args.output.join(format!("figure{}.svg", figure.id));
+                protect_raw(&source, &path)?;
+                std::fs::write(&path, svg)?;
+                println!("figure {}: {} → {}", figure.id, figure.title, path.display());
+            }
+            Err(e) => {
+                failed += 1;
+                eprintln!("figure {}: {}: {e}", figure.id, figure.title);
+            }
+        }
+    }
+
     let pipeline = args.output.join("pipeline.json");
+    protect_raw(&source, &pipeline)?;
     std::fs::write(&pipeline, doc.compile_pipeline().to_json())?;
     println!("{}", pipeline.display());
     if failed > 0 {
-        return Err(anyhow!("{failed} of {} analyses and views failed", doc.analyses.len() + doc.views.len()));
+        return Err(anyhow!("{failed} of {} analyses, views and figures failed", doc.analyses.len() + doc.views.len() + doc.figures.len()));
     }
     Ok(())
 }

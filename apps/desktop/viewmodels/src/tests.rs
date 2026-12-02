@@ -60,3 +60,60 @@ fn themed_svg(vm: &AppViewModel) -> String {
         _ => panic!("garnish:plot makes a figure"),
     }
 }
+
+#[test]
+fn a_session_reopens_with_its_steps_and_figures() {
+    let dir = std::env::temp_dir().join(format!("garnish-vm-session-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let runtime: Arc<dyn Runtime> = Arc::new(garnish_runtime::local(&dir, ComputeTarget::Cpu, 1).unwrap());
+    let mut vm = AppViewModel::new(runtime.clone(), dir.clone(), "cpu");
+    // A table in the session's folder is named relative to it
+    garnish_io::write_table(&ExampleKind::Iris.build_table().unwrap(), &dir.join("iris.csv")).unwrap();
+    vm.open_path(dir.join("iris.csv"));
+    vm.add_curation_step(CurationOpKind::Filter { column: "species".into(), cmp: FilterCmp::Ne, value: "setosa".into() });
+    let view = vm.session.views[0].id;
+    vm.view_figure_for_paper(view).unwrap();
+    let before = vm.session_doc();
+    let path = dir.join("session.json");
+    vm.save_session(&path).unwrap();
+    assert_eq!(session::SessionDoc::load(&path).unwrap().source.as_deref(), Some("iris.csv"));
+
+    let mut other = AppViewModel::new(runtime, dir.clone(), "cpu");
+    let opened = other.session_job(path).run();
+    other.take_session(opened);
+    assert_eq!(other.error, None);
+    assert_eq!(other.session_doc(), before);
+    assert_eq!(other.active_table.as_ref().unwrap().table.height(), 100);
+    assert_eq!(other.raw_table.as_ref().unwrap().table.height(), 150);
+    assert_eq!(other.figures.last().unwrap().table.height(), 100);
+    // A file that is not a session changes nothing
+    let bad = other.session_job(dir.join("iris.csv")).run();
+    other.take_session(bad);
+    assert!(other.error.is_some());
+    assert_eq!(other.session_doc(), before);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn saving_never_touches_raw() {
+    let dir = std::env::temp_dir().join(format!("garnish-vm-raw-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let runtime: Arc<dyn Runtime> = Arc::new(garnish_runtime::local(&dir, ComputeTarget::Cpu, 1).unwrap());
+    let mut vm = AppViewModel::new(runtime, dir.clone(), "cpu");
+    let raw = dir.join("iris.csv");
+    garnish_io::write_table(&ExampleKind::Iris.build_table().unwrap(), &raw).unwrap();
+    let bytes = std::fs::read(&raw).unwrap();
+    vm.open_path(raw.clone());
+    vm.add_curation_step(CurationOpKind::Filter { column: "species".into(), cmp: FilterCmp::Eq, value: "setosa".into() });
+    assert!(vm.save_table(&raw).is_err());
+    assert!(vm.save_session(&raw).is_err());
+    assert!(vm.export_figure(&raw).is_err());
+    let new = dir.join("setosa.csv");
+    vm.save_table(&new).unwrap();
+    assert_eq!(garnish_io::read_table(&new).unwrap().height(), 50);
+    assert!(vm.save_table(&new).is_err(), "a new file each time");
+    assert_eq!(std::fs::read(&raw).unwrap(), bytes);
+    let _ = std::fs::remove_dir_all(&dir);
+}

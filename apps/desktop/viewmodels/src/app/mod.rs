@@ -5,14 +5,18 @@
 //! | `workspace.rs` | scripts, offers, opening tables |
 //! | `curation.rs` | curation steps, column roles |
 //! | `figures.rs` | the quick plot and saved figures |
+//! | `sessions.rs` | saving and opening a session, its figures with it |
 //! | `runtime.rs` | the console, the compute device, running ops |
 //! | `palettes_views.rs` | palettes and Statistics views |
 
 mod curation;
 mod figures;
 mod runtime;
+mod sessions;
 mod palettes_views;
 mod workspace;
+
+pub use sessions::{OpenedSession, SessionJob};
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -65,6 +69,8 @@ pub struct SavedFigure {
     pub scene: Scene,
     /// The Statistics view it was made from (its summary is that view's result).
     pub view_id: Option<usize>,
+    /// That view as it was then (its steps make the columns drawn).
+    pub view: Option<session::ViewDoc>,
 }
 
 /// Root ViewModel for a garnish workspace window.
@@ -82,7 +88,7 @@ pub struct AppViewModel {
     pub raw_table: Option<LoadedTable>,
     /// Active table (curated non-destructively from `raw_table` via `curation_steps`).
     pub active_table: Option<LoadedTable>,
-    /// Ordered non-destructive Polars curation steps applied in Explore.
+    /// Ordered non-destructive curation steps applied in Explore.
     pub curation_steps: Vec<CurationStep>,
     /// Row/column delta report per curation step.
     pub curation_reports: Vec<CurationStepReport>,
@@ -104,6 +110,10 @@ pub struct AppViewModel {
     pub(crate) next_figure_id: usize,
     pub palettes: Vec<session::PaletteSpec>,
     pub session: session::SessionDoc,
+    /// Where the session was last saved or opened.
+    pub session_path: Option<PathBuf>,
+    /// Changes when another session opens: what a screen keeps of the old one goes.
+    pub session_generation: u64,
     pub selected_stat_view: usize,
     /// The selected Statistics view (by id).
     pub selected_view_id: usize,
@@ -168,6 +178,8 @@ impl AppViewModel {
             next_figure_id: 1,
             palettes,
             session: session::SessionDoc::default(),
+            session_path: None,
+            session_generation: 0,
             selected_stat_view: 0,
             selected_view_id: 0,
             selected_analysis_id: 0,

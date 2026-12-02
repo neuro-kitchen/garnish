@@ -98,7 +98,7 @@ pub fn describe(args: DescribeArgs) -> anyhow::Result<()> {
     let table = read_table(&args.columns.input)?;
     let mut p = args.columns.params();
     p.push(("confidence".into(), args.confidence.to_string()));
-    finish(run_op("describe", &p, &table)?, args.columns.output.as_deref())
+    finish(run_op("describe", &p, &table)?, &args.columns.input, args.columns.output.as_deref())
 }
 
 pub fn test(args: TestArgs) -> anyhow::Result<()> {
@@ -135,5 +135,5 @@ pub fn test(args: TestArgs) -> anyhow::Result<()> {
             "pairwise"
         }
     };
-    finish(run_op(op, &p, &table)?, args.columns.output.as_deref())
+    finish(run_op(op, &p, &table)?, &args.columns.input, args.columns.output.as_deref())
 }

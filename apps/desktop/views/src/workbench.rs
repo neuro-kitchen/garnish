@@ -183,6 +183,75 @@ impl Workbench {
     }
 }
 
+/// File → Save table as new file…: the table with its steps done; raw is never written.
+pub(crate) fn save_table(wb: &SharedVm, cx: &mut App) {
+    let vm = &wb.read(cx).vm;
+    let Some(table) = &vm.active_table else { return };
+    let at = table.path.clone().unwrap_or_else(|| vm.workspace.join("table.csv"));
+    let dir = at.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    let stem = at.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let rx = cx.prompt_for_new_path(&dir, Some(&format!("{stem}_derived.parquet")));
+    let wb = wb.clone();
+    cx.spawn(async move |cx| {
+        if let Ok(Ok(Some(path))) = rx.await {
+            let _ = wb.update(cx, |w, cx| {
+                if let Err(e) = w.vm.save_table(&path) {
+                    w.vm.error = Some(e);
+                }
+                cx.notify();
+            });
+        }
+    })
+    .detach();
+}
+
+/// File → Save session…: where, chosen in a save dialog (where it was last, by default).
+pub(crate) fn save_session(wb: &SharedVm, cx: &mut App) {
+    let vm = &wb.read(cx).vm;
+    let at = vm.session_path.clone().unwrap_or_else(|| vm.workspace.join("session.json"));
+    let dir = at.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    let name = at.file_name().map(|n| n.to_string_lossy().into_owned());
+    let rx = cx.prompt_for_new_path(&dir, name.as_deref());
+    let wb = wb.clone();
+    cx.spawn(async move |cx| {
+        if let Ok(Ok(Some(path))) = rx.await {
+            let _ = wb.update(cx, |w, cx| {
+                if let Err(e) = w.vm.save_session(&path) {
+                    w.vm.error = Some(e);
+                }
+                cx.notify();
+            });
+        }
+    })
+    .detach();
+}
+
+/// File → Open session…: one chosen file, read and drawn off the UI thread.
+pub(crate) fn open_session(wb: &SharedVm, cx: &mut App) {
+    let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
+    let wb = wb.clone();
+    cx.spawn(async move |cx| {
+        let Ok(Ok(Some(paths))) = rx.await else { return };
+        let Some(path) = paths.into_iter().next() else { return };
+        let job = wb.update(cx, |w, cx| {
+            w.busy = true;
+            cx.notify();
+            w.vm.session_job(path)
+        });
+        let opened = cx.background_spawn(async move { job.run() }).await;
+        let _ = wb.update(cx, |w, cx| {
+            let ok = opened.is_ok();
+            w.vm.take_session(opened);
+            w.busy = false;
+            if ok {
+                cx.emit(WorkbenchEvent::TableOpened);
+            }
+            cx.notify();
+        });
+    })
+    .detach();
+}
+
 /// File → Export figure…: where, chosen in a save dialog (the workspace by default).
 pub(crate) fn export_figure(wb: &SharedVm, cx: &mut App) {
     let dir = wb.read(cx).vm.workspace.clone();

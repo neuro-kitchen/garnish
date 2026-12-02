@@ -30,7 +30,7 @@ impl TableGrid {
         let cols_data: Vec<Vec<String>> = headers
             .iter()
             .map(|name| {
-                if let Ok(vals) = table.values(name) {
+                if let Some(vals) = table.is_numeric(name).then(|| table.values(name).ok()).flatten() {
                     vals.into_iter()
                         .take(take)
                         .map(|v| match v {
@@ -99,29 +99,6 @@ impl LoadedTable {
         Self { id, name, path, is_example, table, columns, preview }
     }
 
-    /// Every column's values, for a table view: numbers for number columns, text for the rest
-    /// (blocking: run it off the UI thread for a large table).
-    pub fn column_values(&self) -> Vec<(String, Option<String>, ColumnValues)> {
-        self.columns
-            .iter()
-            .map(|c| {
-                let values = if c.is_numeric {
-                    ColumnValues::Numbers(self.table.values(&c.name).unwrap_or_default())
-                } else {
-                    ColumnValues::Labels(
-                        self.table
-                            .labels(&c.name)
-                            .unwrap_or_default()
-                            .into_iter()
-                            .map(|s| (!s.is_empty()).then_some(s))
-                            .collect(),
-                    )
-                };
-                (c.name.clone(), c.unit.clone(), values)
-            })
-            .collect()
-    }
-
     pub fn refresh_columns(&mut self) {
         for c in &mut self.columns {
             let meta = self.table.meta(&c.name);
@@ -138,11 +115,4 @@ pub struct ColumnSummary {
     pub is_numeric: bool,
     pub role: Role,
     pub unit: Option<String>,
-}
-
-/// A column's values for a view: numbers, or text (`None`: missing).
-#[derive(Debug, Clone, PartialEq)]
-pub enum ColumnValues {
-    Numbers(Vec<Option<f64>>),
-    Labels(Vec<Option<String>>),
 }

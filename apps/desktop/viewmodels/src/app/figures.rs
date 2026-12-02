@@ -80,6 +80,7 @@ impl AppViewModel {
                     table: loaded.table.clone(),
                     scene,
                     view_id: None,
+                    view: None,
                 });
                 self.pinned_figures.push(id);
             }
@@ -109,6 +110,7 @@ impl AppViewModel {
             table,
             scene,
             view_id: None,
+            view: None,
         });
         if !self.pinned_figures.contains(&id) {
             self.pinned_figures.push(id);
@@ -127,6 +129,7 @@ impl AppViewModel {
 
     /// Writes the shown figure (the quick plot when none is shown) to `path`: .svg, .pdf or .png.
     pub fn export_figure(&mut self, path: &Path) -> Result<(), String> {
+        self.protect_raw(path)?;
         let shown = self.shown_figure.and_then(|id| self.figures.iter().find(|f| f.id == id));
         let svg = if let Some(fig) = shown {
             fig.drawing.svg(&fig.table)

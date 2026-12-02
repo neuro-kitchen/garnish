@@ -61,24 +61,7 @@ impl DataScreen {
         }
         self.shown = Some(loaded.id);
         let work = cx.background_executor().spawn(async move {
-            use kitchen_ui::table::{Column, TableData};
-            let columns = loaded
-                .column_values()
-                .into_iter()
-                .map(|(name, unit, values)| {
-                    let c = match values {
-                        garnish_viewmodels::ColumnValues::Numbers(v) => Column::numbers(name, v),
-                        garnish_viewmodels::ColumnValues::Labels(v) => {
-                            Column::text(name, v.into_iter().map(|x| x.map(SharedString::from)).collect())
-                        }
-                    };
-                    match unit {
-                        Some(u) => c.unit(u),
-                        None => c,
-                    }
-                })
-                .collect();
-            std::sync::Arc::new(TableData::new(loaded.name.clone(), columns))
+            std::sync::Arc::new(kitchen_ui::table::TableData::from_table(loaded.name.clone(), &loaded.table))
         });
         self.building = Some(cx.spawn(async move |this, cx| {
             let data = work.await;

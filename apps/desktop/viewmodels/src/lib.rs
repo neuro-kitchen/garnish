@@ -29,11 +29,11 @@ pub use garnish_session as session;
 pub use garnish_plot::color;
 pub use garnish_core::{ArithOp, CurationOpKind, CurationStep, CurationStepReport, FilterCmp};
 
-pub use app::{AnalysisEntry, AppViewModel, SavedFigure, SystemInfo};
+pub use app::{AnalysisEntry, AppViewModel, OpenedSession, SavedFigure, SessionJob, SystemInfo};
 pub use console::ConsoleInput;
 pub use examples::ExampleKind;
 pub use quick::{PipelineStep, QuickPlot, StatOp, op_title};
-pub use table::{ColumnSummary, ColumnValues, LoadedTable, TableGrid, role_label};
+pub use table::{ColumnSummary, LoadedTable, TableGrid, role_label};
 
 /// Factory closure provided by `garnish-app` to hot-rebuild the runtime when the user changes
 /// compute backend in Settings → Compute (keeps `garnish-viewmodels` free of `garnish-runtime`).

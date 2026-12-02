@@ -7,7 +7,7 @@ use anyhow::{Context as _, anyhow};
 use clap::Args;
 use garnish::core::Table;
 use garnish::core::compute::ComputeTarget;
-use garnish::io::{read_table, write_table};
+use garnish::io::{protect_raw, read_table, write_table};
 use garnish_operations::{OpOutput, execute, parse_params};
 
 #[derive(Args, Debug)]
@@ -50,14 +50,17 @@ pub fn run_op(op: &str, params: &[(String, String)], table: &Table) -> anyhow::R
     execute(&id, &typed, table, target()).map_err(|e| anyhow!(e))
 }
 
-/// Prints `out`, or writes it to `output`.
-pub fn finish(out: OpOutput, output: Option<&Path>) -> anyhow::Result<()> {
+/// Prints `out`, or writes it to `output`, which is never the table it came from (`input`).
+pub fn finish(out: OpOutput, input: &Path, output: Option<&Path>) -> anyhow::Result<()> {
+    if let Some(path) = output {
+        protect_raw(input, path)?;
+    }
     match (out, output) {
         (OpOutput::Table(t), Some(path)) => {
             write_table(&t, path)?;
             println!("{} rows → {}", t.height(), path.display());
         }
-        (OpOutput::Table(t), None) => println!("{}", t.frame()),
+        (OpOutput::Table(t), None) => println!("{}", t.to_polars()?),
         (OpOutput::Figure { svg, .. }, Some(path)) => {
             garnish_plot::export::write(&svg, path)?;
             println!("{}", path.display());
@@ -70,5 +73,5 @@ pub fn finish(out: OpOutput, output: Option<&Path>) -> anyhow::Result<()> {
 pub fn run(args: RunArgs) -> anyhow::Result<()> {
     let table = read_table(&args.input).with_context(|| args.input.display().to_string())?;
     let out = run_op(&args.op, &pairs(&args.params)?, &table)?;
-    finish(out, args.output.as_deref())
+    finish(out, &args.input, args.output.as_deref())
 }

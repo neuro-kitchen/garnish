@@ -10,7 +10,8 @@ repository.workspace = true
 
 [dependencies]
 gpui-kit.workspace = true
-kitchen-ui.workspace = true
+# Tables shown as kitchen-table's
+kitchen-ui = { workspace = true, features = ["kitchen-table"] }
 kitchen-editor.workspace = true
 kitchen-shell.workspace = true
 # The Pipeline workspace every app shares

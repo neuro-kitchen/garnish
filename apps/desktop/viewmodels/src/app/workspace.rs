@@ -1,6 +1,6 @@
 //! The workspace: its scripts, the types it offers, opening and closing tables.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use garnish_core::Role;
 use garnish_model::PortType;
@@ -36,6 +36,24 @@ impl AppViewModel {
         self.status = format!("Saved {}", path.display());
         let _ = self.refresh();
         Ok(path)
+    }
+
+    /// An error when writing `path` would touch the raw table.
+    pub(crate) fn protect_raw(&self, path: &Path) -> Result<(), String> {
+        match self.raw_table.as_ref().and_then(|t| t.path.as_ref()) {
+            Some(raw) => garnish_io::protect_raw(raw, path).map_err(|e| e.to_string()),
+            None => Ok(()),
+        }
+    }
+
+    /// Saves the table as it is now (Explore's steps done) as a new file; raw stays as it is, and
+    /// open.
+    pub fn save_table(&mut self, path: &Path) -> Result<(), String> {
+        let loaded = self.active_table.as_ref().ok_or("No table open to save")?;
+        self.protect_raw(path)?;
+        garnish_io::save_new_table(&loaded.table, path).map_err(|e| e.to_string())?;
+        self.status = format!("Saved {}", path.display());
+        Ok(())
     }
 
     /// Context types currently offered by the active screen.
