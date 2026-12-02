@@ -28,9 +28,9 @@ mod tests;
 
 pub use analysis::AnalysisDoc;
 pub use doc::{SESSION_VERSION, SessionDoc};
-pub use draw::{Drawing, view_table};
+pub use draw::view_table;
 pub use garnish_core::input::{ColumnKind, InputRole};
-pub use garnish_plot::{BracketLabel, Family, PlotKind};
+pub use garnish_plot::{BracketLabel, Drawing, Family, PlotKind};
 pub use palette::{PaletteKind, PaletteSpec, builtin_palettes, load_custom_palettes, save_custom_palette};
 pub use report::{PaperReport, build_paper_report};
 pub use view::ViewDoc;

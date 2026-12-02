@@ -65,7 +65,7 @@ impl ViewJob {
             let num = t.is_numeric(&n);
             (n, num)
         }).collect();
-        match self.view.drawing(&t, self.dark, &self.palette).and_then(|d| d.scene(&t)) {
+        match self.view.drawing(&t, self.dark, &self.palette).and_then(|d| d.scene(&t).map_err(|e| e.to_string())) {
             Ok(scene) => out.scene = Some(scene),
             Err(e) => out.error = out.error.or(Some(e)),
         }
@@ -162,22 +162,19 @@ impl AppViewModel {
         let palette = self.active_palette().colors.clone();
         let mut view = view;
         self.active_palette().apply_background(&mut view.style);
-        if view.chart(false, &palette).is_some() {
-            return Err(format!("{} plots cannot be made into figures yet: export the view as SVG", view.kind.label()));
-        }
-        let mut fig = view.figure(&t, false, &palette)?;
-        fig = fig.theme(self.active_theme).size(680.0, 440.0);
-        let built = garnish_plot::build(&fig, &t).map_err(|e| e.to_string())?;
-        let scene = garnish_plot::layout::layout(&built, &fig);
+        let mut drawing = view.drawing(&t, false, &palette)?;
+        drawing.set_theme(self.active_theme);
+        drawing.set_size(680.0, 440.0);
+        let scene = drawing.scene(&t).map_err(|e| e.to_string())?;
         let subtitle = format!("{} · {}", view.steps_label(), loaded.name);
         let fid = self.next_figure_id_bump();
         self.figures.push(crate::SavedFigure {
             id: fid,
             title: view.title(),
             subtitle,
-            plot_kind: self.plot_kind,
             theme: self.active_theme,
-            figure: fig,
+            drawing,
+            table: t,
             scene,
             view_id: Some(id),
         });

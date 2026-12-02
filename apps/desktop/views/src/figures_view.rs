@@ -161,6 +161,7 @@ impl FiguresScreen {
         fig.scene.font_family.hash(&mut h);
         fig.scene.shapes.len().hash(&mut h);
         fig.subtitle.hash(&mut h);
+        format!("{:?}", fig.theme).hash(&mut h);
         let key = h.finish();
         if let Some((cached_key, img)) = self.thumbs.get(&fig.id)
             && *cached_key == key
@@ -203,12 +204,13 @@ impl FiguresScreen {
         let beside = self.panels.last().map(|p| (p.entity_id(), Placement::Right));
         container::add_beside(&self.dock, panel.clone(), beside, window, cx);
         self.panels.push(panel);
-        if !self.vm.read(cx).vm.pinned_figures.contains(&fig.id) {
-            self.vm.update(cx, |w, cx| {
+        self.vm.update(cx, |w, cx| {
+            w.vm.shown_figure = Some(fig.id);
+            if !w.vm.pinned_figures.contains(&fig.id) {
                 w.vm.pinned_figures.push(fig.id);
-                cx.notify();
-            });
-        }
+            }
+            cx.notify();
+        });
         cx.notify();
     }
 
@@ -368,8 +370,8 @@ impl Render for FiguresScreen {
                             .text_xs()
                             .font_weight(FontWeight::SEMIBOLD)
                             .cursor_pointer()
-                            .on_click(move |_, _, cx| crate::export_svg(&vm_exp, cx))
-                            .child("Export SVG…"),
+                            .on_click(move |_, _, cx| crate::export_figure(&vm_exp, cx))
+                            .child("Export…"),
                     ),
             );
 

@@ -95,4 +95,4 @@ extension are built by their own steps.
 
 - Clustering shared with dsp-kitchen: a kitchen statistics / math module.
 - `garnish-core::Table` and `kitchen-table`: undecided.
-- A saved figure made from a gallery chart (Figures holds grammar figures only).
+- Saved figures kept in `session.json` (Figures holds them while the app is open).

@@ -8,6 +8,7 @@
 //! - [`export`]: SVG to PDF and PNG (features `pdf`, `png`), by a path's extension.
 //! - [`gallery`]: plots that are not layers of the grammar (density, Q–Q, correlation matrices,
 //!   treemap, sankey, …) from a [`Chart`], in the same theme, style and palette.
+//! - [`drawing`]: either of the two from one JSON spec ([`Drawing`]), drawn the same way.
 //! - [`catalog`]: every plot declared once (family, inputs by role, grammar or gallery).
 //! - [`color`]: colour science for palettes (Lab, ΔE, colour-vision simulation, harmonies).
 //! - [`annotate`]: significance brackets from `garnish-ops`' pairwise comparisons.
@@ -23,6 +24,7 @@ pub mod build;
 pub mod builder;
 pub mod catalog;
 pub mod color;
+pub mod drawing;
 mod error;
 pub mod export;
 pub mod gallery;
@@ -38,6 +40,7 @@ pub use annotate::{BracketLabel, significance_brackets};
 pub use build::{Built, build};
 pub use catalog::{Family, PlotKind};
 pub use gallery::{CHART_VERSION, Chart, ChartKind};
+pub use drawing::Drawing;
 pub use error::{PlotError, PlotResult};
 pub use spec::{FIGURE_VERSION, Aes, Bracket, Facet, Figure, Geom, Interval, Layer, LegendPosition, NumberFormat, PlotStyle, Position, Stat, Style, ThemeName, TickDirection};
 

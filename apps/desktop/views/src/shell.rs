@@ -9,7 +9,7 @@ use kitchen_ui::icons::standard;
 use serde_json::json;
 
 use crate::screens::{AnalysesScreen, TablesSidePane, WelcomeOverlay};
-use crate::workbench::export_svg;
+use crate::workbench::export_figure;
 use crate::{
     SharedVm, Workbench, WorkbenchEvent, explore_view, figures_view, palette_view, pipeline_host, settings_view,
     statistics_view,
@@ -112,7 +112,7 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
             change("file.close", "Close table", |vm| vm.close_table()),
             {
                 let wb = wb.clone();
-                cmd("file.export", "Export figure as SVG…", move |_, cx| export_svg(&wb, cx))
+                cmd("file.export", "Export figure…", move |_, cx| export_figure(&wb, cx))
             },
             cmd("edit.undo", "Undo", |_, _| {}),
             cmd("edit.redo", "Redo", |_, _| {}),

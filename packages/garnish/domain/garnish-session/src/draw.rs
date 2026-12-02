@@ -9,39 +9,10 @@ use garnish_core::compute::ComputeTarget;
 use garnish_operations::OpOutput;
 use garnish_plot::annotate::Pairwise;
 use garnish_plot::builder::{aes, figure, geom_boxplot, geom_histogram, geom_line, geom_point, geom_violin, jitter, stat_summary};
-use garnish_plot::{Chart, ChartKind, Figure, Geom, Interval, PlotKind, ThemeName};
+use garnish_plot::{Chart, ChartKind, Drawing, Figure, Geom, Interval, PlotKind, ThemeName};
 use kitchen_contract::ParamValue;
 
 use crate::ViewDoc;
-
-/// How a view is drawn.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Drawing {
-    /// A figure of the grammar (box, violin, bars, histogram, scatter, lines).
-    Figure(Figure),
-    /// A gallery chart (density, heatmap, treemap, sankey, 3-D scatter, …).
-    Chart(Chart),
-}
-
-impl Drawing {
-    /// As SVG over `table`, its spec kept in the SVG.
-    pub fn svg(&self, table: &Table) -> Result<String, String> {
-        match self {
-            Drawing::Figure(f) => garnish_plot::render_svg(f, table),
-            Drawing::Chart(c) => garnish_plot::gallery::render_svg(c, table),
-        }
-        .map_err(|e| e.to_string())
-    }
-
-    /// As a scene of shapes over `table`, for a canvas.
-    pub fn scene(&self, table: &Table) -> Result<garnish_plot::scene::Scene, String> {
-        match self {
-            Drawing::Figure(f) => garnish_plot::build(f, table).map(|b| garnish_plot::layout::layout(&b, f)),
-            Drawing::Chart(c) => garnish_plot::gallery::render(c, table),
-        }
-        .map_err(|e| e.to_string())
-    }
-}
 
 /// The parameters a view's step runs with: its own, then the columns it is fed.
 pub fn step_params(view: &ViewDoc, op: &str, columns: &[String]) -> BTreeMap<String, ParamValue> {

@@ -24,4 +24,4 @@ pub use shell::{bind_keys, file_kinds, open_shell};
 pub use workbench::{SharedVm, Workbench, WorkbenchEvent};
 
 pub(crate) use ui::{muted, render_table_grid, section_label};
-pub(crate) use workbench::export_svg;
+pub(crate) use workbench::export_figure;

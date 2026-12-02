@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use garnish_plot::builder::{aes, figure, geom_bar, geom_boxplot, geom_line, geom_point, geom_violin, jitter};
-use garnish_plot::ThemeName;
+use garnish_plot::{Drawing, ThemeName};
 
 use crate::{QuickPlot, StatOp, PipelineStep, SavedFigure, AppViewModel};
 
@@ -13,10 +13,23 @@ impl AppViewModel {
         self.rebuild_figure();
     }
 
+    /// The journal style: every saved figure and chart is redrawn in it.
     pub fn set_figure_theme(&mut self, theme: ThemeName) {
         self.active_theme = theme;
         self.rebuild_figure();
         self.status = format!("Figure theme set to {theme:?}");
+        for fig in &mut self.figures {
+            let mut drawing = fig.drawing.clone();
+            drawing.set_theme(theme);
+            match drawing.scene(&fig.table) {
+                Ok(scene) => {
+                    fig.drawing = drawing;
+                    fig.theme = theme;
+                    fig.scene = scene;
+                }
+                Err(e) => self.error = Some(format!("{}: {e}", fig.title)),
+            }
+        }
     }
 
     pub fn rebuild_figure(&mut self) {
@@ -62,9 +75,9 @@ impl AppViewModel {
                     id,
                     title: format!("{} ({})", loaded.name, self.plot_kind.label()),
                     subtitle: format!("{y_col} by {x_col} · {:?}", self.active_theme),
-                    plot_kind: self.plot_kind,
-                    theme: self.active_theme,
-                    figure: fig,
+                            theme: self.active_theme,
+                    drawing: Drawing::Figure(fig),
+                    table: loaded.table.clone(),
                     scene,
                     view_id: None,
                 });
@@ -76,7 +89,7 @@ impl AppViewModel {
     /// Generates a new figure snapshot from the active table/settings and adds it to the Figures
     /// gallery and visualization container.
     pub fn add_generated_figure(&mut self) {
-        let Some(loaded_name) = self.active_table.as_ref().map(|t| t.name.clone()) else {
+        let Some((loaded_name, table)) = self.active_table.as_ref().map(|t| (t.name.clone(), t.table.clone())) else {
             return;
         };
         self.rebuild_figure();
@@ -91,9 +104,9 @@ impl AppViewModel {
             id,
             title: format!("Fig {id}: {loaded_name} ({})", self.plot_kind.label()),
             subtitle: format!("{y_col} by {x_col} · {:?}", self.active_theme),
-            plot_kind: self.plot_kind,
             theme: self.active_theme,
-            figure: fig,
+            drawing: Drawing::Figure(fig),
+            table,
             scene,
             view_id: None,
         });
@@ -112,16 +125,19 @@ impl AppViewModel {
         }
     }
 
-    pub fn export_active_svg(&mut self, path: &Path) -> Result<(), String> {
-        let Some(loaded) = &self.active_table else {
-            return Err("No table open to export".into());
-        };
-        let Some(fig) = &self.active_figure else {
-            return Err("No figure to export".into());
-        };
-        let svg = garnish_plot::render_svg(fig, &loaded.table).map_err(|e| e.to_string())?;
-        std::fs::write(path, svg).map_err(|e| e.to_string())?;
-        self.status = format!("Exported SVG to {}", path.display());
+    /// Writes the shown figure (the quick plot when none is shown) to `path`: .svg, .pdf or .png.
+    pub fn export_figure(&mut self, path: &Path) -> Result<(), String> {
+        let shown = self.shown_figure.and_then(|id| self.figures.iter().find(|f| f.id == id));
+        let svg = if let Some(fig) = shown {
+            fig.drawing.svg(&fig.table)
+        } else {
+            let loaded = self.active_table.as_ref().ok_or("No table open to export")?;
+            let fig = self.active_figure.as_ref().ok_or("No figure to export")?;
+            garnish_plot::render_svg(fig, &loaded.table)
+        }
+        .map_err(|e| e.to_string())?;
+        garnish_plot::export::write(&svg, path).map_err(|e| e.to_string())?;
+        self.status = format!("Exported {}", path.display());
         Ok(())
     }
 

@@ -183,15 +183,15 @@ impl Workbench {
     }
 }
 
-/// File → Export figure as SVG…: where, chosen in a save dialog (the workspace by default).
-pub(crate) fn export_svg(wb: &SharedVm, cx: &mut App) {
+/// File → Export figure…: where, chosen in a save dialog (the workspace by default).
+pub(crate) fn export_figure(wb: &SharedVm, cx: &mut App) {
     let dir = wb.read(cx).vm.workspace.clone();
     let rx = cx.prompt_for_new_path(&dir, Some("figure.svg"));
     let wb = wb.clone();
     cx.spawn(async move |cx| {
         if let Ok(Ok(Some(path))) = rx.await {
             let _ = wb.update(cx, |w, cx| {
-                if let Err(e) = w.vm.export_active_svg(&path) {
+                if let Err(e) = w.vm.export_figure(&path) {
                     w.vm.error = Some(e);
                 }
                 cx.notify();

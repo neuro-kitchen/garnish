@@ -73,7 +73,7 @@ pub fn run(args: SessionArgs) -> anyhow::Result<()> {
         if let Some(p) = palette {
             p.apply_background(&mut view.style);
         }
-        let drawn = view_table(&table, &view, target).and_then(|t| view.drawing(&t, args.dark, &colors).and_then(|d| d.svg(&t)));
+        let drawn = view_table(&table, &view, target).and_then(|t| view.drawing(&t, args.dark, &colors).and_then(|d| d.svg(&t).map_err(|e| e.to_string())));
         match drawn {
             Ok(svg) => {
                 let path = args.output.join(format!("view{}.svg", view.id));

@@ -11,7 +11,7 @@ pub(super) fn defs() -> Vec<OpDef> {
             "garnish:plot",
             "Figure",
             Figure,
-            "Render a figure spec to SVG",
+            "Render a figure or chart spec to SVG",
             garnish_model::PortType::Figure,
             vec![ParamSpec::text("spec", "")],
             include_str!("../../docs/plot.md"),

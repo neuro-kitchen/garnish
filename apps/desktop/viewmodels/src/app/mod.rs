@@ -17,9 +17,9 @@ mod workspace;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use garnish_core::{CurationStep, CurationStepReport};
+use garnish_core::{CurationStep, CurationStepReport, Table};
 use garnish_plot::scene::Scene;
-use garnish_plot::{Figure, ThemeName};
+use garnish_plot::{Drawing, Figure, ThemeName};
 use kitchen_client::{Caller, Runtime, SourceEntry};
 use kitchen_contract::{OpSpec, RunRecord};
 
@@ -57,9 +57,11 @@ pub struct SavedFigure {
     pub id: usize,
     pub title: String,
     pub subtitle: String,
-    pub plot_kind: QuickPlot,
     pub theme: ThemeName,
-    pub figure: Figure,
+    /// Its plot: a figure of the grammar or a gallery chart.
+    pub drawing: Drawing,
+    /// The table it draws (its view's step columns included), so it redraws on its own.
+    pub table: Table,
     pub scene: Scene,
     /// The Statistics view it was made from (its summary is that view's result).
     pub view_id: Option<usize>,
@@ -97,6 +99,8 @@ pub struct AppViewModel {
     pub active_theme: ThemeName,
     pub figures: Vec<SavedFigure>,
     pub pinned_figures: Vec<usize>,
+    /// The saved figure last opened on the artboard: the one exported.
+    pub shown_figure: Option<usize>,
     pub(crate) next_figure_id: usize,
     pub palettes: Vec<session::PaletteSpec>,
     pub session: session::SessionDoc,
@@ -160,6 +164,7 @@ impl AppViewModel {
             active_theme: ThemeName::Nature,
             figures: Vec::new(),
             pinned_figures: Vec::new(),
+            shown_figure: None,
             next_figure_id: 1,
             palettes,
             session: session::SessionDoc::default(),
