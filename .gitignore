@@ -182,3 +182,6 @@ deploy/prebuilt/
 
 # A workspace's runs, results and cached tables (garnish-runtime)
 .garnish/
+
+# The built page (apps/desktop/web/build.sh)
+apps/desktop/web/dist/

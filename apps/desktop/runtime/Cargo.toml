@@ -1,0 +1,26 @@
+[package]
+name = "garnish-app-runtime"
+description = "garnish app's platform: what differs between the desktop and a browser tab (threads, files, the page's link to its runtime), as dsp-kitchen's apps/desktop/runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+kitchen-client.workspace = true
+serde_json.workspace = true
+
+# A browser tab: web workers in the threaded build, the page's link (kitchen-web), its storage,
+# the page's pickers (page.js) and downloads
+[target.'cfg(target_family = "wasm")'.dependencies]
+kitchen-web.workspace = true
+kitchen-network.workspace = true
+wasm_thread = { version = "0.3.3", features = ["es_modules"] }
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+js-sys.workspace = true
+web-sys = { workspace = true, features = ["Window", "Location", "Storage", "Document", "Element", "HtmlElement", "Blob", "BlobPropertyBag", "HtmlAnchorElement", "Url", "History"] }
+futures-channel.workspace = true

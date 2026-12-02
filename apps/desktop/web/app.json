@@ -1,0 +1,38 @@
+{
+  "name": "garnish",
+  "title": "garnish",
+  "mark": {
+    "paths": [
+      "M18 58 C18 40, 30 26, 46 22 C44 30, 40 36, 34 40 C44 38, 54 32, 60 22 C64 38, 56 56, 40 62 C32 65, 24 64, 18 58 Z",
+      "M22 60 C30 50, 40 42, 52 34"
+    ]
+  },
+  "font": { "family": "Inter", "file": "", "weight": 600 },
+  "colors": {
+    "dark": {
+      "bg": "#140d09",
+      "fg": "#f3ece6",
+      "muted": "#a3958a",
+      "accent": "#ff9a5c",
+      "accent-2": "#ffb383",
+      "glow": "rgba(255, 154, 92, 0.14)",
+      "track": "rgba(255, 255, 255, 0.08)"
+    },
+    "light": {
+      "bg": "#faf5ef",
+      "fg": "#22160e",
+      "muted": "#6e5e52",
+      "accent": "#b54a00",
+      "accent-2": "#9a3f00",
+      "glow": "rgba(181, 74, 0, 0.10)",
+      "track": "rgba(0, 0, 0, 0.08)"
+    }
+  },
+  "global": "garnishWeb",
+  "panic": "garnishLastPanic",
+  "serve_probe": "./garnish-serve.json",
+  "scripts": ["./kitchen-transport.js", "./page.js"],
+  "app": { "module": "./mt/garnish_app_web.js", "wasm": "./mt/garnish_app_web_bg.wasm" },
+  "engine_label": "engine in this tab",
+  "help": { "threads": "Open it from <code>garnish serve --web</code>, or in a recent Chrome, Edge or Firefox." }
+}

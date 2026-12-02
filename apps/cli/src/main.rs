@@ -36,6 +36,8 @@ enum Command {
     Test(commands::stats::TestArgs),
     /// Draw a figure or chart (.json) from a table, as SVG, PDF or PNG
     Plot(commands::plot::PlotArgs),
+    /// Serve a folder's tables to garnish's page and to computers (`--web <dist>` serves the page)
+    Serve(commands::serve::ServeArgs),
 }
 
 fn main() {
@@ -52,6 +54,7 @@ fn main() {
         Command::Describe(args) => commands::stats::describe(args),
         Command::Test(args) => commands::stats::test(args),
         Command::Plot(args) => commands::plot::run(args),
+        Command::Serve(args) => commands::serve::run(args),
     };
     let status = match result {
         Ok(()) => 0,

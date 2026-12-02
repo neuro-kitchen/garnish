@@ -17,13 +17,17 @@ members = [
     "packages/garnish/domain/garnish-formats",
     "packages/garnish/domain/garnish-operations",
     "packages/garnish/domain/garnish-session",
+    "packages/garnish/domain/garnish-service",
     "packages/garnish/domain/garnish-runtime",
 
     # ---- apps/: the command line and the desktop app (MVVM) ----
     "apps/cli",
+    "apps/desktop/runtime",
     "apps/desktop/viewmodels",
     "apps/desktop/views",
     "apps/desktop/app",
+    "apps/desktop/web",
+    "apps/desktop/engine-web",
 
     # ---- packages/python/bindings: the Python extension and its binding crates ----
     "packages/python/bindings/garnish-py",
@@ -56,9 +60,11 @@ garnish-model = { path = "packages/garnish/domain/garnish-model", version = "0.0
 garnish-formats = { path = "packages/garnish/domain/garnish-formats", version = "0.0.1" }
 garnish-operations = { path = "packages/garnish/domain/garnish-operations", version = "0.0.1", default-features = false }
 garnish-session = { path = "packages/garnish/domain/garnish-session", version = "0.0.1" }
+garnish-service = { path = "packages/garnish/domain/garnish-service", version = "0.0.1" }
 garnish-runtime = { path = "packages/garnish/domain/garnish-runtime", version = "0.0.1", default-features = false }
 garnish-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.1" }
 garnish-views = { path = "apps/desktop/views", version = "0.0.1" }
+garnish-app-runtime = { path = "apps/desktop/runtime", version = "0.0.1" }
 garnish-py-core = { path = "packages/python/bindings/garnish-py-core", default-features = false }
 garnish-py-plot = { path = "packages/python/bindings/garnish-py-plot", default-features = false }
 
@@ -72,6 +78,10 @@ kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versi
 kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
 kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
 kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
+# Served (`garnish serve`) and the page's link (kitchen-web)
+kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
+kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
+kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
 
 # ---- Compute layer (decision 0018): CubeCL pinned through kitchen-compute ----
 kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.2", version = "0.0.2", default-features = false }
@@ -100,6 +110,15 @@ statrs = "0.19.1"
 
 # ---- UI (GPUI through gpui-kit; must match kitchen's pin, 0.11.0 in v0.0.13: 0.12 waits for kitchen) ----
 gpui-kit = "0.11.0"
+
+# ---- the web apps (apps/desktop/web, engine-web, runtime) and `garnish serve` ----
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "io-util", "sync", "macros"] }
+wasm-bindgen = "0.2.130"
+wasm-bindgen-futures = "0.4.80"
+js-sys = "0.3.107"
+web-sys = "0.3.107"
+futures-channel = "0.3.34"
+log = "0.4"
 
 # ---- Command line ----
 clap = { version = "4.6.10", features = ["derive", "cargo", "env"] }

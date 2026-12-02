@@ -1,0 +1,29 @@
+[package]
+name = "garnish-engine-web"
+description = "garnish's engine in a browser worker: the tables a page picked, kept open and answered with the calls `garnish serve` answers (a page with no server: GitHub Pages)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The files and the answers, plain Rust: tested natively (`src/answers.rs`)
+garnish-core.workspace = true
+garnish-service.workspace = true
+kitchen-client.workspace = true
+kitchen-contract.workspace = true
+serde_json.workspace = true
+
+# The worker itself (a single-thread module in a dedicated worker)
+[target.'cfg(target_family = "wasm")'.dependencies]
+garnish-io.workspace = true
+kitchen-web.workspace = true
+wasm-bindgen.workspace = true
+js-sys.workspace = true
+web-sys = { workspace = true, features = ["File", "Blob", "FileReaderSync"] }
