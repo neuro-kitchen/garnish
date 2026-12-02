@@ -38,8 +38,8 @@ fig.save("rates.csv", "rates.pdf")
 
 | Folder | What |
 |---|---|
-| `packages/garnish/lib/` | the library: `garnish-core` (tables; the one crate naming Polars), `garnish-io` (formats), `garnish-ops` (statistics), `garnish-linalg`, `garnish-cluster`, `garnish-plot` (figures, charts, the plot catalog), `garnish` (all of them) |
-| `packages/garnish/domain/` | garnish on kitchen's contract: `garnish-operations` (every op), `garnish-session` (`session.json`), `garnish-runtime`, `garnish-model`, `garnish-formats` |
+| `packages/garnish/lib/` | the library: `garnish-core` (tables on `kitchen-table`), `garnish-io` (formats), `garnish-ops` (statistics), `garnish-linalg`, `garnish-cluster`, `garnish-plot` (figures, charts, the plot catalog), `garnish` (all of them) |
+| `packages/garnish/domain/` | garnish on kitchen's contract: `garnish-operations` (every op), `garnish-session` (`session.json`: views, steps, figures), `garnish-runtime`, `garnish-model`, `garnish-formats` |
 | `packages/python/` | the Python package and its extension |
 | `apps/cli/`, `apps/desktop/` | the `garnish` command; the desktop app (view-models, views, binary) |
 | `xtask/` | the one build, the layout check |

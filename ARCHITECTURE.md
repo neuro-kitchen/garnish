@@ -8,7 +8,7 @@ place, what it may depend on, its licence, and that no Rust file passes 1000 lin
 
 | Tier | Where | What |
 |---|---|---|
-| Shared infrastructure | [`neuro-kitchen/kitchen`](https://github.com/neuro-kitchen/kitchen) | `kitchen-contract` (ops, types, pipelines as data), `kitchen-scripts`, `kitchen-store`, `kitchen-client` (the runtime), `kitchen-ui` + `kitchen-shell` (widgets, the app's frame), `kitchen-pipeline` (the Pipeline workspace), `kitchen-editor` (the Code workspace); `kitchen-compute` (devices, launches) |
+| Shared infrastructure | [`neuro-kitchen/kitchen`](https://github.com/neuro-kitchen/kitchen) | `kitchen-contract` (ops, types, pipelines as data), `kitchen-scripts`, `kitchen-store`, `kitchen-client` (the runtime), `kitchen-ui` + `kitchen-shell` (widgets, the app's frame), `kitchen-pipeline` (the Pipeline workspace), `kitchen-editor` (the Code workspace); `kitchen-compute` (devices, launches); `kitchen-table` (tables, column summaries, the steps and the engines that run them) |
 | The project | this repository | tables, statistics, clustering, figures; garnish's ops, session and runtime; the CLI, the Python package, the desktop app |
 
 A fix to infrastructure is made once, in kitchen. garnish never copies it in: the Pipeline and
@@ -28,7 +28,7 @@ xtask/                       garnish's own tasks
 
 A package sees itself and the packages before it (`garnish`, then `python`); inside one, a part
 sees the parts before it (`lib`, then `domain`, then `bindings`). An app sees packages and its own
-crates, never another app. `lib` names no `kitchen-*` crate but `kitchen-compute`, and no GPUI;
+crates, never another app. `lib` names no `kitchen-*` crate but `kitchen-compute` and `kitchen-table`, and no GPUI;
 `domain` and `bindings` no GPUI or kitchen's UI. The view-models never draw; the views never reach
 the runtime.
 
@@ -36,7 +36,7 @@ the runtime.
 
 | Crate | Owns |
 |---|---|
-| `garnish-core` | `Table` (Polars plus each column's role, unit, label; the one crate naming Polars), curation, input roles (`input`: what a column input takes), errors, compute (`kitchen-compute`) |
+| `garnish-core` | `kitchen-table`'s `Table` re-exported (Arrow columns, each with its role, unit, label), curation (a list of `kitchen_table::Step`), input roles (`input`: what a column input takes), errors, compute (`kitchen-compute`) |
 | `garnish-io` | reading and writing tables (CSV, TSV, Parquet, Arrow, JSON, Zarr) |
 | `garnish-ops` | statistics on slices, checked against SciPy and statsmodels; `*_table` per group |
 | `garnish-linalg` | PCA, probabilistic PCA, ICA (GPU or CPU) |
@@ -51,7 +51,7 @@ the runtime.
 | `garnish-model` | garnish's port types on `kitchen-contract` (`table`, `figure`, `garnish:stats`, `garnish:fit`) |
 | `garnish-formats` | tables as kitchen sources |
 | `garnish-operations` | every built-in op: its contract, kind and explainer (`catalog/`, a file per family); running it (`exec/`, a file per family); parameters from text (`params`); the guide and its checks (`guide/`); input roles and the plots that show each op (`roles`) |
-| `garnish-session` | the session document (`session.json`): views, analyses, palettes; its version and migrations; views drawn as figures or charts (`draw`); compiled to a `pipeline.json` (`compile`); the reproduction text |
+| `garnish-session` | the session document (`session.json`): views, analyses, palettes; its version and migrations; curation steps and saved figures; views drawn as figures or charts (`draw`); compiled to a `pipeline.json` (`compile`); the reproduction text |
 | `garnish-runtime` | garnish on `kitchen-client`: script ops, the catalog, the runner, a local runtime |
 
 ### Front ends
@@ -79,6 +79,19 @@ schema is stale; `GARNISH_BLESS=1` rewrites them.
 | chart | `garnish_plot::Chart` | `CHART_VERSION` |
 | `pipeline.json` | `kitchen_contract::Pipeline` | kitchen's `PIPELINE_VERSION` |
 
+## Raw is never touched
+
+Steps (Explore's, a view's, an op's) work on copies in memory. Only an explicit save writes a
+derived table, as a new file (`garnish_io::save_new_table`); every other save refuses the raw
+table's path (`garnish_io::protect_raw`). Copies the runtime reads go to `.garnish/`.
+
+## Table steps and engines
+
+Curation is data: a list of `kitchen_table::Step`, run by an `Engine` (`ArrowEngine` everywhere,
+`PolarsEngine` on native builds). Both must give the same answer; a kitchen-table test checks it.
+In a pipeline the steps are the op `garnish:curate`. Statistics and figures read columns directly
+and use no engine.
+
 ## Files
 
 One concept per file; a concept of several files is a folder with a thin `mod.rs` that says what
@@ -94,5 +107,5 @@ extension are built by their own steps.
 ## Left for later
 
 - Clustering shared with dsp-kitchen: a kitchen statistics / math module.
-- `garnish-core::Table` and `kitchen-table`: undecided.
-- Saved figures kept in `session.json` (Figures holds them while the app is open).
+- A DuckDB engine for `kitchen-table`, in its own package; joins through engines.
+- Workspace variables and REPLs in the Code workspace.
