@@ -130,7 +130,7 @@ fn write_zarr_table(table: &Table, path: &Path) -> IoResult<()> {
 
     for name in table.names() {
         let arr_path = format!("/{name}");
-        if let Ok(vals) = table.values(&name) {
+        if let Some(vals) = table.is_numeric(&name).then(|| table.values(&name).ok()).flatten() {
             let f64s: Vec<f64> = vals.into_iter().map(|v| v.unwrap_or(f64::NAN)).collect();
             let arr = ArrayBuilder::new(vec![height], vec![chunk], data_type::float64(), f64::NAN)
                 .build(store.clone(), &arr_path)
@@ -214,7 +214,7 @@ fn write_json_table(table: &Table, path: &Path, ndjson: bool) -> IoResult<()> {
     let mut numeric: Vec<Option<Vec<Option<f64>>>> = Vec::with_capacity(names.len());
     let mut labels: Vec<Vec<String>> = Vec::with_capacity(names.len());
     for name in &names {
-        numeric.push(table.values(name).ok());
+        numeric.push(if table.is_numeric(name) { table.values(name).ok() } else { None });
         labels.push(table.labels(name).map_err(|e| invalid(path, e))?);
     }
     let mut rows: Vec<serde_json::Map<String, serde_json::Value>> = Vec::with_capacity(table.height());
