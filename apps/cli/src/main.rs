@@ -1,4 +1,5 @@
-//! `garnish`: a thin command line over the library. Each command lives in its own module with its
+//! `garnish`: a thin command line over the library. Every analysis runs as an op of
+//! `garnish-operations`, as in the app and a pipeline. Each command lives in its own module with its
 //! own arguments (`commands/`); this file only parses, dispatches, and ends the process.
 
 use clap::{Parser, Subcommand};
@@ -21,13 +22,19 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Command {
-    /// What this build can do: version, formats, operations
+    /// What this build can do: version, formats, compute devices, ops
     Doctor,
+    /// The built-in ops, or one op's parameters and explainer
+    Ops(commands::ops::OpsArgs),
+    /// Run any op on a table: `garnish run welch_anova rates.csv value=rate by=condition`
+    Run(commands::run::RunArgs),
+    /// Run a session saved by the app: its analyses, its views drawn, its pipeline.json
+    Session(commands::session::SessionArgs),
     /// Describe a measured column per group: n, mean, SD, SEM, CI, median, quartiles
     Describe(commands::stats::DescribeArgs),
     /// Test whether groups differ (t-tests, ANOVA, rank tests, pairwise)
     Test(commands::stats::TestArgs),
-    /// Draw a figure (.json) from a table, as SVG, PDF or PNG
+    /// Draw a figure or chart (.json) from a table, as SVG, PDF or PNG
     Plot(commands::plot::PlotArgs),
 }
 
@@ -39,6 +46,9 @@ fn main() {
 
     let result = match cli.command {
         Command::Doctor => commands::doctor::run(),
+        Command::Ops(args) => commands::ops::run(args),
+        Command::Run(args) => commands::run::run(args),
+        Command::Session(args) => commands::session::run(args),
         Command::Describe(args) => commands::stats::describe(args),
         Command::Test(args) => commands::stats::test(args),
         Command::Plot(args) => commands::plot::run(args),
