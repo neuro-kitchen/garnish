@@ -31,6 +31,9 @@
 //! the masses) only when a cluster is revived. The result reads the labels, the centres and one
 //! sum (the inertia).
 
+mod recipe;
+mod sampling;
+
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use garnish_core::compute::LaunchGeometry;
@@ -41,26 +44,19 @@ use super::kernels::points::nearest_centre_kernel;
 use super::kmeans::{kmeans_plus_plus, KMeansResult, Rng};
 use super::points::{device_sum, DevicePoints};
 
+pub use recipe::emeans_recipe;
+use recipe::{epoch_rows, scheduled_alpha};
+use sampling::{apply_splits, plan_splits, sample_distinct, Shuffle};
+
 /// The reference's default epoch budget `T`.
 pub const DEFAULT_EPOCHS: f64 = 5.0;
 /// Initial mass of every centre (the paper: 10⁻¹⁰; the reference: 2⁻¹⁶).
 const INIT_MASS: f64 = 1.0 / 65536.0;
-/// The step's floor, as a fraction of `α₀`, at the end of the cosine.
-const ALPHA_FLOOR: f64 = 0.1;
 /// Revival: every this many batches, clusters below `REVIVAL_THRESHOLD · mean mass`.
 const REVIVAL_EVERY: usize = 5;
 const REVIVAL_THRESHOLD: f64 = 0.1;
 /// No revival at or below this dimension (it cost held-out error on 2-D data in the reference).
 const NO_REVIVAL_MAX_D: usize = 2;
-/// Relative coordinate offset of a split's donor and child.
-const SPLIT_EPSILON: f64 = 1e-4;
-/// The quality batch law at or below this dimension, the throughput law above it.
-const QUALITY_MAX_D: usize = 16;
-/// Batch law `(C_B, b_k, b_n, b_T)`; quality is an eighth of throughput's coefficient.
-const THROUGHPUT_LAW: (f64, f64, f64, f64) = (0.035134, 0.134749, 0.876473, 0.813344);
-const QUALITY_LAW: (f64, f64, f64, f64) = (0.00439175, 0.134749, 0.876473, 0.813344);
-/// Step law `(C_α, a_k, a_B, a_n, a_T)`.
-const STEP_LAW: (f64, f64, f64, f64, f64) = (0.8244, -0.4617, 0.9003, -0.4498, -0.1057);
 /// Batch points each unit of the batch sums adds before the host adds the splits in `f64`.
 const SUM_SPLIT: usize = 4096;
 
@@ -124,157 +120,6 @@ pub struct EMeansResult {
     pub recipe: EMeansRecipe,
     /// Dead clusters revived (donor splits).
     pub splits: usize,
-}
-
-/// `value` rounded to the nearest power of two (at least 1).
-fn round_power_of_two(value: f64) -> usize {
-    if value <= 1.0 {
-        return 1;
-    }
-    let low = 2f64.powi(value.log2().floor() as i32);
-    let high = 2.0 * low;
-    (if value / low < high / value { low } else { high }) as usize
-}
-
-/// Rows of each epoch: whole passes, a fractional prefix (rounded half to even), then a whole
-/// last pass whose assignments close the run (only the prefix when below one pass).
-fn epoch_rows(n: usize, epochs: f64) -> Vec<usize> {
-    let whole = epochs.floor() as usize;
-    let remainder = ((epochs - whole as f64) * n as f64).round_ties_even() as usize;
-    if whole == 0 {
-        return vec![remainder.max(1).min(n)];
-    }
-    let mut rows = vec![n; whole - 1];
-    if remainder > 0 {
-        rows.push(remainder);
-    }
-    rows.push(n);
-    rows
-}
-
-/// The recipe of a run on `n` points of `d` features into `k` clusters.
-pub fn emeans_recipe(n: usize, d: usize, k: usize, options: &EMeansOptions) -> EMeansRecipe {
-    let t = options.epochs.max(f64::MIN_POSITIVE);
-    let law = match options.batch_law {
-        BatchLaw::Auto if d <= QUALITY_MAX_D => BatchLaw::Quality,
-        BatchLaw::Auto => BatchLaw::Throughput,
-        other => other,
-    };
-    let batch_size = match options.batch_size {
-        Some(b) => b.clamp(1, n),
-        None => {
-            let (c, bk, bn, bt) = if law == BatchLaw::Throughput { THROUGHPUT_LAW } else { QUALITY_LAW };
-            let raw = c * (k as f64).powf(bk) * (n as f64).powf(bn) * t.powf(bt);
-            let b = round_power_of_two(raw);
-            // The two fitted recipes cap differently
-            let b = if law == BatchLaw::Throughput { b.min(round_power_of_two(n as f64 / 2.0)) } else { b.min(n / 2) };
-            b.clamp(1, n)
-        }
-    };
-    let alpha0 = options.alpha0.unwrap_or_else(|| {
-        let (c, ak, ab, an, at) = STEP_LAW;
-        (c * (k as f64).powf(ak) * (batch_size as f64).powf(ab) * (n as f64).powf(an) * t.powf(at)).clamp(1e-4, 1.0)
-    });
-    let total_batches = epoch_rows(n, options.epochs).iter().map(|r| r.div_ceil(batch_size)).sum();
-    EMeansRecipe { batch_size, alpha0, total_batches }
-}
-
-/// The step of batch `t` of `total`: the cosine from `α₀` down to `0.1 α₀`.
-fn scheduled_alpha(alpha0: f64, t: usize, total: usize) -> f64 {
-    let fraction = t.min(total) as f64 / total.max(1) as f64;
-    let cosine = 0.5 * (1.0 + (std::f64::consts::PI * fraction).cos());
-    alpha0 * (ALPHA_FLOOR + (1.0 - ALPHA_FLOOR) * cosine)
-}
-
-/// Dead clusters to revive and their donors, from the masses: the clusters below `τ · mean mass`
-/// take the place of donors drawn without replacement ∝ mass (Gumbel keys on one uniform per
-/// cluster, all drawn as the reference does). Pairs `(donor, revived)`.
-fn plan_splits(mass: &[f64], tau: f64, rng: &mut Rng) -> Vec<(usize, usize)> {
-    let k = mass.len();
-    if tau <= 0.0 {
-        return Vec::new();
-    }
-    let threshold = tau * mass.iter().sum::<f64>() / k as f64;
-    let unused: Vec<usize> = (0..k).filter(|&c| mass[c] < threshold).collect();
-    let uniform: Vec<f64> = (0..k).map(|_| rng.uniform().max(f64::MIN_POSITIVE)).collect();
-    let mut donors: Vec<(f64, usize)> = (0..k).filter(|&c| mass[c] >= threshold && mass[c] > 0.0).map(|c| (mass[c].ln() - (-uniform[c].ln()).ln(), c)).collect();
-    donors.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)));
-    donors.into_iter().map(|(_, c)| c).zip(unused).collect()
-}
-
-/// Splits each donor of `pairs` with its revived cluster: the two share the donor's mass and sit
-/// at `c ⊙ (1 ∓ 10⁻⁴ s)`, `s = (+1, −1, …)`; a zero donor moves the child's first coordinate by one
-/// `f32` step so the two differ. `centres` is `[k, d]`.
-fn apply_splits(centres: &mut [f64], mass: &mut [f64], d: usize, pairs: &[(usize, usize)]) {
-    for &(source, target) in pairs {
-        let half = mass[source] / 2.0;
-        for f in 0..d {
-            let s = if f % 2 == 0 { 1.0 } else { -1.0 };
-            let c = centres[source * d + f];
-            centres[source * d + f] = c * (1.0 - SPLIT_EPSILON * s);
-            centres[target * d + f] = c * (1.0 + SPLIT_EPSILON * s);
-        }
-        if d > 0 && (0..d).all(|f| centres[source * d + f] == centres[target * d + f]) {
-            let v = centres[target * d] as f32;
-            centres[target * d] = f32::from_bits(if v >= 0.0 { v.to_bits() + 1 } else { v.to_bits() - 1 }) as f64;
-        }
-        mass[source] = half;
-        mass[target] = half;
-    }
-}
-
-/// The epoch's shuffle: a Feistel network on `2 · half` bits with four round keys.
-#[derive(Clone, Copy)]
-struct Shuffle {
-    half: u32,
-    mask: u32,
-    keys: [u32; 4],
-}
-
-impl Shuffle {
-    /// The shuffle of `0..n` for one epoch (four keys from `rng`).
-    fn new(n: usize, rng: &mut Rng) -> Self {
-        let bits = usize::BITS - (n.max(4) - 1).leading_zeros();
-        let half = bits.div_ceil(2);
-        let keys = [rng.next_u64() as u32, rng.next_u64() as u32, rng.next_u64() as u32, rng.next_u64() as u32];
-        Self { half, mask: (1u32 << half) - 1, keys }
-    }
-
-    /// Position `j` of the shuffle of `0..n` (the kernels' `shuffle_index`, bit for bit).
-    #[cfg_attr(not(test), allow(dead_code))]
-    fn index(&self, j: u32, n: u32) -> u32 {
-        let mix = |x: u32, key: u32| {
-            let mut h = x ^ key;
-            h = h.wrapping_mul(0x9E37_79B1);
-            h ^= h >> 15;
-            h = h.wrapping_mul(0x85EB_CA6B);
-            h ^ (h >> 13)
-        };
-        let mut x = j;
-        loop {
-            let (mut l, mut r) = (x >> self.half, x & self.mask);
-            for key in self.keys {
-                let t = l ^ (mix(r, key) & self.mask);
-                l = r;
-                r = t;
-            }
-            x = (l << self.half) | r;
-            if x < n {
-                return x;
-            }
-        }
-    }
-}
-
-/// `k` distinct indices of `0..n`, drawn from `rng` (a partial Fisher-Yates).
-fn sample_distinct(n: usize, k: usize, rng: &mut Rng) -> Vec<usize> {
-    let mut idx: Vec<usize> = (0..n).collect();
-    for i in 0..k {
-        let j = i + (rng.next_u64() % (n - i) as u64) as usize;
-        idx.swap(i, j);
-    }
-    idx.truncate(k);
-    idx
 }
 
 /// The run's device state: centres `[k, d]`, masses, the last epoch's sums and counts, the

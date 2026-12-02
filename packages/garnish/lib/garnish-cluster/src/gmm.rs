@@ -9,10 +9,15 @@
 //! - Automatic cluster count selection $K^* = \arg\min_{K \in [K_{\min}, K_{\max}]} \text{BIC}(K)$
 //! - Soft posterior assignment probabilities $p(z_i = k \mid \mathbf{x}_i)$ and Mahalanobis refractory/outlier gating.
 
+mod covariance;
+mod seed;
+
 use cubecl::prelude::*;
 use garnish_linalg::core::{buffer, reduce};
-use garnish_linalg::linalg::spd_inverse_logdet;
 use garnish_core::compute::LaunchGeometry;
+
+use covariance::{diagonal_inverse_logdet, invert_spd_and_logdet};
+use seed::initialize_centroids_diverse;
 
 use super::kernels::{gmm_e_step_kernel, gmm_mean_sums_kernel, gmm_scatter_kernel};
 
@@ -23,8 +28,6 @@ pub const DEFAULT_TOLERANCE: f64 = 1e-3;
 const MIN_REGULARIZATION: f32 = 1e-6;
 /// Smallest mixture weight of the initial (nearest-seed) partition.
 const MIN_INIT_WEIGHT: f32 = 1e-4;
-/// Lloyd iterations refining the farthest-first seeds.
-const SEED_LLOYD_ITERATIONS: usize = 8;
 
 /// Smallest mixture weight kept after an M-step (a component never fully vanishes).
 const MIN_WEIGHT: f32 = 1e-5;
@@ -421,122 +424,6 @@ fn fit_gmm_single_k(
         log_likelihood,
         bic,
     }
-}
-
-fn initialize_centroids_diverse(features: &[f32], n: usize, d: usize, k: usize) -> Vec<f32> {
-    let mut centroids = vec![0.0f32; k * d];
-    // First centroid: the point farthest from the overall mean; then farthest-first, then Lloyd steps
-    let mut global_mean = vec![0.0f32; d];
-    for i in 0..n {
-        for f in 0..d {
-            global_mean[f] += features[i * d + f] / (n as f32);
-        }
-    }
-    let mut first_idx = 0usize;
-    let mut max_d0 = -1.0f32;
-    for i in 0..n {
-        let xi = &features[i * d..(i + 1) * d];
-        let dist: f32 = xi.iter().zip(&global_mean).map(|(a, b)| (a - b) * (a - b)).sum();
-        if dist > max_d0 {
-            max_d0 = dist;
-            first_idx = i;
-        }
-    }
-    centroids[..d].copy_from_slice(&features[first_idx * d..(first_idx + 1) * d]);
-
-    let mut min_dists = vec![f32::INFINITY; n];
-    for c in 1..k {
-        let prev = &centroids[(c - 1) * d..c * d];
-        let mut best_i = 0usize;
-        let mut best_dist = -1.0f32;
-        for i in 0..n {
-            let xi = &features[i * d..(i + 1) * d];
-            let d2: f32 = xi.iter().zip(prev).map(|(a, b)| (a - b) * (a - b)).sum();
-            if d2 < min_dists[i] {
-                min_dists[i] = d2;
-            }
-            if min_dists[i] > best_dist {
-                best_dist = min_dists[i];
-                best_i = i;
-            }
-        }
-        centroids[c * d..(c + 1) * d].copy_from_slice(&features[best_i * d..(best_i + 1) * d]);
-    }
-
-    // Lloyd k-means iterations settle the seeds in high-density cluster cores
-    for _ in 0..SEED_LLOYD_ITERATIONS {
-        let mut sums = vec![0.0f32; k * d];
-        let mut counts = vec![0usize; k];
-        for i in 0..n {
-            let xi = &features[i * d..(i + 1) * d];
-            let mut best_c = 0;
-            let mut best_d = f32::INFINITY;
-            for c in 0..k {
-                let mc = &centroids[c * d..(c + 1) * d];
-                let d2: f32 = xi.iter().zip(mc).map(|(a, b)| (a - b) * (a - b)).sum();
-                if d2 < best_d {
-                    best_d = d2;
-                    best_c = c;
-                }
-            }
-            counts[best_c] += 1;
-            for f in 0..d {
-                sums[best_c * d + f] += xi[f];
-            }
-        }
-        for c in 0..k {
-            if counts[c] > 0 {
-                let inv = 1.0 / (counts[c] as f32);
-                for f in 0..d {
-                    centroids[c * d + f] = sums[c * d + f] * inv;
-                }
-            }
-        }
-    }
-
-    centroids
-}
-
-/// Precision and `ln det` of a diagonal covariance (each variance at least `reg`).
-fn diagonal_inverse_logdet(cov: &[f32], d: usize, reg: f32) -> (Vec<f32>, f64) {
-    let mut inv = vec![0.0f32; d * d];
-    let mut log_det = 0.0f64;
-    for f in 0..d {
-        let v = cov[f * d + f].max(reg);
-        inv[f * d + f] = 1.0 / v;
-        log_det += (v as f64).ln();
-    }
-    (inv, log_det)
-}
-
-/// Times the diagonal jitter grows (×10 each, from `reg`) before giving up on a covariance that
-/// is not positive definite.
-const CHOLESKY_JITTER_ATTEMPTS: usize = 6;
-
-/// Precision matrix and `ln det` of covariance `cov` (`[d, d]`) by Cholesky (exact). A covariance
-/// that is not positive definite gets `reg`, `10·reg`, … added to its diagonal until it is; if
-/// none works, the diagonal alone (each variance at least `reg`) is used.
-fn invert_spd_and_logdet(cov: &[f32], d: usize, reg: f32) -> (Vec<f32>, f64) {
-    let mut a: Vec<f64> = cov.iter().map(|&v| v as f64).collect();
-    let mut jitter = 0.0f64;
-    for attempt in 0..=CHOLESKY_JITTER_ATTEMPTS {
-        if let Some((inv, log_det)) = spd_inverse_logdet(&a, d) {
-            return (inv.into_iter().map(|v| v as f32).collect(), log_det);
-        }
-        let next = reg as f64 * 10f64.powi(attempt as i32);
-        for f in 0..d {
-            a[f * d + f] += next - jitter;
-        }
-        jitter = next;
-    }
-    let mut inv = vec![0.0f32; d * d];
-    let mut log_det = 0.0f64;
-    for f in 0..d {
-        let v = cov[f * d + f].max(reg);
-        inv[f * d + f] = 1.0 / v;
-        log_det += (v as f64).ln();
-    }
-    (inv, log_det)
 }
 
 #[cfg(test)]
