@@ -85,6 +85,41 @@ Steps (Explore's, a view's, an op's) work on copies in memory. Only an explicit 
 derived table, as a new file (`garnish_io::save_new_table`); every other save refuses the raw
 table's path (`garnish_io::protect_raw`). Copies the runtime reads go to `.garnish/`.
 
+## Data larger than memory
+
+A file over 512 MB (`GARNISH_MAP_ABOVE_MB`) is opened through `kitchen_table::mapped`, on threads of
+its own, into a column file per column in `.garnish/variables`, which the system loads part by part.
+The raw file itself is never mapped: another program shortening a mapped file would end the app.
+
+- **Parquet**: opening converts nothing; a column's file is written when the column is first used.
+- **CSV, TSV, Arrow**: converted whole when opened; the free disk space is checked first, and a disk
+  too small is refused with the space needed.
+- **JSON, NDJSON, Zarr**: read in pieces (rows, chunks) into the column files, never whole in memory.
+- **Steps** on a mapped table run in batches; their result is a new mapped table in a `step-<hash>`
+  folder, reused when the same steps run again. Sorting and filling gaps read one column whole; a
+  median per group reads the named columns.
+- **Operations** read their columns into memory. `garnish_operations::memory` estimates what an
+  operation needs and refuses one that will not fit, with the reason; `--anyway` (CLI),
+  `GARNISH_RUN_ANYWAY=1` or the app's Table menu runs it anyway.
+
+The folder keeps under 20 GB (`KITCHEN_CACHE_GB`): the least recently used tables go first. Screens
+show the first rows.
+
+The raw file's size and date are kept with the table and in `session.json` (`source_state`): the app
+and the CLI say when it changed. A Zarr folder is all its files: their names, sizes and dates.
+
+## Code
+
+The Console (kitchen's) tries Python and Rust on the open tables by name. A column is an Arrow file in
+`.garnish/variables`, written when first used and memory-mapped by the app, Python, Rust and pipeline
+functions alike; code never sees raw. `.garnish/workspace.json` lists the tables and their files.
+`send(table, "name")` hands a table to the app; it is kept in `.garnish/made`. A function marked
+`@garnish.op` (Rust: `kitchen:` header lines) in `.garnish/ops` is an operation: `garnish-runtime`
+runs it in a pipeline, out of process.
+
+A pipeline's Figure node keeps `garnish_session::FigureSettings` in its `view` parameter, edited with
+Statistics' settings panel and drawn over the table that reaches it.
+
 ## Table steps and engines
 
 Curation is data: a list of `kitchen_table::Step`, run by an `Engine` (`ArrowEngine` everywhere,
@@ -108,4 +143,11 @@ extension are built by their own steps.
 
 - Clustering shared with dsp-kitchen: a kitchen statistics / math module.
 - A DuckDB engine for `kitchen-table`, in its own package; joins through engines.
-- Workspace variables and REPLs in the Code workspace.
+- Reading only the used columns of a large CSV: it is turned into column files whole, once.
+- Operations on data larger than memory in batches (a statistics module shared with dsp-kitchen):
+  today an operation reads its columns into memory, and one that will not fit is refused.
+- The CLI and Python read tables whole; only the app and pipelines map them.
+- A second copy is written of a large table's columns that code uses, when they have missing values or
+  hold neither decimal numbers (f64) nor text.
+- The browser: the page only shows; the server (or web workers, on a page alone) does the work, and
+  kitchen streams the visible rows and plots over WebTransport.

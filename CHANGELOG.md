@@ -7,6 +7,16 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ### Added
 
+- **Console**: Python and Rust on the open tables by name, columns memory-mapped, the variables list
+  (saved in `.garnish/workspace.json`), `send(table, "name")`; `@garnish.op` functions run in pipelines.
+- **The Figure node's settings** in the Pipeline's inspector, with a preview.
+- **Tables larger than memory**: large CSV, TSV, Parquet, Arrow, JSON, NDJSON and Zarr files are
+  memory-mapped; Parquet columns are converted when first used, JSON and Zarr read in pieces, the free
+  disk space checked first; curation steps run in batches into new files; the folder of column files
+  has a size limit.
+- **A memory check before an operation**: one that will not fit is refused with the reason;
+  `--anyway` (CLI), `GARNISH_RUN_ANYWAY=1`, or Table > "Run even if memory may run out" in the app.
+- **A warning when the raw file changes outside garnish**, while it is open and when a session opens.
 - **Shared `kitchen-shell` frame & GPUI figure canvas** (`garnish-viewmodels`, `garnish-views`,
   `garnish-app`): adopted the `knowledge/app-design` Paprika palette (`Palette::PAPRIKA`), full
   `kitchen_shell::Shell` frame (`Data`, `Statistics`, `Figures`, `Analyses`, plus shared `Pipeline`
