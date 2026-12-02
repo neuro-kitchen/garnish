@@ -4,7 +4,7 @@
 //! |---|---|
 //! | `build [args]` | the one build: the workspace with the profile and features of `garnish.toml`'s `[build]` |
 //! | `test [args] [-- filters]` | the tests of that build (narrow by test name after `--`, never with `-p`) |
-//! | `check-layers` | every crate in its place, dependencies by the layout's rules (`garnish.toml`) |
+//! | `check-layers` | every crate in its place, dependencies by the layout's rules (`garnish.toml`); no Rust file over 1000 lines (a warning past 500) |
 //! | `new-op <name>` | a new operation in `garnish-ops`, laid out as every operation is |
 //! | `release-check <tag>` | the tag names the workspace version (`v` + `[workspace.package]`) |
 //!
@@ -343,6 +343,7 @@ fn check(root: &Path) -> Result<(), String> {
             ));
         }
     }
+    problems.extend(file_lengths(&root));
     if problems.is_empty() {
         eprintln!("xtask: {} crates, every one in its place", homes.len());
         for e in &config.rules.exceptions {
@@ -355,6 +356,45 @@ fn check(root: &Path) -> Result<(), String> {
         }
         Err(format!("{} layout rule(s) broken (garnish.toml)", problems.len()))
     }
+}
+
+/// Past this many lines a Rust file is split (a concept of several files is a folder).
+const MAX_LINES: usize = 1000;
+/// Past this many lines a Rust file is worth a look.
+const WARN_LINES: usize = 500;
+
+/// A problem for every Rust file under `packages/`, `apps/` and `xtask/` over [`MAX_LINES`]; a
+/// warning printed for those over [`WARN_LINES`].
+fn file_lengths(root: &Path) -> Vec<String> {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for e in entries.flatten() {
+            let path = e.path();
+            if path.is_dir() {
+                if path.file_name().is_some_and(|n| n != "target" && !n.to_string_lossy().starts_with('.')) {
+                    walk(&path, out);
+                }
+            } else if path.extension().is_some_and(|x| x == "rs") {
+                out.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    for top in ["packages", "apps", "xtask"] {
+        walk(&root.join(top), &mut files);
+    }
+    files.sort();
+    let mut problems = Vec::new();
+    for f in files {
+        let lines = std::fs::read_to_string(&f).map(|t| t.lines().count()).unwrap_or(0);
+        let shown = f.strip_prefix(root).unwrap_or(&f).display().to_string();
+        if lines > MAX_LINES {
+            problems.push(format!("{shown}: {lines} lines (at most {MAX_LINES}: split it into a folder)"));
+        } else if lines > WARN_LINES {
+            eprintln!("  warning: {shown}: {lines} lines (over {WARN_LINES})");
+        }
+    }
+    problems
 }
 
 /// The tag a release is cut from must name the workspace version (`v` + `[workspace.package]`).
