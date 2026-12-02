@@ -18,8 +18,9 @@ Python package, a command line, a desktop app, a browser viewer and tools for ag
 ```bash
 garnish describe rates.csv --value rate --by condition
 garnish test rates.csv --value rate --by condition --test pairwise --correction holm
-garnish run analysis.toml rates.csv -o results/
-garnish plot figure.json rates.csv -o rates.pdf
+garnish run welch_anova rates.csv value=rate by=condition      # any op: `garnish ops` lists them
+garnish session session.json -o results/                       # a session saved by the app
+garnish plot figure.json rates.csv -o rates.pdf                # a figure or a chart
 ```
 
 ```python
@@ -37,15 +38,12 @@ fig.save("rates.csv", "rates.pdf")
 
 | Folder | What |
 |---|---|
-| `crates/` | the library: `garnish-core` (tables, errors; the one crate naming Polars), `garnish-ops` (statistics), `garnish-io` (CSV, TSV, Parquet), `garnish` (all of them) |
-| `engine/` | analyses (steps over tables), the session document, the engine in a browser worker |
-| `plot/` | the domain: figures (`garnish-plot`) |
-| `third_party/` | upstream code under its own licence, one crate per upstream |
-| `hub/`, `serve/` | downloads; network sessions and views |
-| `app/` | the command line, MCP tools, the desktop app, the app in a browser |
-| `plugins/` | the domain inside the app; separate programs the CLI runs |
-| `bindings/python/` | the Python package |
-| `playground/`, `benchmarks/`, `docs/`, `deploy/` | examples, timings, the site, the server container |
+| `packages/garnish/lib/` | the library: `garnish-core` (tables; the one crate naming Polars), `garnish-io` (formats), `garnish-ops` (statistics), `garnish-linalg`, `garnish-cluster`, `garnish-plot` (figures, charts, the plot catalog), `garnish` (all of them) |
+| `packages/garnish/domain/` | garnish on kitchen's contract: `garnish-operations` (every op), `garnish-session` (`session.json`), `garnish-runtime`, `garnish-model`, `garnish-formats` |
+| `packages/python/` | the Python package and its extension |
+| `apps/cli/`, `apps/desktop/` | the `garnish` command; the desktop app (view-models, views, binary) |
+| `xtask/` | the one build, the layout check |
+| `playground/`, `docs/` | examples, the site (JSON Schemas in `docs/public/schemas/`) |
 
 How the parts depend on each other, and the rules that keep them that way:
 [ARCHITECTURE.md](ARCHITECTURE.md). How to build and test: [CONTRIBUTING.md](CONTRIBUTING.md).

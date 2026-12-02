@@ -1,135 +1,98 @@
 # Architecture
 
-Every neuro-kitchen project has the same shape. This shape comes from what dsp-kitchen and lucem
-learned building the same kind of tool twice. This file explains the shape. `kitchen.toml` states
-it as data, and `cargo xtask check-layers` checks it on every pull request.
-
-## In garnish
-
-- **Tables are the base data.** `garnish-core::Table` is a Polars data frame plus each column's role
-  (measure, group, id), unit and label. Statistics and figures read it through plain accessors
-  (`values`, `labels`, `groups`), so only `table.rs` follows Polars' API, and `garnish-core` is the
-  one crate allowed to name Polars (kitchen.toml), until kitchen-table takes that role.
-- **Statistics work on slices** (`&[f64]`) and are checked against SciPy and statsmodels
-  (`crates/garnish-ops/tests/fixtures`); the `*_table` functions apply them per group.
-- **A figure is data** (`garnish-plot::spec`), built in ggplot's grammar. Its statistics are
-  `garnish-ops`' own, so a figure's error bars and the analysis' table agree. Every layer's computed
-  data comes back as a table, and the spec travels inside the SVG.
-- **Rendering is a scene** (shapes in pixels) that SVG draws now, from which PDF and PNG are made in
-  pure Rust (svg2pdf, resvg), and that GPUI will draw for the interactive view.
+garnish has the shape every neuro-kitchen project has (dsp-kitchen's and lucem's). `garnish.toml`
+states it as data, and `cargo xtask check-layers` checks it on every pull request: each crate's
+place, what it may depend on, its licence, and that no Rust file passes 1000 lines.
 
 ## Two tiers
 
 | Tier | Where | What |
 |---|---|---|
-| Shared infrastructure | [`neuro-kitchen/kitchen`](https://github.com/neuro-kitchen/kitchen), published crates | `kitchen-ui` + `kitchen-shell` (the app's widgets and frame), `kitchen-hub` (verified downloads), `kitchen-compute` (runtime choice, device lifetime, launch geometry, autotune: branch `feat/compute`), `kitchen-net` (a server's certificate authority, pairing, TLS for QUIC: branch `feat/network`); planned: `kitchen-table` (Polars) |
-| The project | this repository | the data type, its kernels and formats, the pipeline and session document, the domain, the screens |
+| Shared infrastructure | [`neuro-kitchen/kitchen`](https://github.com/neuro-kitchen/kitchen) | `kitchen-contract` (ops, types, pipelines as data), `kitchen-scripts`, `kitchen-store`, `kitchen-client` (the runtime), `kitchen-ui` + `kitchen-shell` (widgets, the app's frame), `kitchen-pipeline` (the Pipeline workspace), `kitchen-editor` (the Code workspace); `kitchen-compute` (devices, launches) |
+| The project | this repository | tables, statistics, clustering, figures; garnish's ops, session and runtime; the CLI, the Python package, the desktop app |
 
-A fix to infrastructure is made once, in kitchen, and every project picks it up with a version
-bump. A project never copies infrastructure code in. If it needs something kitchen lacks, add it
-to kitchen.
+A fix to infrastructure is made once, in kitchen. garnish never copies it in: the Pipeline and
+Code workspaces are kitchen's (`kitchen-pipeline`, `kitchen-editor`); garnish supplies its ops and
+a runner (`apps/desktop/views/src/pipeline_host.rs`).
 
-## Layers
-
-Lowest first. A crate depends only on crates in its own layer or below.
+## Places
 
 ```
-tools          xtask, garnish-benchmarks
-frontends      garnish-cli  garnish-app  garnish-app-web  garnish-py (+ garnish-py-core, garnish-py-plot)
-plugins        garnish-app-plot
-frontend-core  garnish-app-core  garnish-mcp  garnish-engine-web
-serve          garnish-stream
-facade         garnish
-domain         garnish-plot
-engine         garnish-pipeline  garnish-session  garnish-view
-library        garnish-ops  garnish-io  garnish-hub
-core           garnish-core
+packages/garnish/lib/        pure libraries: tables, statistics, linear algebra, clustering, figures
+packages/garnish/domain/     garnish on kitchen's contract: its ops, its session, its runtime
+packages/python/bindings/    the Python extension
+apps/cli/                    the `garnish` command
+apps/desktop/                the app: viewmodels (no GPUI), views (GPUI), app (the binary)
+xtask/                       garnish's own tasks
 ```
 
-### What each layer owns
+A package sees itself and the packages before it (`garnish`, then `python`); inside one, a part
+sees the parts before it (`lib`, then `domain`, then `bindings`). An app sees packages and its own
+crates, never another app. `lib` names no `kitchen-*` crate but `kitchen-compute`, and no GPUI;
+`domain` and `bindings` no GPUI or kitchen's UI. The view-models never draw; the views never reach
+the runtime.
 
-- **core**: the project's base data type, its shape and units, and its error type. It provides
-  `init()`. **No domain concepts here.**
-  In dsp-kitchen, recordings, time and channel masks grew into `dspk-core`. They belong in the
-  domain crate, or in `garnish-io` if they're a format concern.
-- **library**: operations (`garnish-ops`), formats (`garnish-io`) and the catalog of downloadable
-  artifacts (`garnish-hub`).
-- **engine**: the pipeline (a graph of ops as data, run on any target), the **session document**
-  (what the app, the CLI and an agent all read and edit), and views (pyramids or envelopes for
-  display).
-- **domain**: what makes this project more than generic processing. It's built on the layers
-  below, and front ends reach it through plugins and registration points. Front ends never reach
-  into it directly.
-- **facade**: `garnish` re-exports the library for users (`garnish::ops::…`).
-- **serve**: network sessions. Who may connect (authority, pairing, TLS) is `kitchen-net`'s; the
-  project's messages live
-  here.
-- **frontend-core**: `garnish-app-core` is the app **without a domain**. It defines `AppPlugin`,
-  and the domain arrives as a plugin (`plugins/app/garnish-app-plot`). dsp-kitchen works this
-  way; lucem's app-core depended on its domain crate directly, which is what this rule prevents.
-  `garnish-mcp` holds the agents' tools over the session document.
-- **frontends**: programs and extension modules. Each one calls `garnish_core::init()` first,
-  registers its plugins, and holds no logic of its own beyond argument parsing and presentation.
+### packages/garnish/lib
 
-### Folders are not layers
+| Crate | Owns |
+|---|---|
+| `garnish-core` | `Table` (Polars plus each column's role, unit, label; the one crate naming Polars), curation, input roles (`input`: what a column input takes), errors, compute (`kitchen-compute`) |
+| `garnish-io` | reading and writing tables (CSV, TSV, Parquet, Arrow, JSON, Zarr) |
+| `garnish-ops` | statistics on slices, checked against SciPy and statsmodels; `*_table` per group |
+| `garnish-linalg` | PCA, probabilistic PCA, ICA (GPU or CPU) |
+| `garnish-cluster` | k-means, E-Means, GMM, HDBSCAN, density peaks, KDE merge (GPU or CPU) |
+| `garnish-plot` | figures in ggplot's grammar (`spec`, `build/`, `layout`, `svg`, `export`); gallery charts (`gallery/`); the plot catalog (`catalog/`: every plot's family, inputs by role, how it is drawn); colour science (`color/`); brackets from `garnish-ops`' pairwise tests |
+| `garnish` | all of the above in one crate |
 
-Folders group crates by what they are: `serve/` holds both the stream and the view crate, and
-`third_party/` holds every upstream crate. Layers are what may depend on what. `kitchen.toml`
-holds both mappings.
+### packages/garnish/domain
 
-## Rules (checked)
+| Crate | Owns |
+|---|---|
+| `garnish-model` | garnish's port types on `kitchen-contract` (`table`, `figure`, `garnish:stats`, `garnish:fit`) |
+| `garnish-formats` | tables as kitchen sources |
+| `garnish-operations` | every built-in op: its contract, kind and explainer (`catalog/`, a file per family); running it (`exec/`, a file per family); parameters from text (`params`); the guide and its checks (`guide/`); input roles and the plots that show each op (`roles`) |
+| `garnish-session` | the session document (`session.json`): views, analyses, palettes; its version and migrations; views drawn as figures or charts (`draw`); compiled to a `pipeline.json` (`compile`); the reproduction text |
+| `garnish-runtime` | garnish on `kitchen-client`: script ops, the catalog, the runner, a local runtime |
 
-`cargo xtask check-layers` fails on any of these:
+### Front ends
 
-1. **Every crate is placed.** A new crate goes into a layer in `kitchen.toml`, or under
-   `[rules] isolated`.
-2. **No upward dependencies.** Dev-dependencies are exempt, so a test may drive the pipeline.
-3. **No forbidden dependencies.** Polars only comes in through `kitchen-table`, so the whole
-   workspace has one feature set and one version.
-4. **Isolated licences.** A crate under another licence (`third_party/`) may only be a dependency
-   of the crates listed for it, which are separate programs that front ends run and never link.
-   Every other crate carries the project licence.
+Every front end runs an op the same way: `garnish_operations::execute`, by id, with the op's
+parameters.
 
-`deny.toml` adds:
-- no crate with a known vulnerability
-- only allowed licences
-- crates.io as the only source
-- one `gpui-kit` and one `wgpu` in the build
+| Front end | How |
+|---|---|
+| CLI | `garnish run <op> <table> key=value…`, `garnish session <session.json>`, `garnish ops`, `garnish plot <spec> <table>` (a figure or a chart); `describe` and `test` are shortcuts for ops |
+| Python | `garnish.run(op, table, **params)`; `garnish.plot` (ggplot's grammar, and `chart(kind, …)`); `garnish.ops` (SciPy-style functions on arrays) |
+| App | through `garnish-runtime` (run records, reuse of identical runs); views drawn by `garnish-session` |
+| Pipeline | `garnish-session` compiles a session to kitchen's `Pipeline`, which `kitchen-client` runs |
 
-## Contracts
+## Documents
 
-Three documents outlive the code that writes them: **the session document**, **the pipeline
-spec** and **the wire protocol**. Old files must keep opening. Each of them has:
+Each document a person or an agent keeps is versioned serde data with a JSON Schema committed in
+`docs/public/schemas/`. A test (`json_schemas_are_current`, in `garnish-session`) fails when a
+schema is stale; `GARNISH_BLESS=1` rewrites them.
 
-- a `SCHEMA_VERSION` constant, written into every file;
-- a `migrate.rs` that brings any older version up to the current one, one step at a time, with a
-  test per step on a fixture of the old version;
-- a JSON Schema generated from the types (`schemars`) and committed under `docs/public/schemas/`.
-  A test fails when the committed schema is stale, so a change to the format is always visible in
-  review.
+| Document | Type | Version |
+|---|---|---|
+| `session.json` | `garnish_session::SessionDoc` | `SESSION_VERSION`; older ones read through `migrate` |
+| figure | `garnish_plot::Figure` | `FIGURE_VERSION` |
+| chart | `garnish_plot::Chart` | `CHART_VERSION` |
+| `pipeline.json` | `kitchen_contract::Pipeline` | kitchen's `PIPELINE_VERSION` |
 
-## Conventions
+## Files
 
-These are the lessons both projects learned:
-- **One build.** Everything uses `--profile validate`. Build and test only through
-  `cargo xtask build` / `cargo xtask test`. Narrow tests by name (`cargo xtask test -- <module>::`),
-  never with `-p`: a package subset resolves features differently and rebuilds.
-- **Every operation is tested against a reference:** a direct computation, or SciPy's /
-  statsmodels' results kept as fixtures. `cargo xtask new-op <name>` lays out an operation and its
-  test.
-- **One concept per module.**
-- **Every tunable value is a setting with a visible default:** a config field, or a Python keyword
-  with its default in the signature. Never a constant buried in a function.
-- **Commit messages:** `type(scope): summary` (`feat`, `fix`, `perf`, `docs`, `test`, `ci`,
-  `refactor`, `chore`). The body says what changed and how it was checked.
+One concept per file; a concept of several files is a folder with a thin `mod.rs` that says what
+each file holds. `lib.rs` declares modules and re-exports. No file over 1000 lines (the check
+fails), and past 500 it warns.
 
-## Licences
+## Building
 
-The project is MIT OR Apache-2.0. Upstream code ported into the project lives in
-`third_party/<upstream>` under that upstream's licence:
+One profile (`validate`) for the build and the tests: `cargo vb` (`cargo xtask build`) and
+`cargo vt` (`cargo xtask test`, narrowed by test name after `--`). The desktop GUI and the Python
+extension are built by their own steps.
 
-- One crate per upstream project, even if that means a copy.
-- The module docs and the crate's `NOTICE.md` name the source (file, version).
-- A GPL crate is reached only through a separate program in `plugins/cli/`. The front ends run it
-  as a process and never link it. `cargo tree -i <crate>` must show only that program, and
-  `check-layers` enforces this.
+## Left for later
+
+- Clustering shared with dsp-kitchen: a kitchen statistics / math module.
+- `garnish-core::Table` and `kitchen-table`: undecided.
+- A saved figure made from a gallery chart (Figures holds grammar figures only).
