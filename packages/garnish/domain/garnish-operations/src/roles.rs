@@ -2,39 +2,15 @@
 //! measure, a grouping, two paired columns, a list of measures) and the plots that show its
 //! question. The Statistics workspace draws its input fields and its plots from these.
 
-/// What kind of column an input takes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ColumnKind {
-    /// A numeric column.
-    Numeric,
-    /// A categorical column (any number of levels).
-    Categorical,
-    /// A categorical column with exactly two levels.
-    TwoLevels,
-    /// Several numeric columns.
-    NumericList,
-    /// Any column.
-    Any,
-}
-
-/// One input of an op: the parameter it fills, its name for people, its column kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct InputRole {
-    /// The op's parameter (`value`, `by`, `x`, …).
-    pub param: &'static str,
-    /// Its name in the panel ("Dependent variable").
-    pub label: &'static str,
-    pub kind: ColumnKind,
-    /// May stay empty.
-    pub optional: bool,
-}
+pub use garnish_core::input::{ColumnKind, InputRole};
+use garnish_plot::PlotKind;
 
 const fn role(param: &'static str, label: &'static str, kind: ColumnKind) -> InputRole {
-    InputRole { param, label, kind, optional: false }
+    InputRole::new(param, label, kind)
 }
 
 const fn optional(param: &'static str, label: &'static str, kind: ColumnKind) -> InputRole {
-    InputRole { param, label, kind, optional: true }
+    InputRole::optional(param, label, kind)
 }
 
 use ColumnKind::*;
@@ -62,15 +38,16 @@ pub fn inputs(id: &str) -> Vec<InputRole> {
     }
 }
 
-/// The plots that show op `id`'s question, best first (`box`, `violin`, `strip`, `bar`,
-/// `histogram`, `scatter`, `line`). Empty: its plot comes from its result (survival curves).
-pub fn plots(id: &str) -> Vec<&'static str> {
+/// The plots that show op `id`'s question, best first. Empty: its plot comes from its result
+/// (survival curves).
+pub fn plots(id: &str) -> Vec<PlotKind> {
+    use PlotKind::*;
     match id.trim_start_matches("garnish:") {
         "ttest" | "mann_whitney" | "ks_two" | "anova" | "welch_anova" | "kruskal" | "pairwise" | "tukey_hsd" | "dunn" | "anova_two_way"
-        | "anova_rm" => vec!["box", "violin", "strip", "bar"],
-        "describe" | "shapiro_wilk" | "ks_normal" | "ttest_one" => vec!["histogram", "box", "violin", "strip"],
-        "ttest_paired" | "wilcoxon" | "correlation" | "linear_regression" | "poly_fit" | "curve_fit" => vec!["scatter", "line"],
-        "kmeans" | "emeans" | "gmm" | "hdbscan" | "density_peaks" | "kde_merge" | "pca" | "ppca" | "ica" => vec!["scatter"],
+        | "anova_rm" => vec![Box, Violin, Beeswarm, Bar],
+        "describe" | "shapiro_wilk" | "ks_normal" | "ttest_one" => vec![Histogram, Box, Violin, Beeswarm],
+        "ttest_paired" | "wilcoxon" | "correlation" | "linear_regression" | "poly_fit" | "curve_fit" => vec![Scatter, Line],
+        "kmeans" | "emeans" | "gmm" | "hdbscan" | "density_peaks" | "kde_merge" | "pca" | "ppca" | "ica" => vec![Scatter],
         _ => Vec::new(),
     }
 }

@@ -15,6 +15,10 @@
 //! | time and event | Kaplan–Meier, log-rank (2 groups) |
 //! | several numeric columns | PCA, k-means, Gaussian mixture, HDBSCAN, … |
 
+mod checks;
+
+pub use checks::{DataCheckItem, compute_data_checks};
+
 use garnish_core::Table;
 use garnish_ops::normality::shapiro_wilk;
 
