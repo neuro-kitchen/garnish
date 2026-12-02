@@ -94,25 +94,25 @@ svg2pdf = "0.13.0"
 # ---- Statistics: probability distributions (CDFs and quantiles for p-values and intervals) ----
 statrs = "0.19.1"
 
-# ---- UI (GPUI through gpui-kit, matching kitchen v0.0.11) ----
+# ---- UI (GPUI through gpui-kit; must match kitchen's pin, 0.11.0 in v0.0.13: 0.12 waits for kitchen) ----
 gpui-kit = "0.11.0"
 
 # ---- Command line ----
-clap = { version = "4.6.7", features = ["derive", "cargo", "env"] }
+clap = { version = "4.6.10", features = ["derive", "cargo", "env"] }
 
 # ---- Python ----
 pyo3 = "0.30.1"
 numpy = "0.30.0"
-pyo3-stub-gen = "0.23.2"
+pyo3-stub-gen = "0.23.3"
 
 # ---- Common ----
 rayon = "1.12.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-toml = "1.2.1"
+toml = "1.2.3"
 schemars = "1.2.3"
 thiserror = "2.0.21"
-anyhow = "1.0.104"
+anyhow = "1.0.105"
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
 
