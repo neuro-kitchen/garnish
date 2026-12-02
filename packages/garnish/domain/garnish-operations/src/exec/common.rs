@@ -11,7 +11,7 @@ use kitchen_contract::ParamValue;
 use crate::OpOutput;
 use crate::params::{parse_list, str_param};
 
-pub(super) type Params = BTreeMap<String, ParamValue>;
+pub(crate) type Params = BTreeMap<String, ParamValue>;
 
 pub(super) fn err(e: impl ToString) -> String {
     e.to_string()

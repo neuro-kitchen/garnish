@@ -63,7 +63,7 @@ garnish-py-core = { path = "packages/python/bindings/garnish-py-core", default-f
 garnish-py-plot = { path = "packages/python/bindings/garnish-py-plot", default-features = false }
 
 # ---- Kitchen shared contract, runtime and interface (versions/v0.0.13 until it is tagged) ----
-kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", features = ["polars"] }
+kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", features = ["polars", "mapped"] }
 kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
 kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
 kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
@@ -88,6 +88,7 @@ num-traits = "0.2.19"
 polars = { version = "0.55.2", default-features = false, features = ["lazy", "fmt", "csv", "ipc", "dtype-slim"] }
 
 # ---- Zarr (v2 and v3, sharded): columnar Zarr tables ----
+sysinfo = { version = "0.40.4", default-features = false, features = ["system"] }
 zarrs = { version = "0.23.14", default-features = false, features = ["blosc", "crc32c", "gzip", "sharding", "zstd", "filesystem"] }
 
 # ---- Figures exported in pure Rust: PNG through resvg, PDF through svg2pdf ----

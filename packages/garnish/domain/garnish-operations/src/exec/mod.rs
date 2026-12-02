@@ -15,11 +15,12 @@ use garnish_core::Table;
 use garnish_core::compute::ComputeTarget;
 
 use crate::OpOutput;
-use common::Params;
+pub(crate) use common::Params;
 
 /// Runs built-in op `op_id` on `t` with parameters `p` (a missing parameter: its default),
 /// multivariate ops on `target`.
 pub fn execute(op_id: &str, p: &Params, t: &Table, target: ComputeTarget) -> Result<OpOutput, String> {
+    crate::memory::check(op_id, p, t)?;
     let is = |ops: &[&str]| ops.contains(&op_id);
     if is(describe::OPS) {
         describe::run(op_id, p, t)

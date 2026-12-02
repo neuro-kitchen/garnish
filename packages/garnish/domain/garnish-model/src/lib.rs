@@ -45,3 +45,9 @@ impl PortType {
         }
     }
 }
+
+/// How `kitchen-scripts` reads garnish scripts (`@garnish.op` or `@kitchen.op`).
+pub fn script_options() -> kitchen_scripts::Options {
+    let types: Vec<&str> = PortType::ALL.iter().map(|p| p.name()).collect();
+    kitchen_scripts::Options::new(APP, &types, PortType::Table.name())
+}

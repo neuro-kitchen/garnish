@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use garnish_core::Table;
-use garnish_io::{read_table, write_table};
+use garnish_io::{open_table, read_table, variables, write_table};
 use garnish_model::PortType;
 use garnish_plot::{Figure, render_svg};
 use kitchen_contract::Format;
@@ -90,6 +90,11 @@ pub fn describe_table(path: &Path) -> Result<Value, String> {
 /// Reads a table from disk.
 pub fn load_table(path: &Path) -> Result<Table, String> {
     read_table(path).map_err(|e| e.to_string())
+}
+
+/// Reads a table from disk; a large one is mapped from column files in the `.garnish` of `workspace`.
+pub fn load_table_in(path: &Path, workspace: &Path) -> Result<Table, String> {
+    open_table(path, &variables(workspace), &Default::default()).map_err(|e| e.to_string())
 }
 
 /// Writes a table to disk (Parquet, CSV, or TSV by extension).

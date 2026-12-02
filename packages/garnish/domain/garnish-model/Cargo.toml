@@ -10,4 +10,6 @@ repository.workspace = true
 
 [dependencies]
 kitchen-contract.workspace = true
+# How scripts are read (`@garnish.op`)
+kitchen-scripts.workspace = true
 serde.workspace = true

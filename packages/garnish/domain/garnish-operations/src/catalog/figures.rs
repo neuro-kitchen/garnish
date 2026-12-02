@@ -13,7 +13,7 @@ pub(super) fn defs() -> Vec<OpDef> {
             Figure,
             "Render a figure or chart spec to SVG",
             garnish_model::PortType::Figure,
-            vec![ParamSpec::text("spec", ""), ParamSpec::text("steps", "")],
+            vec![ParamSpec::text("spec", ""), ParamSpec::text("steps", ""), ParamSpec::text("view", "")],
             include_str!("../../docs/plot.md"),
         ),
     ]

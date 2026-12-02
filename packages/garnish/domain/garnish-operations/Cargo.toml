@@ -25,3 +25,5 @@ garnish-model.workspace = true
 kitchen-contract.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The free memory, before an op that may not fit
+sysinfo.workspace = true

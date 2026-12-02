@@ -2,6 +2,7 @@
 //!
 //! - [`read_table`] / [`write_table`]: tables (CSV, TSV, Parquet), garnish's data, with their
 //!   columns' roles, units and labels in a sidecar (`<table>.columns.json`).
+//! - [`open_table`]: the same for a table that may be larger than memory.
 //! - [`Format`] / [`Formats`]: array data opened as a [`Source`], read in pieces (the template's
 //!   generic formats, for tools that hand garnish arrays rather than tables).
 //!
@@ -14,15 +15,19 @@
 //! hands over its files the same way (a `Source` over the page's `File`s, in `garnish-engine-web`).
 
 mod error;
-mod raw;
+mod json;
+mod open;
 mod protect;
+mod raw;
 mod tables;
+mod zarr;
 
 use std::path::Path;
 
 use garnish_core::Shape;
 
 pub use error::{IoError, IoResult};
+pub use open::{open_table, variables, variables_dir};
 pub use raw::RawF32;
 pub use protect::{protect_raw, save_new_table};
 pub use tables::{TableFormat, columns_path, read_table, write_table};

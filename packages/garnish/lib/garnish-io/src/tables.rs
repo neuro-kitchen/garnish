@@ -1,6 +1,6 @@
 //! Tables on disk: CSV, TSV, Parquet, Arrow IPC / Feather, JSON, NDJSON, and Zarr, chosen by
-//! extension, read whole (results and measurements fit in memory; recordings and images stay with
-//! the tools that made them).
+//! extension, read whole ([`crate::open_table`] maps large ones; recordings and images stay with the tools that made
+//! them).
 //!
 //! A column's role, unit and label ([`garnish_core::ColumnMeta`]) live in a sidecar beside the
 //! table, `<table>.columns.json`, so they survive every format alike and a table written by
@@ -9,14 +9,12 @@
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use garnish_core::polars::prelude::*;
-use garnish_core::{ColumnData, ColumnMeta, Table};
-use zarrs::array::{ArrayBuilder, data_type};
-use zarrs::filesystem::FilesystemStore;
-use zarrs::group::GroupBuilder;
+use garnish_core::{ColumnMeta, Table};
 
+use crate::json::{read_json_table, write_json_table};
+use crate::zarr::{read_zarr_table, write_zarr_table};
 use crate::{IoError, IoResult};
 
 /// Supported table formats.
@@ -61,194 +59,14 @@ pub fn columns_path(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-fn invalid(path: &Path, e: impl std::fmt::Display) -> IoError {
+pub(crate) fn invalid(path: &Path, e: impl std::fmt::Display) -> IoError {
     IoError::Invalid { path: path.display().to_string(), message: e.to_string() }
-}
-
-fn read_zarr_table(path: &Path) -> IoResult<Table> {
-    let store = Arc::new(FilesystemStore::new(path).map_err(|e| invalid(path, e))?);
-    let mut entries: Vec<String> = std::fs::read_dir(path)
-        .map_err(|source| IoError::File { path: path.display().to_string(), source })?
-        .filter_map(Result::ok)
-        .filter(|e| e.path().is_dir() && !e.file_name().to_str().is_some_and(|s| s.starts_with('.')))
-        .filter_map(|e| e.file_name().to_str().map(String::from))
-        .collect();
-    entries.sort();
-    if entries.is_empty() {
-        return Err(invalid(path, "Zarr group contains no column arrays"));
-    }
-    let mut cols: Vec<(String, ColumnData)> = Vec::with_capacity(entries.len());
-    for name in entries {
-        let arr_path = format!("/{name}");
-        let arr = zarrs::array::Array::open(store.clone(), &arr_path).map_err(|e| invalid(path, e))?;
-        let shape = arr.shape();
-        if shape.len() != 1 {
-            return Err(invalid(path, format!("column `{name}` has rank {}, expected 1-D array", shape.len())));
-        }
-        let len = shape[0];
-        let range = [0..len];
-        let dt = arr.data_type();
-        let data = if *dt == data_type::float64() {
-            let vals: Vec<f64> = arr.retrieve_array_subset::<Vec<f64>>(&range).map_err(|e| invalid(path, e))?;
-            ColumnData::F64(vals)
-        } else if *dt == data_type::float32() {
-            let vals: Vec<f32> = arr.retrieve_array_subset::<Vec<f32>>(&range).map_err(|e| invalid(path, e))?;
-            ColumnData::F64(vals.into_iter().map(f64::from).collect())
-        } else if *dt == data_type::uint64() {
-            let vals: Vec<u64> = arr.retrieve_array_subset::<Vec<u64>>(&range).map_err(|e| invalid(path, e))?;
-            ColumnData::U64(vals)
-        } else if *dt == data_type::uint32() {
-            let vals: Vec<u32> = arr.retrieve_array_subset::<Vec<u32>>(&range).map_err(|e| invalid(path, e))?;
-            ColumnData::U64(vals.into_iter().map(u64::from).collect())
-        } else if *dt == data_type::int64() {
-            let vals: Vec<i64> = arr.retrieve_array_subset::<Vec<i64>>(&range).map_err(|e| invalid(path, e))?;
-            ColumnData::F64(vals.into_iter().map(|v| v as f64).collect())
-        } else if *dt == data_type::int32() {
-            let vals: Vec<i32> = arr.retrieve_array_subset::<Vec<i32>>(&range).map_err(|e| invalid(path, e))?;
-            ColumnData::F64(vals.into_iter().map(f64::from).collect())
-        } else if *dt == data_type::string() {
-            let vals: Vec<String> = arr.retrieve_array_subset::<Vec<String>>(&range).map_err(|e| invalid(path, e))?;
-            ColumnData::Text(vals)
-        } else {
-            return Err(invalid(path, format!("unsupported Zarr dtype {dt:?} in column `{name}`")));
-        };
-        cols.push((name, data));
-    }
-    let refs: Vec<(&str, ColumnData)> = cols.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
-    Table::from_columns(refs).map_err(|e| invalid(path, e))
-}
-
-fn write_zarr_table(table: &Table, path: &Path) -> IoResult<()> {
-    std::fs::create_dir_all(path).map_err(|source| IoError::File { path: path.display().to_string(), source })?;
-    let store = Arc::new(FilesystemStore::new(path).map_err(|e| invalid(path, e))?);
-    let group = GroupBuilder::new().build(store.clone(), "/").map_err(|e| invalid(path, e))?;
-    group.store_metadata().map_err(|e| invalid(path, e))?;
-
-    let height = table.height() as u64;
-    let chunk = height.max(1);
-    let range = [0..height];
-
-    for name in table.names() {
-        let arr_path = format!("/{name}");
-        if let Some(vals) = table.is_numeric(&name).then(|| table.values(&name).ok()).flatten() {
-            let f64s: Vec<f64> = vals.into_iter().map(|v| v.unwrap_or(f64::NAN)).collect();
-            let arr = ArrayBuilder::new(vec![height], vec![chunk], data_type::float64(), f64::NAN)
-                .build(store.clone(), &arr_path)
-                .map_err(|e| invalid(path, e))?;
-            arr.store_metadata().map_err(|e| invalid(path, e))?;
-            if height > 0 {
-                arr.store_array_subset(&range, f64s.as_slice()).map_err(|e| invalid(path, e))?;
-            }
-        } else {
-            let labels = table.labels(&name).map_err(|e| invalid(path, e))?;
-            let arr = ArrayBuilder::new(vec![height], vec![chunk], data_type::string(), "")
-                .build(store.clone(), &arr_path)
-                .map_err(|e| invalid(path, e))?;
-            arr.store_metadata().map_err(|e| invalid(path, e))?;
-            if height > 0 {
-                arr.store_array_subset(&range, labels.as_slice()).map_err(|e| invalid(path, e))?;
-            }
-        }
-    }
-    Ok(())
-}
-
-fn rows_from_json_objects(path: &Path, rows: &[serde_json::Map<String, serde_json::Value>]) -> IoResult<Table> {
-    if rows.is_empty() {
-        return Err(invalid(path, "JSON table has no rows"));
-    }
-    let mut col_names: Vec<String> = Vec::new();
-    for row in rows {
-        for key in row.keys() {
-            if !col_names.contains(key) {
-                col_names.push(key.clone());
-            }
-        }
-    }
-    let mut cols: Vec<(String, ColumnData)> = Vec::with_capacity(col_names.len());
-    for name in col_names {
-        let all_numeric = rows
-            .iter()
-            .filter_map(|r| r.get(&name))
-            .filter(|v| !v.is_null())
-            .all(|v| v.is_number());
-        if all_numeric {
-            let vals: Vec<f64> = rows
-                .iter()
-                .map(|r| r.get(&name).and_then(|v| v.as_f64()).unwrap_or(f64::NAN))
-                .collect();
-            cols.push((name, ColumnData::F64(vals)));
-        } else {
-            let vals: Vec<String> = rows
-                .iter()
-                .map(|r| match r.get(&name) {
-                    Some(serde_json::Value::String(s)) => s.clone(),
-                    Some(serde_json::Value::Null) | None => String::new(),
-                    Some(other) => other.to_string(),
-                })
-                .collect();
-            cols.push((name, ColumnData::Text(vals)));
-        }
-    }
-    let refs: Vec<(&str, ColumnData)> = cols.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
-    Table::from_columns(refs).map_err(|e| invalid(path, e))
-}
-
-fn read_json_table(path: &Path, ndjson: bool) -> IoResult<Table> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|source| IoError::File { path: path.display().to_string(), source })?;
-    let rows: Vec<serde_json::Map<String, serde_json::Value>> = if ndjson {
-        text.lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .map(|l| serde_json::from_str(l).map_err(|e| invalid(path, e)))
-            .collect::<IoResult<Vec<_>>>()?
-    } else {
-        serde_json::from_str(&text).map_err(|e| invalid(path, e))?
-    };
-    rows_from_json_objects(path, &rows)
-}
-
-fn write_json_table(table: &Table, path: &Path, ndjson: bool) -> IoResult<()> {
-    let names = table.names();
-    let mut numeric: Vec<Option<Vec<Option<f64>>>> = Vec::with_capacity(names.len());
-    let mut labels: Vec<Vec<String>> = Vec::with_capacity(names.len());
-    for name in &names {
-        numeric.push(if table.is_numeric(name) { table.values(name).ok() } else { None });
-        labels.push(table.labels(name).map_err(|e| invalid(path, e))?);
-    }
-    let mut rows: Vec<serde_json::Map<String, serde_json::Value>> = Vec::with_capacity(table.height());
-    for r in 0..table.height() {
-        let mut map = serde_json::Map::new();
-        for (c, name) in names.iter().enumerate() {
-            let val = match &numeric[c] {
-                Some(nums) => match nums[r] {
-                    Some(v) if v.is_finite() => serde_json::json!(v),
-                    _ => serde_json::Value::Null,
-                },
-                None => serde_json::Value::String(labels[c][r].clone()),
-            };
-            map.insert(name.clone(), val);
-        }
-        rows.push(map);
-    }
-    let out = if ndjson {
-        let mut s = String::new();
-        for row in &rows {
-            s.push_str(&serde_json::to_string(row).map_err(|e| invalid(path, e))?);
-            s.push('\n');
-        }
-        s
-    } else {
-        serde_json::to_string_pretty(&rows).map_err(|e| invalid(path, e))? + "\n"
-    };
-    std::fs::write(path, out).map_err(|source| IoError::File { path: path.display().to_string(), source })
 }
 
 /// Reads the table at `path`, with its columns' sidecar when there is one.
 pub fn read_table(path: &Path) -> IoResult<Table> {
     let format = TableFormat::of(path)?;
-    let mut table = match format {
+    let table = match format {
         TableFormat::Zarr => read_zarr_table(path)?,
         TableFormat::Json => read_json_table(path, false)?,
         TableFormat::Ndjson => read_json_table(path, true)?,
@@ -273,6 +91,11 @@ pub fn read_table(path: &Path) -> IoResult<Table> {
             Table::from_polars(&frame).map_err(|e| invalid(path, e))?
         }
     };
+    with_columns(table, path)
+}
+
+/// `table` with the roles, units and labels of the sidecar of `path`, when there is one.
+pub(crate) fn with_columns(mut table: Table, path: &Path) -> IoResult<Table> {
     let sidecar = columns_path(path);
     if sidecar.exists() {
         let text = std::fs::read_to_string(&sidecar)

@@ -26,6 +26,7 @@
 //! | [`catalog`] | every op's contract, kind and explainer, one file per family |
 //! | `exec/` | running each op on a table, one file per family |
 //! | [`guide`] | which test fits the data, and the checks shown with a result |
+//! | [`memory`] | whether an op fits in memory, before it runs |
 //! | [`roles`] | the columns each op takes, and the plots that show its question |
 //! | [`params`] | reading parameters, from a pipeline or `key=value` text |
 
@@ -34,6 +35,7 @@ mod exec;
 pub mod guide;
 mod kind;
 mod matrix;
+pub mod memory;
 pub mod params;
 pub mod roles;
 mod steps;
@@ -47,6 +49,7 @@ pub use params::parse_params;
 pub use steps::{ColumnStep, ColumnSteps};
 
 /// Output produced by running a garnish op.
+#[derive(Clone)]
 pub enum OpOutput {
     Table(Table),
     Figure { svg: String, spec_json: String },
