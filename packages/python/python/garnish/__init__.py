@@ -2,13 +2,13 @@
 
 Modules mirror the Rust crates: ``garnish.ops`` provides statistics, GPU/CPU linear algebra
 (PCA) and clustering (K-Means, HDBSCAN), and ``garnish.plot`` draws figures in ggplot's grammar.
-``@garnish.op`` and ``@garnish.param`` declare script ops discovered in ``.garnish/ops/``.
+``@garnish.op`` and its companions (``garnish.script``) declare script ops discovered in ``.garnish/ops/``.
 """
 
 from __future__ import annotations
 
 import sys
-from typing import Any, Callable
+from typing import Any
 
 from garnish import _native
 from garnish._native import __version__
@@ -20,45 +20,7 @@ for _name in ("ops",):
         globals()[_name] = _module
 
 from garnish import plot  # noqa: E402
-
-
-def op(
-    *,
-    family: str = "Scripts",
-    title: str | None = None,
-    summary: str | None = None,
-) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Mark a Python function in ``.garnish/ops/`` as a garnish script op."""
-
-    def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
-        fn._garnish_op = {
-            "family": family,
-            "title": title or fn.__name__.replace("_", " ").title(),
-            "summary": summary or (fn.__doc__ or "").strip().splitlines()[0] if fn.__doc__ else "",
-        }
-        return fn
-
-    return decorator
-
-
-def param(
-    name: str,
-    default: Any,
-    *,
-    min: float | None = None,
-    max: float | None = None,
-    unit: str | None = None,
-    hint: str = "",
-) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Attach a parameter specification to a ``@garnish.op`` function."""
-
-    def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
-        params = getattr(fn, "_garnish_params", [])
-        params.append({"name": name, "default": default, "min": min, "max": max, "unit": unit, "hint": hint})
-        fn._garnish_params = params
-        return fn
-
-    return decorator
+from garnish.script import Figure, Table, input, op, output, param, port  # noqa: E402
 
 
 def run(op_id: str, table: str, **params: Any) -> dict[str, Any]:
@@ -71,4 +33,4 @@ def run(op_id: str, table: str, **params: Any) -> dict[str, Any]:
     return _native.ops.run(op_id, str(table), text)
 
 
-__all__ = ["__version__", "op", "ops", "param", "plot", "run"]
+__all__ = ["Figure", "Table", "__version__", "input", "op", "ops", "output", "param", "plot", "port", "run"]
