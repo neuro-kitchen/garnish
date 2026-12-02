@@ -6,24 +6,27 @@
 //! - [`scale`]: data to pixels (linear, log10, bands) and nice ticks.
 //! - [`svg`]: scenes as SVG, the figure's spec kept inside; [`render_svg`] does it all.
 //! - [`export`]: SVG to PDF and PNG (features `pdf`, `png`), by a path's extension.
+//! - [`gallery`]: plots that are not layers of the grammar (density, Q–Q, correlation matrices,
+//!   treemap, sankey, …) from a [`Chart`], in the same theme, style and palette.
+//! - [`catalog`]: every plot declared once (family, inputs by role, grammar or gallery).
+//! - [`color`]: colour science for palettes (Lab, ΔE, colour-vision simulation, harmonies).
+//! - [`annotate`]: significance brackets from `garnish-ops`' pairwise comparisons.
+//! - [`kde`]: kernel density estimates (Silverman's bandwidth) for violins and density curves.
 //! - [`spec`]: the figure as data (aesthetics, layers of geoms, stats and positions, scales,
 //!   labels, theme); [`builder`]: the same in ggplot's idioms (`figure() + geom_point()`).
 //!
-//! The domain is built on the layers below (core, library, engine) and reaches the front ends only
-//! through registration points, never by them naming its types:
-//!
-//! | Front end | Registration point | Here |
-//! |---|---|---|
-//! | formats (every front end) | `garnish_io::Formats::register_first` | [`register_formats`] |
-//! | Python | a submodule of the one extension | `bindings/python/garnish-py-plot` |
-//!
-//! Domain types that grew into `garnish-core` in earlier projects (recordings and time in
-//! dsp-kitchen) belong here.
+//! Every type of a figure or chart is plain serde data with a JSON Schema (schemars): the CLI,
+//! Python and a `pipeline.json` carry the same specs the app draws.
 
+pub mod annotate;
 pub mod build;
 pub mod builder;
+pub mod catalog;
+pub mod color;
 mod error;
 pub mod export;
+pub mod gallery;
+pub mod kde;
 pub mod layout;
 pub mod scale;
 pub mod scene;
@@ -31,16 +34,12 @@ pub mod spec;
 pub mod svg;
 pub mod theme;
 
+pub use annotate::{BracketLabel, significance_brackets};
 pub use build::{Built, build};
+pub use catalog::{Family, PlotKind};
+pub use gallery::{CHART_VERSION, Chart, ChartKind};
 pub use error::{PlotError, PlotResult};
-pub use spec::{Aes, Bracket, Facet, Figure, Geom, Interval, Layer, LegendPosition, NumberFormat, PlotStyle, Position, Stat, Style, ThemeName, TickDirection};
-
-use garnish_io::Formats;
-
-/// Adds the domain's file formats, before the generic ones (they are more specific).
-pub fn register_formats(_formats: &mut Formats) {
-    // formats.register_first(Box::new(MyFormat));
-}
+pub use spec::{FIGURE_VERSION, Aes, Bracket, Facet, Figure, Geom, Interval, Layer, LegendPosition, NumberFormat, PlotStyle, Position, Stat, Style, ThemeName, TickDirection};
 
 /// `figure` drawn from `table` as SVG, its spec kept in the SVG's metadata.
 pub fn render_svg(figure: &Figure, table: &garnish_core::Table) -> PlotResult<String> {

@@ -57,6 +57,11 @@ pub fn z_p(z: f64, alternative: Alternative) -> f64 {
     alternative.p(z, |x| dist.cdf(x), |x| dist.sf(x))
 }
 
+/// The `p` quantile of the standard normal (Q–Q plots, z intervals).
+pub fn z_quantile(p: f64) -> f64 {
+    standard_normal().inverse_cdf(p)
+}
+
 /// The upper tail of Fisher's F with `d1` and `d2` degrees of freedom.
 pub fn f_sf(f: f64, d1: f64, d2: f64) -> f64 {
     FisherSnedecor::new(d1, d2).expect("degrees of freedom > 0").sf(f)

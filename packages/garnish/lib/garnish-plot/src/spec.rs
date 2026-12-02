@@ -6,13 +6,14 @@
 //! A figure is plain serde data: it saves as JSON next to its data, reopens, re-styles, and is
 //! versioned ([`FIGURE_VERSION`]) like every document that outlives its code.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// The version of the figure format this code writes and reads.
 pub const FIGURE_VERSION: u32 = 1;
 
 /// Columns mapped to what a mark shows. A layer's mapping adds to, and overrides, the figure's.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Aes {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<String>,
@@ -47,7 +48,7 @@ impl Aes {
 }
 
 /// What a layer draws.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Geom {
     Point,
@@ -65,7 +66,7 @@ pub enum Geom {
 }
 
 /// The interval a summary draws around the mean.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Interval {
     /// Mean ± standard error (ggplot's `mean_se`).
@@ -78,7 +79,7 @@ pub enum Interval {
 }
 
 /// What a layer computes from its data before drawing.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "stat", rename_all = "snake_case")]
 pub enum Stat {
     /// The data as it is.
@@ -118,7 +119,7 @@ impl Geom {
 }
 
 /// How a layer's marks are placed within their x.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "position", rename_all = "snake_case")]
 pub enum Position {
     Identity,
@@ -138,7 +139,7 @@ pub enum Position {
 }
 
 /// A layer's own look; `None` takes the theme's.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Style {
     /// Point radius, line width (pixels).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -154,7 +155,7 @@ pub struct Style {
 }
 
 /// One layer of marks.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Layer {
     pub geom: Geom,
     #[serde(default)]
@@ -177,7 +178,7 @@ impl Layer {
 }
 
 /// How data values become positions.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Transform {
     #[default]
@@ -186,7 +187,7 @@ pub enum Transform {
 }
 
 /// A position scale (x or y).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ScaleSpec {
     #[serde(default)]
     pub transform: Transform,
@@ -196,7 +197,7 @@ pub struct ScaleSpec {
 }
 
 /// Words on the figure; `None` takes the column's label (with its unit).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Labels {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -209,7 +210,7 @@ pub struct Labels {
 }
 
 /// A significance bracket annotation comparing two x levels (e.g. `wt` vs `ko`, `"**"` or `"p = 0.004"`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Bracket {
     pub start: String,
     pub end: String,
@@ -220,7 +221,7 @@ pub struct Bracket {
 }
 
 /// Multi-panel faceting (`facet_wrap` or `facet_grid`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "facet", rename_all = "snake_case")]
 pub enum Facet {
     Wrap {
@@ -237,7 +238,7 @@ pub enum Facet {
 }
 
 /// The built-in looks (`crate::theme`), including journal publication presets.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemeName {
     #[default]
@@ -250,7 +251,7 @@ pub enum ThemeName {
 }
 
 /// How numbers on the axes are written.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum NumberFormat {
     /// Plain, with the decimals the step needs.
@@ -263,7 +264,7 @@ pub enum NumberFormat {
 }
 
 /// Where the colour legend goes.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LegendPosition {
     #[default]
@@ -272,7 +273,7 @@ pub enum LegendPosition {
 }
 
 /// Direction of axis tick marks.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TickDirection {
     #[default]
@@ -283,7 +284,7 @@ pub enum TickDirection {
 
 /// A figure's look beyond its theme: what a person sets per plot (each field left out keeps the
 /// theme's).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PlotStyle {
     /// The background (`#ffffff`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -327,7 +328,7 @@ pub struct PlotStyle {
 }
 
 /// A figure.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Figure {
     pub schema_version: u32,
     /// The mapping every layer starts from.

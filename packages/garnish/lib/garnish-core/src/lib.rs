@@ -5,6 +5,7 @@
 //!   ([`Table::values`], [`Table::labels`], [`Table::groups`]), so operations and figures are
 //!   written against slices, not against Polars' API.
 //! - [`polars`]: the one Polars every garnish crate uses (until kitchen-table takes this role).
+//! - [`input`]: what a column input asks for ([`input::InputRole`]), shared by operations and plots.
 //! - [`Shape`]: the dimensions of array data (the generic formats of `garnish-io`).
 //! - [`CoreError`] / [`CoreResult`]: the error every crate's own error wraps.
 //! - [`init`]: called first by every front end (CLI, app, Python module, web worker).
@@ -14,6 +15,7 @@
 
 mod curation;
 mod error;
+pub mod input;
 mod shape;
 mod table;
 

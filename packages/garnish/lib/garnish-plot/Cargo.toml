@@ -18,8 +18,9 @@ png = ["dep:resvg"]
 garnish-core.workspace = true
 # The statistics a figure draws (summaries, box plots) are the analysis' own
 garnish-ops.workspace = true
-garnish-io.workspace = true
 serde.workspace = true
+# Every spec's JSON Schema (docs/public/schemas)
+schemars.workspace = true
 # The figure's spec, kept inside the SVGs it draws
 serde_json.workspace = true
 thiserror.workspace = true
