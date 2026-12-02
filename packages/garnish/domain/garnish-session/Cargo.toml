@@ -1,0 +1,19 @@
+[package]
+name = "garnish-session"
+description = "Garnish's session document (session.json): views, analyses and palettes, versioned, compiled to a kitchen-contract pipeline"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+garnish-core = { workspace = true, features = ["compute"] }
+garnish-model.workspace = true
+garnish-operations.workspace = true
+garnish-plot.workspace = true
+kitchen-contract.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true

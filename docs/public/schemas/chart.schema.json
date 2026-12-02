@@ -1,0 +1,298 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Chart",
+  "description": "What a gallery plot draws and how it looks.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "Its format's version (missing in charts written before it was kept: 1).",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "default": 1
+    },
+    "kind": {
+      "$ref": "#/$defs/ChartKind"
+    },
+    "x": {
+      "description": "A second measure (2-D density, 3-D, area's x), or a flow's source.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "y": {
+      "description": "The measure; a flow's weight.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "z": {
+      "description": "The third measure of a 3-D scatter.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "group": {
+      "description": "The categories; a flow's target.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "columns": {
+      "description": "The measures of the multi-column kinds (empty: every numeric column).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "bins": {
+      "description": "Bins per side of a 2-D density.",
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "default": 16
+    },
+    "stacked": {
+      "description": "Stacked rather than grouped bars.",
+      "type": "boolean",
+      "default": false
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "theme": {
+      "$ref": "#/$defs/ThemeName",
+      "default": "light"
+    },
+    "style": {
+      "$ref": "#/$defs/PlotStyle",
+      "default": {
+        "tick_angle": 0,
+        "tick_direction": "out",
+        "number_format": "auto",
+        "legend": "right"
+      }
+    },
+    "palette": {
+      "description": "The colours of the categories, in order (empty: the theme's).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "width": {
+      "type": "number",
+      "format": "double",
+      "default": 640.0
+    },
+    "height": {
+      "type": "number",
+      "format": "double",
+      "default": 340.0
+    }
+  },
+  "required": [
+    "kind"
+  ],
+  "$defs": {
+    "ChartKind": {
+      "description": "A gallery plot.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "density",
+            "ridgeline",
+            "qq",
+            "heatmap",
+            "correlogram",
+            "density2d",
+            "lollipop",
+            "circular_bar",
+            "radar",
+            "parallel",
+            "wordcloud",
+            "pie",
+            "doughnut",
+            "treemap",
+            "waffle",
+            "circular_packing",
+            "area",
+            "stacked_area",
+            "streamchart",
+            "dendrogram",
+            "sankey",
+            "chord",
+            "arc",
+            "network",
+            "edge_bundling"
+          ]
+        },
+        {
+          "description": "Grouped bars, or stacked with [`Chart::stacked`].",
+          "type": "string",
+          "const": "grouped_stacked_bar"
+        },
+        {
+          "description": "Three measures (`x`, `y`, `z`) in an isometric projection.",
+          "type": "string",
+          "const": "scatter3d"
+        }
+      ]
+    },
+    "ThemeName": {
+      "description": "The built-in looks (`crate::theme`), including journal publication presets.",
+      "type": "string",
+      "enum": [
+        "light",
+        "dark",
+        "nature",
+        "science",
+        "cell",
+        "minimal"
+      ]
+    },
+    "PlotStyle": {
+      "description": "A figure's look beyond its theme: what a person sets per plot (each field left out keeps the\ntheme's).",
+      "type": "object",
+      "properties": {
+        "background": {
+          "description": "The background (`#ffffff`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "foreground": {
+          "description": "Text and axis colour.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "font_family": {
+          "description": "Font family override (`\"Inter\"`, `\"Helvetica\"`, `\"Georgia\"`, `\"JetBrains Mono\"`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "grid": {
+          "description": "Horizontal grid lines (on by default).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "axis_lines": {
+          "description": "The axis lines and tick marks (on by default).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "ticks": {
+          "description": "About how many ticks on the y axis (6 by default).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "tick_angle": {
+          "description": "X-axis tick label rotation angle in degrees (0, 30, 45, 90).",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 0
+        },
+        "tick_direction": {
+          "description": "Direction of axis tick marks (`Out`, `In`, `None`).",
+          "$ref": "#/$defs/TickDirection",
+          "default": "out"
+        },
+        "number_format": {
+          "description": "How tick numbers are written.",
+          "$ref": "#/$defs/NumberFormat",
+          "default": "auto"
+        },
+        "decimals": {
+          "description": "Decimals for `Plain` and `Scientific`.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "legend": {
+          "description": "Where the legend goes.",
+          "$ref": "#/$defs/LegendPosition",
+          "default": "right"
+        },
+        "font_scale": {
+          "description": "Text size, as a factor of the theme's (1 by default).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "point_scale": {
+          "description": "Point size, as a factor of the theme's (1 by default).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      }
+    },
+    "TickDirection": {
+      "description": "Direction of axis tick marks.",
+      "type": "string",
+      "enum": [
+        "out",
+        "in",
+        "none"
+      ]
+    },
+    "NumberFormat": {
+      "description": "How numbers on the axes are written.",
+      "oneOf": [
+        {
+          "description": "Plain, with the decimals the step needs.",
+          "type": "string",
+          "const": "auto"
+        },
+        {
+          "description": "Plain, with a fixed number of decimals.",
+          "type": "string",
+          "const": "plain"
+        },
+        {
+          "description": "Scientific (1.2e3).",
+          "type": "string",
+          "const": "scientific"
+        }
+      ]
+    },
+    "LegendPosition": {
+      "description": "Where the colour legend goes.",
+      "type": "string",
+      "enum": [
+        "right",
+        "none"
+      ]
+    }
+  }
+}

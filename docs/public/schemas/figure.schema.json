@@ -1,0 +1,721 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Figure",
+  "description": "A figure.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "aes": {
+      "description": "The mapping every layer starts from.",
+      "$ref": "#/$defs/Aes",
+      "default": {}
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Layer"
+      }
+    },
+    "x": {
+      "$ref": "#/$defs/ScaleSpec",
+      "default": {
+        "transform": "linear"
+      }
+    },
+    "y": {
+      "$ref": "#/$defs/ScaleSpec",
+      "default": {
+        "transform": "linear"
+      }
+    },
+    "labels": {
+      "$ref": "#/$defs/Labels",
+      "default": {}
+    },
+    "theme": {
+      "$ref": "#/$defs/ThemeName",
+      "default": "light"
+    },
+    "facet": {
+      "description": "Optional multi-panel faceting (`facet_wrap` / `facet_grid`).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Facet"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "style": {
+      "description": "The look a person set (background, grid, ticks, number format, legend, sizes).",
+      "$ref": "#/$defs/PlotStyle",
+      "default": {
+        "tick_angle": 0,
+        "tick_direction": "out",
+        "number_format": "auto",
+        "legend": "right"
+      }
+    },
+    "palette": {
+      "description": "The colours of the colour levels, in order (empty: the theme's palette).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "brackets": {
+      "description": "Optional significance brackets drawn above groups.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Bracket"
+      }
+    },
+    "width": {
+      "description": "Size in pixels (CSS pixels; 1/96 inch on paper).",
+      "type": "number",
+      "format": "double",
+      "default": 640.0
+    },
+    "height": {
+      "type": "number",
+      "format": "double",
+      "default": 420.0
+    }
+  },
+  "required": [
+    "schema_version",
+    "layers"
+  ],
+  "$defs": {
+    "Aes": {
+      "description": "Columns mapped to what a mark shows. A layer's mapping adds to, and overrides, the figure's.",
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "y": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color": {
+          "description": "Colour (and fill, for bars and boxes) by this column's groups.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "group": {
+          "description": "Groups without a colour (one line per animal).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ymin": {
+          "description": "An error bar's ends, when the data has them already (else a summary computes them).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ymax": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "Layer": {
+      "description": "One layer of marks.",
+      "type": "object",
+      "properties": {
+        "geom": {
+          "$ref": "#/$defs/Geom"
+        },
+        "aes": {
+          "$ref": "#/$defs/Aes",
+          "default": {}
+        },
+        "stat": {
+          "description": "`None`: the geom's default.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "position": {
+          "description": "`None`: identity, or dodge for bars, error bars and boxes coloured within x.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Position"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "style": {
+          "$ref": "#/$defs/Style",
+          "default": {}
+        }
+      },
+      "required": [
+        "geom"
+      ]
+    },
+    "Geom": {
+      "description": "What a layer draws.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "point",
+            "line"
+          ]
+        },
+        {
+          "description": "Bars from zero (by default the mean of each group).",
+          "type": "string",
+          "const": "bar"
+        },
+        {
+          "description": "Vertical intervals with caps (by default mean ± SEM).",
+          "type": "string",
+          "const": "error_bar"
+        },
+        {
+          "description": "Median, quartiles, whiskers to 1.5 IQR, outliers.",
+          "type": "string",
+          "const": "box_plot"
+        },
+        {
+          "description": "Kernel density violin plot per group.",
+          "type": "string",
+          "const": "violin"
+        },
+        {
+          "description": "Counts of x in bins.",
+          "type": "string",
+          "const": "histogram"
+        }
+      ]
+    },
+    "Stat": {
+      "description": "What a layer computes from its data before drawing.",
+      "oneOf": [
+        {
+          "description": "The data as it is.",
+          "type": "object",
+          "properties": {
+            "stat": {
+              "type": "string",
+              "const": "identity"
+            }
+          },
+          "required": [
+            "stat"
+          ]
+        },
+        {
+          "description": "One mean per x (and colour), with an interval.",
+          "type": "object",
+          "properties": {
+            "stat": {
+              "type": "string",
+              "const": "summary"
+            },
+            "interval": {
+              "$ref": "#/$defs/Interval",
+              "default": "mean_sem"
+            }
+          },
+          "required": [
+            "stat"
+          ]
+        },
+        {
+          "description": "Counts of x in `bins` equal bins.",
+          "type": "object",
+          "properties": {
+            "stat": {
+              "type": "string",
+              "const": "bin"
+            },
+            "bins": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "stat",
+            "bins"
+          ]
+        },
+        {
+          "description": "The five numbers of a box plot, and the outliers.",
+          "type": "object",
+          "properties": {
+            "stat": {
+              "type": "string",
+              "const": "box_plot"
+            }
+          },
+          "required": [
+            "stat"
+          ]
+        },
+        {
+          "description": "Gaussian kernel density estimate along y (for violin plots).",
+          "type": "object",
+          "properties": {
+            "stat": {
+              "type": "string",
+              "const": "density"
+            },
+            "points": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "default": 48
+            }
+          },
+          "required": [
+            "stat"
+          ]
+        }
+      ]
+    },
+    "Interval": {
+      "description": "The interval a summary draws around the mean.",
+      "oneOf": [
+        {
+          "description": "Mean ± standard error (ggplot's `mean_se`).",
+          "type": "string",
+          "const": "mean_sem"
+        },
+        {
+          "description": "Mean ± standard deviation.",
+          "type": "string",
+          "const": "mean_sd"
+        },
+        {
+          "description": "Mean and its 95 % confidence interval (Student's t).",
+          "type": "string",
+          "const": "mean_ci"
+        }
+      ]
+    },
+    "Position": {
+      "description": "How a layer's marks are placed within their x.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "position": {
+              "type": "string",
+              "const": "identity"
+            }
+          },
+          "required": [
+            "position"
+          ]
+        },
+        {
+          "description": "Colours side by side within each x, over `width` of the band.",
+          "type": "object",
+          "properties": {
+            "position": {
+              "type": "string",
+              "const": "dodge"
+            },
+            "width": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "position",
+            "width"
+          ]
+        },
+        {
+          "description": "A random offset (from `seed`: the same figure every time) of up to ±`width` / 2 of the band\nin x and ±`height` / 2 data units in y.",
+          "type": "object",
+          "properties": {
+            "position": {
+              "type": "string",
+              "const": "jitter"
+            },
+            "width": {
+              "type": "number",
+              "format": "double"
+            },
+            "height": {
+              "type": "number",
+              "format": "double",
+              "default": 0.0
+            },
+            "seed": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          "required": [
+            "position",
+            "width"
+          ]
+        }
+      ]
+    },
+    "Style": {
+      "description": "A layer's own look; `None` takes the theme's.",
+      "type": "object",
+      "properties": {
+        "size": {
+          "description": "Point radius, line width (pixels).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "alpha": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "width": {
+          "description": "Bar, box and cap width, as a share of the band.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "color": {
+          "description": "One colour for the whole layer (`#2b6cb0`), when colour is not mapped.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ScaleSpec": {
+      "description": "A position scale (x or y).",
+      "type": "object",
+      "properties": {
+        "transform": {
+          "$ref": "#/$defs/Transform",
+          "default": "linear"
+        },
+        "limits": {
+          "description": "Fixed ends, in data units; `None`: from the data.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "prefixItems": [
+            {
+              "type": "number",
+              "format": "double"
+            },
+            {
+              "type": "number",
+              "format": "double"
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
+    "Transform": {
+      "description": "How data values become positions.",
+      "type": "string",
+      "enum": [
+        "linear",
+        "log10"
+      ]
+    },
+    "Labels": {
+      "description": "Words on the figure; `None` takes the column's label (with its unit).",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "x": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "y": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ThemeName": {
+      "description": "The built-in looks (`crate::theme`), including journal publication presets.",
+      "type": "string",
+      "enum": [
+        "light",
+        "dark",
+        "nature",
+        "science",
+        "cell",
+        "minimal"
+      ]
+    },
+    "Facet": {
+      "description": "Multi-panel faceting (`facet_wrap` or `facet_grid`).",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "facet": {
+              "type": "string",
+              "const": "wrap"
+            },
+            "by": {
+              "type": "string"
+            },
+            "ncol": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "facet",
+            "by"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "facet": {
+              "type": "string",
+              "const": "grid"
+            },
+            "rows": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "cols": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "facet"
+          ]
+        }
+      ]
+    },
+    "PlotStyle": {
+      "description": "A figure's look beyond its theme: what a person sets per plot (each field left out keeps the\ntheme's).",
+      "type": "object",
+      "properties": {
+        "background": {
+          "description": "The background (`#ffffff`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "foreground": {
+          "description": "Text and axis colour.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "font_family": {
+          "description": "Font family override (`\"Inter\"`, `\"Helvetica\"`, `\"Georgia\"`, `\"JetBrains Mono\"`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "grid": {
+          "description": "Horizontal grid lines (on by default).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "axis_lines": {
+          "description": "The axis lines and tick marks (on by default).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "ticks": {
+          "description": "About how many ticks on the y axis (6 by default).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "tick_angle": {
+          "description": "X-axis tick label rotation angle in degrees (0, 30, 45, 90).",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 0
+        },
+        "tick_direction": {
+          "description": "Direction of axis tick marks (`Out`, `In`, `None`).",
+          "$ref": "#/$defs/TickDirection",
+          "default": "out"
+        },
+        "number_format": {
+          "description": "How tick numbers are written.",
+          "$ref": "#/$defs/NumberFormat",
+          "default": "auto"
+        },
+        "decimals": {
+          "description": "Decimals for `Plain` and `Scientific`.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "legend": {
+          "description": "Where the legend goes.",
+          "$ref": "#/$defs/LegendPosition",
+          "default": "right"
+        },
+        "font_scale": {
+          "description": "Text size, as a factor of the theme's (1 by default).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "point_scale": {
+          "description": "Point size, as a factor of the theme's (1 by default).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      }
+    },
+    "TickDirection": {
+      "description": "Direction of axis tick marks.",
+      "type": "string",
+      "enum": [
+        "out",
+        "in",
+        "none"
+      ]
+    },
+    "NumberFormat": {
+      "description": "How numbers on the axes are written.",
+      "oneOf": [
+        {
+          "description": "Plain, with the decimals the step needs.",
+          "type": "string",
+          "const": "auto"
+        },
+        {
+          "description": "Plain, with a fixed number of decimals.",
+          "type": "string",
+          "const": "plain"
+        },
+        {
+          "description": "Scientific (1.2e3).",
+          "type": "string",
+          "const": "scientific"
+        }
+      ]
+    },
+    "LegendPosition": {
+      "description": "Where the colour legend goes.",
+      "type": "string",
+      "enum": [
+        "right",
+        "none"
+      ]
+    },
+    "Bracket": {
+      "description": "A significance bracket annotation comparing two x levels (e.g. `wt` vs `ko`, `\"**\"` or `\"p = 0.004\"`).",
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "y": {
+          "description": "Explicit y position in data units; `None` stacks automatically above the data.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "label"
+      ]
+    }
+  }
+}

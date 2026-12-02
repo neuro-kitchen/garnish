@@ -1,0 +1,446 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SessionDoc",
+  "description": "Complete serializable session document (`session.json`), which compiles live to `pipeline.json`.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "Its format's version.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "default": 1
+    },
+    "source": {
+      "description": "The table it reads.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "palette": {
+      "description": "The palette's name (a built-in one, or one in `.garnish/palettes/`).",
+      "type": "string"
+    },
+    "views": {
+      "description": "Plots: Explore's free plots, and each analysis's (`analysis` set).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ViewDoc"
+      }
+    },
+    "analyses": {
+      "description": "The Statistics analyses.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AnalysisDoc"
+      },
+      "default": []
+    }
+  },
+  "required": [
+    "palette",
+    "views"
+  ],
+  "$defs": {
+    "ViewDoc": {
+      "description": "One view inside the Explore or Statistics dock: what it plots (its kind and columns, by the\nroles of [`PlotKind::inputs`]), the steps before it, its test and its look.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "analysis": {
+          "description": "The analysis this plot shows (Statistics); none: a free plot (Explore).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "kind": {
+          "$ref": "#/$defs/PlotKind"
+        },
+        "x": {
+          "description": "The `x` input: a second measure, a flow's source.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "y": {
+          "description": "The `y` input: the measure, a flow's weight.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "z": {
+          "description": "The `z` input (a 3-D scatter).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "groups": {
+          "description": "The `group` input: the categories, a flow's target.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color_by": {
+          "description": "Colour by this column, when not by the groups.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pair_by": {
+          "description": "Repeated measures: the subject column.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "columns": {
+          "description": "The `columns` input: the measures of the multi-column kinds.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "show_points": {
+          "type": "boolean"
+        },
+        "show_ci": {
+          "type": "boolean"
+        },
+        "bins": {
+          "description": "Histogram / 2-D density bin count.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "default": 24
+        },
+        "stacked": {
+          "description": "Stacked rather than grouped bars.",
+          "type": "boolean",
+          "default": false
+        },
+        "transforms": {
+          "description": "Steps run before plotting, which add columns (`garnish:pca`, `garnish:kmeans`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "test_id": {
+          "description": "The test attached to this view (`garnish:welch_anova`).",
+          "type": "string"
+        },
+        "provider": {
+          "description": "Who computes it: `garnish`, or a `.garnish/ops/*.py` script id.",
+          "type": "string"
+        },
+        "draw_overlay": {
+          "description": "Whether to draw the test's brackets or fit lines on the plot.",
+          "type": "boolean"
+        },
+        "bracket_style": {
+          "description": "How significance brackets are labelled.",
+          "$ref": "#/$defs/BracketLabel",
+          "default": "stars"
+        },
+        "style": {
+          "description": "Its look: background, grid, axis lines, ticks, number format, legend, sizes.",
+          "$ref": "#/$defs/PlotStyle",
+          "default": {
+            "tick_angle": 0,
+            "tick_direction": "out",
+            "number_format": "auto",
+            "legend": "right"
+          }
+        },
+        "step_params": {
+          "description": "Parameters of its steps and its test, by op id (k, components, correction, …).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/$defs/ParamValue"
+            }
+          }
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "columns",
+        "show_points",
+        "show_ci",
+        "transforms",
+        "test_id",
+        "provider",
+        "draw_overlay"
+      ]
+    },
+    "PlotKind": {
+      "description": "A plot, grouped as the R Graph Gallery groups them (maps left out). PCA, ICA and clustering\nare not plots: they add columns (`PC1`, `cluster`) that any plot can map.",
+      "type": "string",
+      "enum": [
+        "box",
+        "violin",
+        "density",
+        "histogram",
+        "ridgeline",
+        "beeswarm",
+        "qq",
+        "scatter",
+        "heatmap",
+        "correlogram",
+        "bubble",
+        "connected_scatter",
+        "density2d",
+        "bar",
+        "radar",
+        "wordcloud",
+        "parallel",
+        "lollipop",
+        "circular_bar",
+        "grouped_stacked_bar",
+        "treemap",
+        "doughnut",
+        "pie",
+        "dendrogram",
+        "circular_packing",
+        "waffle",
+        "line",
+        "area",
+        "stacked_area",
+        "streamchart",
+        "time_series",
+        "chord",
+        "network",
+        "sankey",
+        "arc",
+        "edge_bundling"
+      ]
+    },
+    "BracketLabel": {
+      "description": "How a bracket is labelled.",
+      "oneOf": [
+        {
+          "description": "`ns`, `*` (p < 0.05), `**` (< 0.01), `***` (< 0.001), `****` (< 0.0001).",
+          "type": "string",
+          "const": "stars"
+        },
+        {
+          "description": "`p = 0.0042`, or `p < 0.0001`.",
+          "type": "string",
+          "const": "exact_p"
+        }
+      ]
+    },
+    "PlotStyle": {
+      "description": "A figure's look beyond its theme: what a person sets per plot (each field left out keeps the\ntheme's).",
+      "type": "object",
+      "properties": {
+        "background": {
+          "description": "The background (`#ffffff`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "foreground": {
+          "description": "Text and axis colour.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "font_family": {
+          "description": "Font family override (`\"Inter\"`, `\"Helvetica\"`, `\"Georgia\"`, `\"JetBrains Mono\"`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "grid": {
+          "description": "Horizontal grid lines (on by default).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "axis_lines": {
+          "description": "The axis lines and tick marks (on by default).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "ticks": {
+          "description": "About how many ticks on the y axis (6 by default).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "tick_angle": {
+          "description": "X-axis tick label rotation angle in degrees (0, 30, 45, 90).",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 0
+        },
+        "tick_direction": {
+          "description": "Direction of axis tick marks (`Out`, `In`, `None`).",
+          "$ref": "#/$defs/TickDirection",
+          "default": "out"
+        },
+        "number_format": {
+          "description": "How tick numbers are written.",
+          "$ref": "#/$defs/NumberFormat",
+          "default": "auto"
+        },
+        "decimals": {
+          "description": "Decimals for `Plain` and `Scientific`.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "legend": {
+          "description": "Where the legend goes.",
+          "$ref": "#/$defs/LegendPosition",
+          "default": "right"
+        },
+        "font_scale": {
+          "description": "Text size, as a factor of the theme's (1 by default).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "point_scale": {
+          "description": "Point size, as a factor of the theme's (1 by default).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      }
+    },
+    "TickDirection": {
+      "description": "Direction of axis tick marks.",
+      "type": "string",
+      "enum": [
+        "out",
+        "in",
+        "none"
+      ]
+    },
+    "NumberFormat": {
+      "description": "How numbers on the axes are written.",
+      "oneOf": [
+        {
+          "description": "Plain, with the decimals the step needs.",
+          "type": "string",
+          "const": "auto"
+        },
+        {
+          "description": "Plain, with a fixed number of decimals.",
+          "type": "string",
+          "const": "plain"
+        },
+        {
+          "description": "Scientific (1.2e3).",
+          "type": "string",
+          "const": "scientific"
+        }
+      ]
+    },
+    "LegendPosition": {
+      "description": "Where the colour legend goes.",
+      "type": "string",
+      "enum": [
+        "right",
+        "none"
+      ]
+    },
+    "ParamValue": {
+      "description": "A parameter's value.",
+      "anyOf": [
+        {
+          "description": "On or off.",
+          "type": "boolean"
+        },
+        {
+          "description": "A whole number.",
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "description": "A number.",
+          "type": "number",
+          "format": "double"
+        },
+        {
+          "description": "Text, or a choice.",
+          "type": "string"
+        }
+      ]
+    },
+    "AnalysisDoc": {
+      "description": "One statistical analysis: the op, what it compares (its inputs by role), its options, and\nwho computes it. Its plots are Statistics views pointing at it.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "op": {
+          "description": "The op (`garnish:welch_anova`).",
+          "type": "string"
+        },
+        "inputs": {
+          "description": "Each input parameter's column (a list of columns joined by \", \").",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        },
+        "options": {
+          "description": "The other parameters (alternative, correction, k, …); left out: the op's default.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ParamValue"
+          }
+        },
+        "provider": {
+          "description": "Who computes it (`garnish`, or a plugin).",
+          "type": "string",
+          "default": "garnish"
+        }
+      },
+      "required": [
+        "id",
+        "op"
+      ]
+    }
+  }
+}

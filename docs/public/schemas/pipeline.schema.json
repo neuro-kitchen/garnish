@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pipeline",
+  "description": "A pipeline.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "description": "The format's version ([`PIPELINE_VERSION`]); `kitchen_pipeline` before the standard.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "default": 1
+    },
+    "app": {
+      "description": "The app it was made in (`lucem`, `dspk`): its operations are named here.",
+      "type": "string"
+    },
+    "sources": {
+      "description": "The graph's inputs, by name, with their type.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Type"
+      }
+    },
+    "nodes": {
+      "description": "The operations, by node id.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Node"
+      },
+      "default": {}
+    },
+    "edges": {
+      "description": "The connections.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Edge"
+      },
+      "default": []
+    },
+    "outputs": {
+      "description": "What is written, by name: an output port of a node (or a source, written as read).",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Endpoint"
+      }
+    },
+    "layout": {
+      "description": "Where an editor draws the sources and outputs (nodes carry their own [`Node::at`]); the\nrun ignores it.",
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "sources",
+    "outputs"
+  ],
+  "$defs": {
+    "Type": {
+      "description": "A type's name: a shared type (`image`) or an app's (`dspk:sorting`).",
+      "type": "string",
+      "pattern": "^([a-z0-9-]+:)?[a-z0-9-]+$"
+    },
+    "Node": {
+      "description": "One op in the pipeline.",
+      "type": "object",
+      "properties": {
+        "op": {
+          "description": "The operation's id in the app's catalog.",
+          "type": "string"
+        },
+        "params": {
+          "description": "Its parameters; what is left out takes the default.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ParamValue"
+          }
+        },
+        "enabled": {
+          "description": "Off: it passes its input on ([`Plan::forwards`]).",
+          "type": "boolean"
+        },
+        "label": {
+          "description": "A name for people, in place of the operation's title.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "at": {
+          "description": "Where an editor draws it (canvas units); the run ignores it.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "op"
+      ]
+    },
+    "ParamValue": {
+      "description": "A parameter's value.",
+      "anyOf": [
+        {
+          "description": "On or off.",
+          "type": "boolean"
+        },
+        {
+          "description": "A whole number.",
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "description": "A number.",
+          "type": "number",
+          "format": "double"
+        },
+        {
+          "description": "Text, or a choice.",
+          "type": "string"
+        }
+      ]
+    },
+    "Edge": {
+      "description": "A connection: `from` (a source or an output) feeds `to` (an input).",
+      "type": "array",
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/Endpoint"
+        },
+        {
+          "$ref": "#/$defs/Endpoint"
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "Endpoint": {
+      "description": "`node.port`, or a source's name.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)?$"
+    },
+    "Layout": {
+      "description": "Where an editor draws a pipeline's sources and outputs, by name (canvas units).",
+      "type": "object",
+      "properties": {
+        "sources": {
+          "description": "Each source's place.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "outputs": {
+          "description": "Each output's place.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
