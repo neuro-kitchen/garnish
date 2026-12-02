@@ -22,7 +22,9 @@ from typing import Any
 from garnish import _native
 
 __all__ = [
+    "Chart",
     "aes",
+    "chart",
     "bracket",
     "dodge",
     "facet_grid",
@@ -264,3 +266,45 @@ class Figure:
 def ggplot(mapping: dict[str, str] | None = None, **size) -> Figure:
     """A new figure, as ggplot2's ``ggplot(aes(...))``."""
     return Figure(mapping, **size)
+
+
+CHART_VERSION = 1
+
+
+@dataclass
+class Chart:
+    """A gallery chart (density, heatmap, treemap, sankey, 3-D scatter, ...): the plots that are
+    not layers of the grammar, as one spec. Fields are garnish-plot's ``Chart``'s."""
+
+    spec: dict[str, Any]
+    _table: str | None = field(default=None, repr=False)
+
+    def to_json(self) -> str:
+        return json.dumps(self.spec)
+
+    def data(self, table: str) -> "Chart":
+        """The chart bound to a table file, for display (``_repr_svg_``)."""
+        return Chart(dict(self.spec), str(table))
+
+    def svg(self, table: str | None = None) -> str:
+        source = str(table) if table is not None else self._table
+        if source is None:
+            raise ValueError("no table: pass one, or bind it with .data(path)")
+        return _native.plot.svg(self.to_json(), source)
+
+    def save(self, table: str, output: str) -> None:
+        """Draws the chart from ``table`` into ``output`` (.svg, .pdf or .png)."""
+        _native.plot.save(self.to_json(), str(table), str(output))
+
+    def _repr_svg_(self) -> str | None:
+        return self.svg() if self._table is not None else None
+
+
+def chart(kind: str, **fields: Any) -> Chart:
+    """A gallery chart of ``kind`` (``"density"``, ``"heatmap"``, ``"sankey"``, ...) with its
+    columns (``x``, ``y``, ``z``, ``group``, ``columns``) and look (``theme``, ``palette``,
+    ``width``, ``height``, ``title``).
+
+    >>> chart("sankey", x="from", group="to", y="count").save("flows.csv", "flows.svg")  # doctest: +SKIP
+    """
+    return Chart({"schema_version": CHART_VERSION, "kind": kind, **{k: v for k, v in fields.items() if v is not None}})

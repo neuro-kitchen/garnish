@@ -14,6 +14,8 @@ default = []
 
 [dependencies]
 garnish.workspace = true
+# `garnish.run`: ops run as the app runs them
+garnish-operations.workspace = true
 numpy.workspace = true
 pyo3.workspace = true
 pyo3-stub-gen.workspace = true

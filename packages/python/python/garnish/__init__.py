@@ -61,4 +61,14 @@ def param(
     return decorator
 
 
-__all__ = ["__version__", "op", "ops", "param", "plot"]
+def run(op_id: str, table: str, **params: Any) -> dict[str, Any]:
+    """Run built-in op ``op_id`` (``"welch_anova"``) on the table file ``table``, as the app, the
+    command line and a pipeline run it. Parameters are the op's (``value="rate", by="condition"``);
+    ``garnish ops <op>`` lists them. A result table comes back as a dict of columns; a figure as
+    ``{"svg": ..., "spec": ...}``.
+    """
+    text = {k: ("true" if v is True else "false" if v is False else str(v)) for k, v in params.items()}
+    return _native.ops.run(op_id, str(table), text)
+
+
+__all__ = ["__version__", "op", "ops", "param", "plot", "run"]
