@@ -30,6 +30,15 @@ pub fn file_kinds() -> Vec<FileKind> {
     ]
 }
 
+/// The user's Python tools choices: `<config>/garnish/python-tools.json`.
+fn python_tools_path() -> Option<std::path::PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("APPDATA").map(std::path::PathBuf::from))
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))
+        .map(|c| c.join("garnish").join("python-tools.json"))
+}
+
 fn cmd(id: &'static str, title: &'static str, action: impl Fn(&mut Window, &mut App) + 'static) -> CommandSpec {
     CommandSpec::new(id, title, gpui::assets::IconName::Dash, action).group("garnish")
 }
@@ -199,6 +208,11 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
             MenuItem::Label(format!("garnish {}", env!("CARGO_PKG_VERSION")).into()),
         ];
         spec.settings.push(settings_view::compute_section(wb.clone()));
+        // uv, ruff and ty for the Code workspace and Explore's cell (kitchen's section; loading
+        // it sets the choices for the process)
+        if let Some(file) = python_tools_path() {
+            spec.settings.push(kitchen_editor::python_tools::settings_section(file));
+        }
         spec.meters = true;
 
         kitchen_pipeline::PipelineWorkspace::register(pipeline_view.downgrade(), &registry);
