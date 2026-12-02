@@ -18,6 +18,17 @@
         "null"
       ]
     },
+    "source_state": {
+      "description": "That file as it was when the session was saved: a reader warns when it is not the same now.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SourceState"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "curation": {
       "description": "Explore's steps on the table, before everything else.",
       "type": "array",
@@ -57,6 +68,37 @@
     "views"
   ],
   "$defs": {
+    "SourceState": {
+      "description": "A file as it was: its size and when it was last written; a folder (Zarr): of all its files. Another\nstate is another file.",
+      "type": "object",
+      "properties": {
+        "size": {
+          "description": "Bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "modified_ms": {
+          "description": "Last written, in milliseconds since 1970.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "files": {
+          "description": "A folder's files: their names, sizes and dates, as one number.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "size",
+        "modified_ms"
+      ]
+    },
     "CurationStep": {
       "description": "A toggleable step in the Explore curation pipeline.",
       "type": "object",

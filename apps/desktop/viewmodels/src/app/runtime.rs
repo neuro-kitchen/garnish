@@ -7,15 +7,9 @@ use garnish_model::PortType;
 use kitchen_client::{RuntimeError, Source, Target};
 use kitchen_contract::{Format, ParamValue, RunRecord};
 
-use crate::{AppViewModel, ConsoleInput, device};
+use crate::{AppViewModel, device};
 
 impl AppViewModel {
-    /// The console cell's input, prepared off the UI thread ([`ConsoleInput::prepare`]).
-    pub fn console_input(&mut self) -> Result<ConsoleInput, String> {
-        let loaded = self.active_table.as_ref().ok_or("Open a table first.")?;
-        Ok(ConsoleInput { dir: self.workspace.join(".garnish").join("console"), table: loaded.table.clone(), name: loaded.name.clone() })
-    }
-
     /// Re-probes compute availability for `preferred` (`None` = Automatic) and hot-rebuilds the
     /// runtime when a factory is registered.
     pub fn switch_compute_runtime(&mut self, preferred: Option<String>) {
@@ -34,6 +28,24 @@ impl AppViewModel {
         self.system.compute = state.label.clone();
         self.status = format!("Compute runtime: {}", state.label);
         self.compute = state;
+        let _ = self.refresh();
+    }
+
+    /// Whether work that may not fit in memory runs too, the other way than now.
+    pub fn toggle_run_anyway(&mut self) {
+        let on = !garnish_operations::memory::runs_anyway();
+        garnish_operations::memory::run_anyway(on);
+        self.status = if on { "Work that may not fit in memory runs too" } else { "Work that may not fit in memory is refused" }.into();
+    }
+
+    /// Reads the script ops again (one was saved): the runtime and its operations.
+    pub fn reload_scripts(&mut self) {
+        if let Some(factory) = &self.runtime_factory {
+            match factory(&self.workspace, self.compute.active) {
+                Ok(rt) => self.runtime = rt,
+                Err(e) => self.error = Some(format!("Could not read the scripts: {e}")),
+            }
+        }
         let _ = self.refresh();
     }
 

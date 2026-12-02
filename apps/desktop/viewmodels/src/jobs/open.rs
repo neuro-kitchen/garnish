@@ -3,12 +3,17 @@
 use std::path::{Path, PathBuf};
 
 use garnish_core::Table;
+use garnish_core::kitchen_table::mapped::{Cache, Progress, SourceState};
 
 use crate::{AppViewModel, ExampleKind, LoadedTable};
 
 /// Reading a table file.
 pub struct OpenJob {
     pub path: PathBuf,
+    /// Where a large table's columns are kept.
+    pub(crate) cache: Cache,
+    /// How far it is (a large table's); cancels it.
+    pub progress: Progress,
 }
 
 impl OpenJob {
@@ -19,8 +24,9 @@ impl OpenJob {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| self.path.display().to_string());
-        let table = garnish_io::read_table(&self.path).map_err(|e| format!("{name}: {e}"))?;
-        Ok(LoadedTable::from_table(name, Some(self.path), false, table))
+        let source = SourceState::of(&self.path);
+        let table = garnish_io::open_table(&self.path, &self.cache, &self.progress).map_err(|e| format!("{name}: {e}"))?;
+        Ok(LoadedTable::from_table(name, Some(self.path), false, table).read_at(source))
     }
 }
 
@@ -57,11 +63,49 @@ impl AppViewModel {
     pub fn open_job(&mut self, path: PathBuf) -> OpenJob {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         self.status = format!("Opening {name}…");
-        OpenJob { path }
+        // Another table being opened is let go
+        if let Some(p) = self.opening.take() {
+            p.cancel();
+        }
+        let progress = Progress::default();
+        self.opening = Some(progress.clone());
+        OpenJob { path, cache: garnish_io::variables(&self.workspace), progress }
+    }
+
+    /// Whether a table is being opened.
+    pub fn opening_any(&self) -> bool {
+        self.opening.is_some()
+    }
+
+    /// Whether the opening `progress` belongs to still goes on.
+    pub fn is_opening(&self, progress: &Progress) -> bool {
+        self.opening.as_ref().is_some_and(|p| p.same(progress))
+    }
+
+    /// Writes how far a large table is in the status line; whether that changed it.
+    pub fn show_opening(&mut self) -> bool {
+        let Some((done, total)) = self.opening.as_ref().map(Progress::get).filter(|p| p.1 > 0) else { return false };
+        let status = format!("Reading a large table: {:.0}% (close the table to stop)", (100.0 * done as f64 / total as f64).min(100.0));
+        let new = self.status != status;
+        self.status = status;
+        new
+    }
+
+    /// Stops opening a large table.
+    pub fn cancel_open(&mut self) {
+        if let Some(p) = self.opening.take() {
+            p.cancel();
+            self.status = "Stopped opening the table".into();
+        }
     }
 
     /// Takes an opened table (or why it did not open).
     pub fn take_open(&mut self, opened: Result<LoadedTable, String>) {
+        // Let go: another table is being opened, or the person stopped it
+        if opened.as_ref().is_err_and(|e| e.ends_with("cancelled")) {
+            return;
+        }
+        self.opening = None;
         match opened {
             Ok(loaded) => {
                 if let Some(p) = &loaded.path

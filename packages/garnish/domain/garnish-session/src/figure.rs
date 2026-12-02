@@ -2,11 +2,11 @@
 
 use garnish_core::Table;
 use garnish_core::compute::ComputeTarget;
-use garnish_plot::Drawing;
+use garnish_plot::{Drawing, ThemeName};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::ViewDoc;
+use crate::{PaletteSpec, ViewDoc};
 
 /// A figure kept in Figures: its drawing, and the view it was made from as it was then (the steps
 /// that add the columns it draws).
@@ -30,5 +30,27 @@ impl FigureDoc {
             Some(v) => v.column_steps().run(table, target),
             None => Ok(table.clone()),
         }
+    }
+}
+
+/// A pipeline Figure node's settings (its `view` parameter): the view as Statistics edits it, the
+/// palette and the theme. It is drawn over whatever table reaches the node.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FigureSettings {
+    pub view: ViewDoc,
+    pub palette: PaletteSpec,
+    #[serde(default)]
+    pub theme: ThemeName,
+}
+
+impl FigureSettings {
+    /// The drawing, and the table it draws (its view's step columns included). Blocking.
+    pub fn draw(&self, table: &Table, target: ComputeTarget) -> Result<(Drawing, Table), String> {
+        let t = self.view.column_steps().run(table, target)?;
+        let mut view = self.view.clone();
+        self.palette.apply_background(&mut view.style);
+        let mut drawing = view.drawing(&t, false, &self.palette.colors)?;
+        drawing.set_theme(self.theme);
+        Ok((drawing, t))
     }
 }

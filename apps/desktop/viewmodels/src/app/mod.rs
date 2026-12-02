@@ -6,7 +6,8 @@
 //! | `curation.rs` | curation steps, column roles |
 //! | `figures.rs` | the quick plot and saved figures |
 //! | `sessions.rs` | saving and opening a session, its figures with it |
-//! | `runtime.rs` | the console, the compute device, running ops |
+//! | `runtime.rs` | the compute device, running ops |
+//! | `pipeline_figures.rs` | a pipeline's Figure node edited as a view |
 //! | `palettes_views.rs` | palettes and Statistics views |
 
 mod curation;
@@ -14,13 +15,17 @@ mod figures;
 mod runtime;
 mod sessions;
 mod palettes_views;
+mod pipeline_figures;
 mod workspace;
 
+pub use pipeline_figures::PipelineFigure;
 pub use sessions::{OpenedSession, SessionJob};
+pub use workspace::RawCheck;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use garnish_core::kitchen_table::mapped::{Progress, SourceState};
 use garnish_core::{CurationStep, CurationStepReport, Table};
 use garnish_plot::scene::Scene;
 use garnish_plot::{Drawing, Figure, ThemeName};
@@ -115,6 +120,14 @@ pub struct AppViewModel {
     /// Changes when another session opens: what a screen keeps of the old one goes.
     pub session_generation: u64,
     pub selected_stat_view: usize,
+    /// Tables code handed over in the Console, and those they replaced.
+    pub console_made: Vec<LoadedTable>,
+    /// The table being opened.
+    pub(crate) opening: Option<Progress>,
+    /// The change of the raw file already told.
+    pub(crate) raw_changed: Option<(u64, Option<SourceState>)>,
+    /// The pipeline's Figure node being edited.
+    pub(crate) pipeline_figure: Option<PipelineFigure>,
     /// The selected Statistics view (by id).
     pub selected_view_id: usize,
     /// The selected analysis (by id).
@@ -181,6 +194,10 @@ impl AppViewModel {
             session_path: None,
             session_generation: 0,
             selected_stat_view: 0,
+            console_made: Vec::new(),
+            opening: None,
+            raw_changed: None,
+            pipeline_figure: None,
             selected_view_id: 0,
             selected_analysis_id: 0,
             next_analysis_id: 1,

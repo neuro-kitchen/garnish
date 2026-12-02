@@ -47,6 +47,8 @@ pub struct ViewJob {
     view: ViewDoc,
     dark: bool,
     palette: Vec<String>,
+    /// A Figure node's theme.
+    theme: Option<garnish_plot::ThemeName>,
     target: ComputeTarget,
 }
 
@@ -65,7 +67,12 @@ impl ViewJob {
             let num = t.is_numeric(&n);
             (n, num)
         }).collect();
-        match self.view.drawing(&t, self.dark, &self.palette).and_then(|d| d.scene(&t).map_err(|e| e.to_string())) {
+        match self.view.drawing(&t, self.dark, &self.palette).and_then(|mut d| {
+            if let Some(theme) = self.theme {
+                d.set_theme(theme);
+            }
+            d.scene(&t).map_err(|e| e.to_string())
+        }) {
             Ok(scene) => out.scene = Some(scene),
             Err(e) => out.error = out.error.or(Some(e)),
         }
@@ -191,8 +198,8 @@ impl AppViewModel {
         serde_json::to_string(view).unwrap_or_default().hash(&mut h);
         self.active_table.as_ref().map(|t| t.id).hash(&mut h);
         dark.hash(&mut h);
-        self.active_palette().colors.hash(&mut h);
-        self.active_palette().background.hash(&mut h);
+        self.palette_of(view.id).colors.hash(&mut h);
+        self.palette_of(view.id).background.hash(&mut h);
         h.finish()
     }
 
@@ -201,11 +208,13 @@ impl AppViewModel {
     pub fn stale_view_jobs(&mut self, dark: bool) -> Vec<ViewJob> {
         let Some(loaded) = self.active_table.as_ref() else { return Vec::new() };
         let table = loaded.table.clone();
-        let palette = self.active_palette().colors.clone();
         let target = self.usable_target();
         let mut jobs = Vec::new();
-        let pal = self.active_palette().clone();
-        for mut view in self.session.views.clone() {
+        let figure = self.pipeline_figure.clone();
+        for mut view in self.session.views.iter().cloned().chain(figure.iter().map(|f| f.view.clone())).collect::<Vec<_>>() {
+            let pal = self.palette_of(view.id).clone();
+            let theme = figure.as_ref().filter(|f| f.view.id == view.id).map(|f| f.theme);
+            let own = figure.as_ref().filter(|f| f.view.id == view.id).and_then(|f| f.table.clone());
             let stamp = self.view_stamp(&view, dark);
             pal.apply_background(&mut view.style);
             let fresh = self.view_stamps.get(&view.id) == Some(&stamp) || self.view_pending.get(&view.id) == Some(&stamp);
@@ -213,7 +222,7 @@ impl AppViewModel {
                 continue;
             }
             self.view_pending.insert(view.id, stamp);
-            jobs.push(ViewJob { id: view.id, stamp, table: table.clone(), view, dark, palette: palette.clone(), target });
+            jobs.push(ViewJob { id: view.id, stamp, table: own.unwrap_or_else(|| table.clone()), view, dark, palette: pal.colors.clone(), theme, target });
         }
         jobs
     }
@@ -223,7 +232,7 @@ impl AppViewModel {
         if self.view_pending.get(&id) == Some(&stamp) {
             self.view_pending.remove(&id);
         }
-        if self.session.views.iter().any(|v| v.id == id) {
+        if self.view(id).is_some() {
             self.view_stamps.insert(id, stamp);
             self.view_outputs.insert(id, out);
         }
@@ -284,7 +293,8 @@ impl AppViewModel {
 
     /// Changes view `id` (its output is rebuilt; its old result no longer matches).
     pub fn edit_view(&mut self, id: usize, f: impl FnOnce(&mut ViewDoc)) {
-        if let Some(v) = self.session.views.iter_mut().find(|v| v.id == id) {
+        let figure = self.pipeline_figure.as_mut().map(|f| &mut f.view);
+        if let Some(v) = figure.into_iter().chain(self.session.views.iter_mut()).find(|v| v.id == id) {
             let before = v.clone();
             f(v);
             if *v != before && (v.y != before.y || v.groups != before.groups || v.x != before.x || v.test_id != before.test_id || v.transforms != before.transforms) {

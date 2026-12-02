@@ -49,6 +49,7 @@ fn cmd(id: &'static str, title: &'static str, action: impl Fn(&mut Window, &mut 
 pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (AnyWindowHandle, Entity<Shell>) {
     let show_welcome_on_start = vm.active_table.is_none();
     let wb: SharedVm = cx.new(|_| Workbench { vm, busy: false });
+    Workbench::watch_raw(&wb, cx);
     let mut registry_out = None;
 
     let (window, shell) = gpui_kit::open_window(options, cx, |window, cx| {
@@ -67,11 +68,14 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
 
         let ops_dir = wb.read(cx).vm.ops_dir();
         let _ = std::fs::create_dir_all(&ops_dir);
-        let types = ["table", "figure", "stats", "model", "clusters"].into_iter().map(String::from).collect();
+        let options = garnish_viewmodels::script_options();
+        let types = options.types.iter().map(|t| t.as_str().to_string()).collect();
         let wb_ctx = wb.clone();
         let code_view = cx.new(|cx| {
-            CodeWorkspace::new(
+            CodeWorkspace::with_store(
                 ops_dir,
+                std::rc::Rc::new(kitchen_editor::FileStore),
+                Some(options),
                 types,
                 move |cx| {
                     let vm = &wb_ctx.read(cx).vm;
@@ -86,7 +90,10 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
                 cx,
             )
         });
-        let explore_view = cx.new(|cx| explore_view::ExploreWorkspace::new(wb.clone(), window, cx));
+        // One Console, in Explore and in Code
+        let console = crate::code_console::console(&wb, window, cx);
+        code_view.update(cx, |w, _| w.set_console(console.clone()));
+        let explore_view = cx.new(|cx| explore_view::ExploreWorkspace::new(wb.clone(), console, window, cx));
 
         let change = |id: &'static str, title: &'static str, f: fn(&mut AppViewModel)| {
             let wb = wb.clone();
@@ -131,6 +138,7 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
             change("data.refresh", "Refresh operations", |vm| {
                 let _ = vm.refresh();
             }),
+            change("data.run_anyway", "Run even if memory may run out", |vm| vm.toggle_run_anyway()),
             run_cmd("stats.welch_anova", "Welch's ANOVA", StatOp::WelchAnova),
             run_cmd("stats.describe", "Describe", StatOp::Describe),
             run_cmd("stats.welch", "Pairwise Welch t-test", StatOp::PairwiseWelch),
@@ -150,11 +158,32 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
             let weak = code_view.downgrade();
             code_view.update(cx, |w, _| w.register(&r, weak));
             let r_sub = registry.clone();
-            cx.subscribe(&code_view, move |ws, ev: &CodeEvent, cx| {
-                if matches!(ev, CodeEvent::ScriptsChanged) {
+            let (wb_s, doc) = (wb.clone(), pipeline_view.read(cx).doc().clone());
+            cx.subscribe(&code_view, move |ws, ev: &CodeEvent, cx| match ev {
+                CodeEvent::ScriptsChanged => {
                     let weak = ws.downgrade();
                     ws.update(cx, |w, _| w.register(&r_sub, weak));
+                    wb_s.update(cx, |w, cx| {
+                        w.vm.reload_scripts();
+                        cx.notify();
+                    });
+                    doc.update(cx, |d, cx| d.refresh_catalog(cx));
                 }
+                CodeEvent::AddToPipeline(node) => {
+                    wb_s.update(cx, |w, _| w.vm.reload_scripts());
+                    let added = doc.update(cx, |d, cx| {
+                        d.refresh_catalog(cx);
+                        pipeline_host::add_script(d, &node.script, cx)
+                    });
+                    wb_s.update(cx, |w, cx| {
+                        match added {
+                            Ok(()) => cx.emit(WorkbenchEvent::ShowPipeline),
+                            Err(e) => w.vm.error = Some(e),
+                        }
+                        cx.notify();
+                    });
+                }
+                CodeEvent::Finished { .. } => {}
             })
             .detach();
         }
@@ -169,7 +198,7 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
         let workspaces = vec![
             WorkspaceSpec::new("explore", "Explore", standard::EXPLORE, explore_view)
                 .hint("Curate tables with steps, quick plots & Code")
-                .menus(menus(vec![("Table", vec!["file.close", "data.refresh"])]))
+                .menus(menus(vec![("Table", vec!["file.close", "data.refresh", "data.run_anyway"])]))
                 .drawer(side_drawer),
             WorkspaceSpec::new("statistics", "Statistics", standard::ANALYSIS, stats_view)
                 .hint("Plot, test and model the table")
@@ -184,7 +213,7 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
                             "stats.tukey",
                         ],
                     ),
-                    ("Table", vec!["file.close", "data.refresh"]),
+                    ("Table", vec!["file.close", "data.refresh", "data.run_anyway"]),
                 ])),
             WorkspaceSpec::new("figures", "Figures", standard::FILE_IMAGE, figures_view)
                 .hint("Gallery & figure container")
@@ -276,6 +305,10 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
                     WorkbenchEvent::ShowFigures => {
                         s.set_overlay(None, window, cx);
                         s.set_workspace("figures", cx);
+                    }
+                    WorkbenchEvent::ShowPipeline => {
+                        s.set_overlay(None, window, cx);
+                        s.set_workspace("pipeline", cx);
                     }
                     WorkbenchEvent::ShowCode => {
                         s.set_overlay(None, window, cx);

@@ -17,6 +17,8 @@ garnish-operations.workspace = true
 garnish-plot = { workspace = true, features = ["pdf", "png"] }
 garnish-session.workspace = true
 kitchen-contract.workspace = true
+# The Console's tables
+kitchen-scripts.workspace = true
 kitchen-client.workspace = true
 serde.workspace = true
 serde_json.workspace = true

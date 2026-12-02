@@ -23,14 +23,16 @@ use kitchen_client::Runtime;
 
 /// The ops' catalog, input roles and guide.
 pub use garnish_operations as operations;
+/// How garnish reads scripts (`@garnish.op`).
+pub use garnish_model::script_options;
 /// The session document (`session.json`): views, analyses, palettes.
 pub use garnish_session as session;
 /// Colour science for the palette editor (Lab, ΔE, colour-vision simulation, harmonies).
 pub use garnish_plot::color;
 pub use garnish_core::{ArithOp, CurationOpKind, CurationStep, CurationStepReport, FilterCmp};
 
-pub use app::{AnalysisEntry, AppViewModel, OpenedSession, SavedFigure, SessionJob, SystemInfo};
-pub use console::ConsoleInput;
+pub use app::{AnalysisEntry, AppViewModel, OpenedSession, PipelineFigure, RawCheck, SavedFigure, SessionJob, SystemInfo};
+pub use console::ConsoleTables;
 pub use examples::ExampleKind;
 pub use quick::{PipelineStep, QuickPlot, StatOp, op_title};
 pub use table::{ColumnSummary, LoadedTable, TableGrid, role_label};

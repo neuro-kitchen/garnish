@@ -22,6 +22,9 @@ pub struct RunArgs {
     /// instead of printing it
     #[arg(short, long)]
     output: Option<PathBuf>,
+    /// Run even when it may not fit in memory
+    #[arg(long)]
+    anyway: bool,
 }
 
 /// `op`'s full id (`welch_anova` → `garnish:welch_anova`).
@@ -71,6 +74,7 @@ pub fn finish(out: OpOutput, input: &Path, output: Option<&Path>) -> anyhow::Res
 }
 
 pub fn run(args: RunArgs) -> anyhow::Result<()> {
+    garnish_operations::memory::run_anyway(args.anyway);
     let table = read_table(&args.input).with_context(|| args.input.display().to_string())?;
     let out = run_op(&args.op, &pairs(&args.params)?, &table)?;
     finish(out, &args.input, args.output.as_deref())

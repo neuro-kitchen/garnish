@@ -2,13 +2,15 @@
 //! operations (the runtime's `garnish:` catalog), the open table as the source, and runs through
 //! the workbench (off the UI thread, the outputs into Analyses and back onto the nodes).
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::{App, SharedString, WeakEntity, Window};
+use gpui_kit::{AnyView, App, AppContext as _, Entity, SharedString, WeakEntity, Window};
 use kitchen_contract::{Catalog, Pipeline, Type};
 use kitchen_pipeline::{ItemId, NodePreview, NodeState, PipelineDoc, PipelineHost, SourceOption};
 
+use crate::pipeline_figure::FigureEditor;
 use crate::{SharedVm, WorkbenchEvent};
 
 /// The type of a table port.
@@ -17,12 +19,14 @@ const TABLE: &str = "table";
 /// garnish's pipeline host.
 pub struct GarnishPipeline {
     wb: SharedVm,
+    /// The inspected Figure node's settings, by node and view.
+    figure: RefCell<Option<(String, usize, Entity<FigureEditor>)>>,
 }
 
 impl GarnishPipeline {
     /// The host over the window's workbench.
     pub fn new(wb: SharedVm) -> Self {
-        Self { wb }
+        Self { wb, figure: RefCell::new(None) }
     }
 
     /// A first pipeline: the open table as its source.
@@ -144,9 +148,62 @@ impl PipelineHost for GarnishPipeline {
         .detach();
     }
 
+    fn hides_param(&self, op: &str, _param: &str) -> bool {
+        op == "garnish:plot"
+    }
+
+    fn node_editor(&self, id: &str, doc: &Entity<PipelineDoc>, _window: &mut Window, cx: &mut App) -> Option<AnyView> {
+        let node = doc.read(cx).pipeline().nodes.get(id).filter(|n| n.op == "garnish:plot")?.clone();
+        let view = self.wb.update(cx, |w, _| w.vm.edit_pipeline_figure(id, &node.params));
+        let mut kept = self.figure.borrow_mut();
+        if let Some((n, v, editor)) = kept.as_ref()
+            && n == id
+            && *v == view
+        {
+            return Some(editor.clone().into());
+        }
+        let (wb, doc, name) = (self.wb.clone(), doc.clone(), id.to_string());
+        let editor = cx.new(|cx| FigureEditor::new(wb, doc, name, view, cx));
+        *kept = Some((id.to_string(), view, editor.clone()));
+        Some(editor.into())
+    }
+
     fn open(&self, item: &ItemId, _window: &mut Window, cx: &mut App) {
         if matches!(item, ItemId::Source(_)) {
             self.wb.update(cx, |_, cx| cx.emit(WorkbenchEvent::ShowData));
         }
     }
+}
+
+/// Adds the script at `path` to the pipeline: a node reading the last step that gives a table
+/// (else the open table), its first result kept.
+pub(crate) fn add_script(doc: &mut PipelineDoc, path: &std::path::Path, cx: &mut gpui_kit::Context<PipelineDoc>) -> Result<(), String> {
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("script");
+    let id = format!("script:{stem}");
+    let Some(op) = doc.catalog().get(&id).cloned() else {
+        return Err(format!("{stem} is not a pipeline step: mark its function with @garnish.op and fix what the Code workspace shows"));
+    };
+    doc.edit(cx, |g, catalog| {
+        let x = g.pipeline.nodes.len() as f32;
+        // The last table nothing reads yet
+        let from = g
+            .pipeline
+            .nodes
+            .iter()
+            .filter(|(n, _)| !g.pipeline.edges.iter().any(|e| &e.0.node == *n))
+            .filter_map(|(n, node)| {
+                let out = catalog.get(&node.op)?.outputs.iter().find(|p| p.ty.as_str() == TABLE)?;
+                Some(kitchen_contract::Endpoint::port(n.clone(), out.name.clone()))
+            })
+            .next_back()
+            .or_else(|| g.pipeline.sources.iter().find(|(_, t)| t.as_str() == TABLE).map(|(n, _)| kitchen_contract::Endpoint::source(n.clone())));
+        let node = g.add_node(&op, (80.0 + 240.0 * x, 120.0));
+        if let (Some(from), Some(input)) = (from, op.inputs.iter().find(|p| p.ty.as_str() == TABLE)) {
+            g.pipeline.connect(from, kitchen_contract::Endpoint::port(node.clone(), input.name.clone()));
+        }
+        g.add_output(&ItemId::Node(node), 0, catalog);
+        Ok(())
+    })
+    .map(|_| ())
+    .ok_or_else(|| "The step was not added".to_string())
 }

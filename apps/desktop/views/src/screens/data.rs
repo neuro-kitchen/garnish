@@ -61,7 +61,8 @@ impl DataScreen {
         }
         self.shown = Some(loaded.id);
         let work = cx.background_executor().spawn(async move {
-            std::sync::Arc::new(kitchen_ui::table::TableData::from_table(loaded.name.clone(), &loaded.table))
+            let (title, table) = loaded.for_display();
+            std::sync::Arc::new(kitchen_ui::table::TableData::from_table(title, &table))
         });
         self.building = Some(cx.spawn(async move |this, cx| {
             let data = work.await;

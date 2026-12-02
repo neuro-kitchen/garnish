@@ -3,11 +3,27 @@
 use std::path::{Path, PathBuf};
 
 use garnish_core::Role;
+use garnish_core::kitchen_table::mapped::SourceState;
 use garnish_model::PortType;
 use kitchen_client::{OpsFilter, RuntimeError};
 use kitchen_contract::Type;
 
 use crate::{ExampleKind, QuickPlot, LoadedTable, AppViewModel};
+
+/// Looking whether the raw file is still the one read.
+#[derive(Clone)]
+pub struct RawCheck {
+    id: u64,
+    path: PathBuf,
+    read: SourceState,
+}
+
+impl RawCheck {
+    /// The file as it is now (blocking: a Zarr folder is walked).
+    pub fn run(&self) -> Option<SourceState> {
+        SourceState::of(&self.path)
+    }
+}
 
 impl AppViewModel {
     /// Directory where user `@garnish.op` Python scripts live.
@@ -84,12 +100,13 @@ impl AppViewModel {
     pub fn open_path(&mut self, path: PathBuf) {
         let name =
             path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
-        match garnish_io::read_table(&path) {
+        let source = SourceState::of(&path);
+        match garnish_io::open_table(&path, &garnish_io::variables(&self.workspace), &Default::default()) {
             Ok(table) => {
                 if !self.opened_paths.contains(&path) {
                     self.opened_paths.insert(0, path.clone());
                 }
-                let loaded = LoadedTable::from_table(name.clone(), Some(path), false, table);
+                let loaded = LoadedTable::from_table(name.clone(), Some(path), false, table).read_at(source);
                 self.set_loaded_table(loaded, None);
                 self.status = format!("Opened {name}");
                 self.error = None;
@@ -119,6 +136,7 @@ impl AppViewModel {
 
     /// Closes the active table and returns Data to the homepage.
     pub fn close_table(&mut self) {
+        self.cancel_open();
         self.raw_table = None;
         self.active_table = None;
         self.curation_steps.clear();
@@ -131,6 +149,7 @@ impl AppViewModel {
         self.active_scene = None;
         self.status = "Ready".into();
         let _ = self.refresh();
+        self.save_variables();
     }
 
     pub(crate) fn set_loaded_table(&mut self, loaded: LoadedTable, example: Option<ExampleKind>) {
@@ -139,6 +158,30 @@ impl AppViewModel {
         self.curation_reports.clear();
         self.derived_columns.clear();
         self.apply_active_table(loaded, example);
+    }
+
+    /// The look at whether the raw file is still the one read (the view runs it off the UI thread,
+    /// then [`Self::take_raw_check`]).
+    pub fn raw_check(&self) -> Option<RawCheck> {
+        let raw = self.raw_table.as_ref()?;
+        Some(RawCheck { id: raw.id, path: raw.path.clone()?, read: raw.source? })
+    }
+
+    /// Tells that the raw file changed outside the app, once for each change; whether it did.
+    pub fn take_raw_check(&mut self, check: RawCheck, now: Option<SourceState>) -> bool {
+        let Some(raw) = self.raw_table.as_ref().filter(|r| r.id == check.id) else { return false };
+        if now == Some(check.read) {
+            self.raw_changed = None;
+            return false;
+        }
+        let told = Some((check.id, now));
+        if self.raw_changed == told {
+            return false;
+        }
+        let what = if now.is_some() { "changed outside garnish" } else { "is no longer there" };
+        self.error = Some(format!("{} {what}. What you see is the table as it was read; open it again to use the file as it is now.", raw.name));
+        self.raw_changed = told;
+        true
     }
 
     pub(crate) fn apply_active_table(&mut self, loaded: LoadedTable, example: Option<ExampleKind>) {
@@ -182,5 +225,6 @@ impl AppViewModel {
         // The views draw the new table: their outputs are stale
         self.view_stamps.clear();
         let _ = self.refresh();
+        self.save_variables();
     }
 }

@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use garnish_core::compute::ComputeTarget;
+use garnish_core::kitchen_table::mapped::{Cache, SourceState};
 
 use crate::session::{FigureDoc, SessionDoc};
 use crate::{AppViewModel, ExampleKind, LoadedTable, SavedFigure};
@@ -12,6 +13,7 @@ use crate::{AppViewModel, ExampleKind, LoadedTable, SavedFigure};
 pub struct SessionJob {
     path: PathBuf,
     target: ComputeTarget,
+    cache: Cache,
 }
 
 /// A session read: its table, and its figures drawn.
@@ -21,7 +23,7 @@ pub struct OpenedSession {
     table: LoadedTable,
     example: Option<ExampleKind>,
     figures: Vec<SavedFigure>,
-    /// Figures that could not be drawn, and why.
+    /// What to tell: the table changed, figures that could not be drawn and why.
     problems: Vec<String>,
 }
 
@@ -30,19 +32,22 @@ impl SessionJob {
     pub fn run(self) -> Result<OpenedSession, String> {
         let doc = SessionDoc::load(&self.path)?;
         let source = doc.source.clone().ok_or("the session names no table")?;
+        let mut problems = Vec::new();
         let example = ExampleKind::ALL.into_iter().find(|k| k.title() == source);
         let table = match example {
             Some(k) => LoadedTable::from_table(source, None, true, k.build_table().ok_or("the example has no table")?),
             None => {
                 let path = self.path.parent().unwrap_or(Path::new("")).join(&source);
-                let read = garnish_io::read_table(&path).map_err(|e| e.to_string())?;
+                problems.extend(doc.source_changed(&path));
+                let state = SourceState::of(&path);
+                let read = garnish_io::open_table(&path, &self.cache, &Default::default()).map_err(|e| e.to_string())?;
                 let name = path.file_name().map_or(source, |n| n.to_string_lossy().into_owned());
-                LoadedTable::from_table(name, Some(path), false, read)
+                LoadedTable::from_table(name, Some(path), false, read).read_at(state)
             }
         };
         // As Explore curates: a step that fails is shown there, the rest run
         let curated = garnish_core::apply_curation(&table.table, &doc.curation).table;
-        let (mut figures, mut problems) = (Vec::new(), Vec::new());
+        let mut figures = Vec::new();
         for f in &doc.figures {
             match draw(f, &curated, self.target) {
                 Ok(f) => figures.push(f),
@@ -73,6 +78,7 @@ impl AppViewModel {
     /// The session as it is now, Explore's steps and the saved figures in it.
     pub fn session_doc(&self) -> SessionDoc {
         let mut doc = self.session.clone();
+        doc.source_state = self.raw_table.as_ref().and_then(|t| t.source);
         doc.curation = self.curation_steps.clone();
         doc.figures = self
             .figures
@@ -107,7 +113,7 @@ impl AppViewModel {
     /// The job that opens the session at `path` (the view runs it, then [`Self::take_session`]).
     pub fn session_job(&mut self, path: PathBuf) -> SessionJob {
         self.status = format!("Opening {}…", path.display());
-        SessionJob { path, target: self.usable_target() }
+        SessionJob { path, target: self.usable_target(), cache: garnish_io::variables(&self.workspace) }
     }
 
     /// Takes an opened session in place of the one open (or why it did not open: nothing changes).

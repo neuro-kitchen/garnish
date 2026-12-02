@@ -24,6 +24,8 @@ pub struct PlotSettingsPanel {
     pub(super) wb: SharedVm,
     pub(super) active_group: Family,
     last_view_id: usize,
+    /// The view edited; none: the selected one.
+    target: Option<usize>,
     /// When true (Figures), plots attached to a Statistics analysis lock plot type & Y/X variables
     /// so styling never invalidates the statistical test.
     pub(super) lock_stats_data: bool,
@@ -42,6 +44,24 @@ impl PlotSettingsPanel {
         Self::with_lock(wb, true, cx)
     }
 
+    /// The settings of view `id` (a pipeline's Figure node).
+    pub fn new_for_view(wb: SharedVm, id: usize, cx: &mut Context<Self>) -> Self {
+        let mut me = Self::with_lock(wb, false, cx);
+        me.target = Some(id);
+        if let Some(v) = me.wb.read(cx).vm.view(id) {
+            (me.last_view_id, me.active_group) = (v.id, v.kind.family());
+        }
+        me
+    }
+
+    /// The view edited.
+    fn shown<'a>(&self, vm: &'a garnish_viewmodels::AppViewModel) -> Option<&'a garnish_viewmodels::session::ViewDoc> {
+        match self.target {
+            Some(id) => vm.view(id),
+            None => vm.selected_view(),
+        }
+    }
+
     fn with_lock(wb: SharedVm, lock_stats_data: bool, cx: &mut Context<Self>) -> Self {
         let (last_view_id, active_group) = {
             let vm = &wb.read(cx).vm;
@@ -51,7 +71,7 @@ impl PlotSettingsPanel {
             }
         };
         let sub = cx.observe(&wb, |this, wb, cx| {
-            if let Some(v) = wb.read(cx).vm.selected_view()
+            if let Some(v) = this.shown(&wb.read(cx).vm)
                 && v.id != this.last_view_id
             {
                 this.last_view_id = v.id;
@@ -63,6 +83,7 @@ impl PlotSettingsPanel {
             wb,
             active_group,
             last_view_id,
+            target: None,
             lock_stats_data,
             palette_open: false,
             overlays_open: true,
@@ -178,7 +199,7 @@ pub(super) fn collapsible_header(
 
 impl Render for PlotSettingsPanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let view = self.wb.read(cx).vm.selected_view().cloned();
+        let view = self.shown(&self.wb.read(cx).vm).cloned();
         let Some(view) = view else {
             return v_flex()
                 .size_full()

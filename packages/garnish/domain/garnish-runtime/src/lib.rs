@@ -2,6 +2,7 @@
 //! `kitchen-client`):
 //!
 //! - [`scripts`]: discovers `.garnish/ops/*.py` and `*.rs` script ops (`@garnish.op` / `@kitchen.op`).
+//! - `node`: runs one op: built in, a Figure from its settings, or a script's (`script`).
 //! - [`catalog`]: merges built-in ops from `garnish-operations` with discovered scripts.
 //! - [`GarnishRunner`]: implements [`kitchen_client::Runner`] for running single ops and checked
 //!   pipelines over tables, writing Parquet / SVG outputs into the run's directory.
@@ -12,21 +13,24 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use garnish_core::compute::ComputeTarget;
-use garnish_formats::{describe_table, discover_tables, load_table, save_table, table_format};
+use garnish_formats::{describe_table, discover_tables, load_table_in, save_table, table_format};
 use garnish_model::{APP, PortType};
-use garnish_operations::{OpOutput, execute, specs};
+use garnish_operations::{OpOutput, specs};
 use kitchen_client::{Cancel, Job, Local, Produced, Runner, RuntimeError, SourceEntry, Target};
-use kitchen_contract::{Catalog, Type};
-use kitchen_scripts::{Options, Script};
+use kitchen_contract::{Catalog, Endpoint, Type};
+use kitchen_scripts::Script;
+
+mod node;
+mod script;
+#[cfg(test)]
+mod tests;
+
+use script::Scripts;
 
 /// Subfolder inside `.garnish/` holding user and agent script ops.
 pub const OPS_DIR: &str = "ops";
 
-/// How `kitchen-scripts` reads garnish scripts (`@garnish.op` or `@kitchen.op`).
-pub fn script_options() -> Options {
-    let types: Vec<&str> = PortType::ALL.iter().map(|p| p.name()).collect();
-    Options::new(APP, &types, PortType::Table.name())
-}
+pub use garnish_model::script_options;
 
 /// Discovers script ops in `<folder>/.garnish/ops/`.
 pub fn scripts(folder: &Path) -> Vec<Script> {
@@ -68,11 +72,13 @@ pub fn catalog(scripts: &[Script]) -> (Catalog, Vec<String>) {
 /// tables (one whole-table piece per node).
 pub struct GarnishRunner {
     target: ComputeTarget,
+    /// Where its script ops are (read again for each run).
+    folder: PathBuf,
 }
 
 impl GarnishRunner {
-    pub fn new(target: ComputeTarget) -> Self {
-        Self { target }
+    pub fn new(folder: &Path, target: ComputeTarget) -> Self {
+        Self { target, folder: folder.to_path_buf() }
     }
 
     fn write_output(out_dir: &Path, port: &str, output: OpOutput) -> Result<Produced, String> {
@@ -106,68 +112,62 @@ impl Runner for GarnishRunner {
         if cancel.is_cancelled() {
             return Err("cancelled".into());
         }
+        let mut scripts = Scripts::of(&self.folder);
+        let mut sources: BTreeMap<String, garnish_core::Table> = BTreeMap::new();
+        for (name, path) in &job.inputs {
+            sources.insert(name.clone(), load_table_in(path, &self.folder)?);
+        }
         match &job.target {
             Target::Op { op: op_id, .. } => {
-                let input_path = job
-                    .inputs
-                    .get("table")
-                    .or_else(|| job.inputs.values().next())
-                    .ok_or_else(|| format!("{op_id}: missing input table"))?;
-                let table = load_table(input_path)?;
                 progress(0, 1);
-                let out = execute(op_id, &job.params, &table, self.target)?;
+                let out = node::run(op_id, &job.params, &sources, &mut scripts, self.target)?;
                 progress(1, 1);
-                Ok(vec![Self::write_output(&job.out_dir, "result", out)?])
+                out.into_iter().map(|(port, o)| Self::write_output(&job.out_dir, &port, o)).collect()
             }
             Target::Pipeline { pipeline } => {
-                let (cat, _) = catalog(&[]);
+                let (cat, _) = catalog(scripts.list());
                 let plan = pipeline
                     .check(&cat)
                     .map_err(|probs| probs.into_iter().map(|p| p.to_string()).collect::<Vec<_>>().join("; "))?;
                 let total = plan.order.len().max(1);
-                let mut tables: BTreeMap<String, garnish_core::Table> = BTreeMap::new();
-                for (name, path) in &job.inputs {
-                    tables.insert(name.clone(), load_table(path)?);
-                }
-                let mut figures: BTreeMap<String, (String, String)> = BTreeMap::new();
-
+                // What each node gave, by node and port
+                let mut done: BTreeMap<(String, String), OpOutput> = BTreeMap::new();
+                let table_at = |done: &BTreeMap<(String, String), OpOutput>, e: &Endpoint| match &e.port {
+                    None => sources.get(&e.node).cloned(),
+                    Some(port) => match done.get(&(e.node.clone(), port.clone())) {
+                        Some(OpOutput::Table(t)) => Some(t.clone()),
+                        _ => None,
+                    },
+                };
                 for (step, node_id) in plan.order.iter().enumerate() {
                     if cancel.is_cancelled() {
                         return Err("cancelled".into());
                     }
-                    let node = pipeline
-                        .nodes
-                        .get(node_id)
-                        .ok_or_else(|| format!("missing node `{node_id}`"))?;
-                    // Find incoming table from edges (Edge(from, to))
-                    let src_key = pipeline
-                        .edges
-                        .iter()
-                        .find(|e| e.1.node == *node_id)
-                        .map(|e| e.0.node.clone())
-                        .or_else(|| job.inputs.keys().next().cloned())
-                        .ok_or_else(|| format!("node `{node_id}` has no input table"))?;
-                    let input_table = tables
-                        .get(&src_key)
-                        .ok_or_else(|| format!("node `{node_id}`: upstream `{src_key}` is not a table"))?;
-                    let out = execute(&node.op, &node.params, input_table, self.target)?;
-                    match out {
-                        OpOutput::Table(t) => {
-                            tables.insert(node_id.clone(), t);
-                        }
-                        OpOutput::Figure { svg, spec_json } => {
-                            figures.insert(node_id.clone(), (svg, spec_json));
-                        }
+                    let node = pipeline.nodes.get(node_id).ok_or_else(|| format!("missing node `{node_id}`"))?;
+                    let mut inputs = BTreeMap::new();
+                    for e in pipeline.edges.iter().filter(|e| e.1.node == *node_id) {
+                        let t = table_at(&done, &e.0).ok_or_else(|| format!("node `{node_id}`: `{}` is not a table", e.0.node))?;
+                        inputs.insert(e.1.port.clone().unwrap_or_else(|| "table".into()), t);
+                    }
+                    // A node with no connection reads the first source
+                    if inputs.is_empty()
+                        && let Some(t) = sources.values().next()
+                    {
+                        inputs.insert("table".into(), t.clone());
+                    }
+                    let out = node::run(&node.op, &node.params, &inputs, &mut scripts, self.target)
+                        .map_err(|e| format!("node `{node_id}`: {e}"))?;
+                    for (port, o) in out {
+                        done.insert((node_id.clone(), port), o);
                     }
                     progress(step + 1, total);
                 }
 
                 let mut produced = Vec::new();
-                for (out_name, ep) in &pipeline.outputs {
-                    if let Some(t) = tables.remove(&ep.node) {
-                        produced.push(Self::write_output(&job.out_dir, out_name, OpOutput::Table(t))?);
-                    } else if let Some((svg, spec_json)) = figures.remove(&ep.node) {
-                        produced.push(Self::write_output(&job.out_dir, out_name, OpOutput::Figure { svg, spec_json })?);
+                for (out_name, e) in &pipeline.outputs {
+                    let port = e.port.clone().unwrap_or_else(|| "result".into());
+                    if let Some(o) = done.get(&(e.node.clone(), port)) {
+                        produced.push(Self::write_output(&job.out_dir, out_name, o.clone())?);
                     }
                 }
                 Ok(produced)
@@ -199,5 +199,5 @@ impl Runner for GarnishRunner {
 pub fn local(folder: &Path, target: ComputeTarget, workers: usize) -> Result<Local, RuntimeError> {
     let found = scripts(folder);
     let (cat, _) = catalog(&found);
-    Local::new(APP, cat, folder, Arc::new(GarnishRunner::new(target)), workers)
+    Local::new(APP, cat, folder, Arc::new(GarnishRunner::new(folder, target)), workers)
 }

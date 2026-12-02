@@ -29,6 +29,8 @@ pub enum WorkbenchEvent {
     ShowStatistics,
     /// Show the Figures workspace.
     ShowFigures,
+    /// Show the Pipeline workspace.
+    ShowPipeline,
     /// Show the Code workspace.
     ShowCode,
     /// Close the palette creator.
@@ -50,19 +52,69 @@ impl Workbench {
             cx.notify();
             w.vm.open_job(path)
         });
+        let mine = job.progress.clone();
         let task = cx.background_spawn(async move { job.run() });
+        let weak = wb.downgrade();
+        // How far a large table is, in the status line
+        cx.spawn(async move |cx| {
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_millis(300)).await;
+                let going = weak.update(cx, |w, cx| {
+                    let going = w.vm.is_opening(&mine);
+                    if going && w.vm.show_opening() {
+                        cx.notify();
+                    }
+                    going
+                });
+                if !going.unwrap_or(false) {
+                    return;
+                }
+            }
+        })
+        .detach();
         let wb = wb.clone();
         cx.spawn(async move |cx| {
             let opened = task.await;
             let _ = wb.update(cx, |w, cx| {
                 let ok = opened.is_ok();
                 w.vm.take_open(opened);
-                w.busy = false;
+                w.busy = w.vm.opening_any();
                 if ok {
                     cx.emit(WorkbenchEvent::TableOpened);
                 }
                 cx.notify();
             });
+        })
+        .detach();
+    }
+
+    /// Looks every few seconds whether the raw file was changed outside the app, and says so.
+    pub fn watch_raw(wb: &SharedVm, cx: &mut App) {
+        let wb = wb.downgrade();
+        cx.spawn(async move |cx| {
+            let mut wait = std::time::Duration::from_secs(5);
+            loop {
+                cx.background_executor().timer(wait).await;
+                let Ok(check) = wb.update(cx, |w, _| w.vm.raw_check()) else { return };
+                let Some(check) = check else { continue };
+                let job = check.clone();
+                let (now, took) = cx
+                    .background_spawn(async move {
+                        let from = std::time::Instant::now();
+                        (job.run(), from.elapsed())
+                    })
+                    .await;
+                // A folder of very many files is looked at less often
+                wait = (took * 20).max(std::time::Duration::from_secs(5));
+                let alive = wb.update(cx, |w, cx| {
+                    if w.vm.take_raw_check(check, now) {
+                        cx.notify();
+                    }
+                });
+                if alive.is_err() {
+                    return;
+                }
+            }
         })
         .detach();
     }

@@ -7,6 +7,7 @@ pub mod code_console;
 pub mod explore_view;
 pub mod figures_view;
 pub mod palette_view;
+pub mod pipeline_figure;
 pub mod pipeline_host;
 pub mod plot_canvas;
 pub mod plot_icons;

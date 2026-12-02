@@ -59,7 +59,7 @@ impl AppViewModel {
         let out = garnish_core::apply_curation(&raw.table, &self.curation_steps);
         self.curation_reports = out.reports;
         self.derived_columns = out.derived_columns;
-        let curated = LoadedTable::from_table(raw.name.clone(), raw.path.clone(), raw.is_example, out.table);
+        let curated = LoadedTable::from_table(raw.name.clone(), raw.path.clone(), raw.is_example, out.table).read_at(raw.source);
         let ex = self.active_example;
         let active_count = self.curation_steps.iter().filter(|s| s.enabled).count();
         self.status = if active_count == 0 {

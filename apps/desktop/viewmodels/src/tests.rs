@@ -117,3 +117,63 @@ fn saving_never_touches_raw() {
     assert_eq!(std::fs::read(&raw).unwrap(), bytes);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A table opened, its columns used by code, changed outside: the files stay, and the change is told.
+#[test]
+fn variables_are_kept_and_a_changed_raw_file_is_told() {
+    use kitchen_scripts::{Sent, Variables as _};
+    let dir = std::env::temp_dir().join(format!("garnish-vm-variables-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let runtime: Arc<dyn Runtime> = Arc::new(garnish_runtime::local(&dir, ComputeTarget::Cpu, 1).unwrap());
+    let mut vm = AppViewModel::new(runtime.clone(), dir.clone(), "cpu");
+    let raw = dir.join("iris.csv");
+    garnish_io::write_table(&ExampleKind::Iris.build_table().unwrap(), &raw).unwrap();
+    vm.open_path(raw.clone());
+    let number = vm.console_tables().column("iris", "sepal_length").unwrap();
+    assert_eq!(number.values.1, 150 * 8);
+    assert!(number.file.starts_with(dir.canonicalize().unwrap().join(".garnish/variables")));
+    let list = std::fs::read_to_string(dir.join(".garnish/workspace.json")).unwrap();
+    assert!(list.contains("\"iris\"") && list.contains("0.arrow"), "{list}");
+
+    // Steps give other data under the same name; raw is beside it
+    let before = vm.console_tables().list()[0].version.clone();
+    vm.add_curation_step(CurationOpKind::Filter { column: "species".into(), cmp: FilterCmp::Eq, value: "setosa".into() });
+    let vars = vm.console_tables().list();
+    assert_eq!((vars[0].rows, vars[1].name.as_str(), vars[1].rows), (50, "iris_raw", 150));
+    assert_ne!(vars[0].version, before);
+    assert_eq!(vars[1].version, before);
+
+    // A table code handed over is there again in another run, which uses the same column files
+    let sent = dir.join("sent.csv");
+    std::fs::write(&sent, "a\n1\n").unwrap();
+    vm.take_sent(vec![Sent { name: "my table".into(), file: sent.clone() }]);
+    assert!(!sent.exists());
+    let mut other = AppViewModel::new(runtime, dir.clone(), "cpu");
+    other.restore_variables();
+    assert_eq!(other.console_tables().list()[0].name, "my_table");
+    other.open_path(raw.clone());
+    assert_eq!(other.console_tables().column("iris", "sepal_length").unwrap(), number);
+
+    let mut check = || {
+        let c = other.raw_check().unwrap();
+        let now = c.run();
+        other.take_raw_check(c, now).then(|| other.error.clone().unwrap())
+    };
+    assert_eq!(check(), None);
+    std::fs::write(&raw, "x\n1\n").unwrap();
+    assert!(check().unwrap().contains("changed outside"));
+    assert_eq!(check(), None, "told once");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_very_large_table_shows_its_first_rows() {
+    let t = garnish_core::Table::from_columns(vec![("x", garnish_core::ColumnData::F64(vec![1.0; 10]))]).unwrap();
+    let small = LoadedTable::from_table("t".into(), None, true, t);
+    assert_eq!(small.for_display().0, "t");
+    let t = garnish_core::Table::from_columns(vec![("x", garnish_core::ColumnData::U32(vec![1; 20_000_001]))]).unwrap();
+    let (title, shown) = LoadedTable::from_table("t".into(), None, true, t).for_display();
+    assert_eq!(shown.height(), 20_000_000);
+    assert!(title.contains("of 20000001 rows"));
+}

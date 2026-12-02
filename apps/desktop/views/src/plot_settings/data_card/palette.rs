@@ -1,4 +1,4 @@
-//! The palette picker: the active palette's swatches, the list of palettes, a new one.
+//! The palette picker: the view's palette's swatches, the list of palettes, a new one.
 
 use gpui::assets::IconName;
 use gpui::component::{Icon, Sizable as _, h_flex, v_flex};
@@ -12,7 +12,7 @@ impl PlotSettingsPanel {
     pub(super) fn palette_field(&self, id: usize, cx: &mut Context<Self>) -> AnyElement {
         let vm = &self.wb.read(cx).vm;
         let palettes = vm.palettes.clone();
-        let active_pal = vm.active_palette().clone();
+        let active_pal = vm.palette_of(id).clone();
         let pal_open = self.palette_open;
         let me_tog = cx.entity().downgrade();
 
@@ -78,7 +78,7 @@ impl PlotSettingsPanel {
                         .on_click(move |_, _, cx| {
                             let name = name.clone();
                             wb_p.update(cx, |w, cx| {
-                                w.vm.select_palette(name);
+                                w.vm.select_view_palette(id, name);
                                 cx.notify();
                             });
                             let _ = me_p.update(cx, |this, cx| {

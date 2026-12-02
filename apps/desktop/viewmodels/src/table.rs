@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use garnish_core::kitchen_table::mapped::SourceState;
 use garnish_core::{Role, Table};
 
 /// A role's word on a column's tag.
@@ -27,6 +28,8 @@ impl TableGrid {
         let headers = table.names();
         let total_rows = table.height();
         let take = total_rows.min(max_rows);
+        // Only those rows are read
+        let table = &table.slice(0, take);
         let cols_data: Vec<Vec<String>> = headers
             .iter()
             .map(|name| {
@@ -76,6 +79,8 @@ pub struct LoadedTable {
     pub id: u64,
     pub name: String,
     pub path: Option<PathBuf>,
+    /// The file as it was when it was read.
+    pub source: Option<SourceState>,
     pub is_example: bool,
     pub table: Table,
     pub columns: Vec<ColumnSummary>,
@@ -96,7 +101,25 @@ impl LoadedTable {
         let preview = TableGrid::from_table(&table, 150);
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        Self { id, name, path, is_example, table, columns, preview }
+        Self { id, name, path, source: None, is_example, table, columns, preview }
+    }
+
+    /// The file as it was before it was read (a change meanwhile is noticed).
+    pub(crate) fn read_at(mut self, source: Option<SourceState>) -> Self {
+        self.source = source;
+        self
+    }
+
+    /// The table as the screen shows it, and its title: the first rows of one too large to show whole
+    /// (the widget holds its cells in memory). Operations and figures use every row.
+    pub fn for_display(&self) -> (String, Table) {
+        const CELLS: usize = 20_000_000;
+        let (rows, width) = (self.table.height(), self.table.width().max(1));
+        let show = (CELLS / width).max(1000);
+        if rows <= show {
+            return (self.name.clone(), self.table.clone());
+        }
+        (format!("{} (first {show} of {rows} rows)", self.name), self.table.slice(0, show))
     }
 
     pub fn refresh_columns(&mut self) {

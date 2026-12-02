@@ -25,9 +25,13 @@ pub struct SessionArgs {
     /// Draw the views in the dark theme
     #[arg(long)]
     dark: bool,
+    /// Run analyses even when they may not fit in memory
+    #[arg(long)]
+    anyway: bool,
 }
 
 pub fn run(args: SessionArgs) -> anyhow::Result<()> {
+    garnish_operations::memory::run_anyway(args.anyway);
     let doc = SessionDoc::load(&args.session).map_err(|e| anyhow!(e))?;
     let beside = args.session.parent().map(PathBuf::from).unwrap_or_default();
     let source = match (&args.table, &doc.source) {
@@ -36,6 +40,11 @@ pub fn run(args: SessionArgs) -> anyhow::Result<()> {
         (None, None) => return Err(anyhow!("the session names no table: pass --table")),
     };
     let table = read_table(&source).with_context(|| source.display().to_string())?;
+    if args.table.is_none()
+        && let Some(why) = doc.source_changed(&source)
+    {
+        eprintln!("warning: {why}");
+    }
     let table = doc.curated(&table).map_err(|e| anyhow!(e))?;
     std::fs::create_dir_all(&args.output)?;
     let target = target();

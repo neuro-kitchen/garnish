@@ -38,7 +38,7 @@ pub struct ExploreWorkspace {
     pub(super) wb: SharedVm,
     table_view: Entity<TableView>,
     dock: Entity<crate::studio_dock::StudioDock>,
-    console: Entity<crate::code_console::CodeConsole>,
+    console: Entity<kitchen_editor::ConsoleView>,
     plot_settings: Entity<crate::plot_settings::PlotSettingsPanel>,
     last_selected_view_id: usize,
     shown_key: Option<(u64, bool)>,
@@ -50,7 +50,7 @@ pub struct ExploreWorkspace {
 }
 
 impl ExploreWorkspace {
-    pub fn new(wb: SharedVm, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(wb: SharedVm, console: Entity<kitchen_editor::ConsoleView>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let table_view = cx.new(|_| TableView::new("explore-table"));
         let dock = cx.new(|cx| {
             crate::studio_dock::StudioDock::new(
@@ -62,7 +62,6 @@ impl ExploreWorkspace {
                 cx,
             )
         });
-        let console = cx.new(|cx| crate::code_console::CodeConsole::new(wb.clone(), window, cx));
         let plot_settings = cx.new(|cx| crate::plot_settings::PlotSettingsPanel::new(wb.clone(), cx));
         let last_selected_view_id = wb.read(cx).vm.selected_view_id;
         let wb_role = wb.clone();
@@ -141,7 +140,8 @@ impl ExploreWorkspace {
         self.table_view.update(cx, |t, cx| t.set_roles(roles, cx));
 
         let work = cx.background_spawn(async move {
-            Arc::new(TableData::from_table(loaded.name.clone(), &loaded.table))
+            let (title, table) = loaded.for_display();
+            Arc::new(TableData::from_table(title, &table))
         });
 
         self.building = Some(cx.spawn(async move |this, cx| {
@@ -428,7 +428,7 @@ impl Render for ExploreWorkspace {
                 ExploreRightTab::Ops => self.render_ops_panel(&displayed, raw_rows, &steps, &reports, cx),
             };
 
-            let width = if active_tab == ExploreRightTab::Code { px(460.0) } else { px(340.0) };
+            let width = if active_tab == ExploreRightTab::Code { px(620.0) } else { px(340.0) };
             v_flex()
                 .flex_none()
                 .w(width)

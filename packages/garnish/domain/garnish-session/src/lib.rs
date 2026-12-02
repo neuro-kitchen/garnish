@@ -31,7 +31,7 @@ mod tests;
 pub use analysis::AnalysisDoc;
 pub use doc::{SESSION_VERSION, SessionDoc};
 pub use draw::view_table;
-pub use figure::FigureDoc;
+pub use figure::{FigureDoc, FigureSettings};
 pub use garnish_core::input::{ColumnKind, InputRole};
 pub use garnish_plot::{BracketLabel, Drawing, Family, PlotKind};
 pub use palette::{PaletteKind, PaletteSpec, builtin_palettes, load_custom_palettes, save_custom_palette};
