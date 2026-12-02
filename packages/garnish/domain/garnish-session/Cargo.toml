@@ -9,7 +9,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-garnish-core = { workspace = true, features = ["compute"] }
+garnish-core = { workspace = true, features = ["compute", "schema"] }
 garnish-model.workspace = true
 garnish-operations.workspace = true
 garnish-plot.workspace = true

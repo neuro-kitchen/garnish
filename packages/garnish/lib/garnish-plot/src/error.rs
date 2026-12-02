@@ -1,6 +1,6 @@
 //! Errors of figures.
 
-use garnish_core::CoreError;
+use garnish_core::{CoreError, TableError};
 use garnish_ops::OpsError;
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -18,3 +18,9 @@ pub enum PlotError {
 }
 
 pub type PlotResult<T> = Result<T, PlotError>;
+
+impl From<TableError> for PlotError {
+    fn from(e: TableError) -> Self {
+        Self::Table(e.into())
+    }
+}

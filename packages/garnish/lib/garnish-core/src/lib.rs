@@ -1,10 +1,10 @@
 //! Core types of garnish: what every other crate shares, and nothing domain-specific.
 //!
-//! - [`Table`]: garnish's base data: a Polars data frame, with what statistics and figures need to
-//!   know about each column (its [`Role`], unit and label). Read through plain accessors
-//!   ([`Table::values`], [`Table::labels`], [`Table::groups`]), so operations and figures are
-//!   written against slices, not against Polars' API.
-//! - [`polars`]: the one Polars every garnish crate uses (until kitchen-table takes this role).
+//! - [`Table`]: kitchen's table (Arrow arrays), with what statistics and figures need to know about
+//!   each column (its [`Role`], unit and label). Read through plain accessors
+//!   ([`Table::values`], [`Table::labels`], [`Table::groups`]).
+//! - [`apply_curation`]: kitchen's table steps run in order; the engine is kitchen-table's.
+//! - [`polars`]: Polars, for `garnish-io`'s CSV and Arrow IPC files only.
 //! - [`input`]: what a column input asks for ([`input::InputRole`]), shared by operations and plots.
 //! - [`Shape`]: the dimensions of array data (the generic formats of `garnish-io`).
 //! - [`CoreError`] / [`CoreResult`]: the error every crate's own error wraps.
@@ -24,12 +24,15 @@ pub use curation::{
 };
 pub use error::{CoreError, CoreResult};
 pub use shape::Shape;
-pub use table::{ColumnData, ColumnMeta, Group, Role, Table};
+pub use table::{ColumnData, ColumnMeta, ColumnShape, ColumnSummary, Group, Role, SummarySpec, Table, TableError};
+
+/// The table crate itself (its engines, its Arrow).
+pub use kitchen_table;
 
 /// The compute layer (CubeCL backends, device lifetime, launch geometry, autotune helpers).
 pub use kitchen_compute as compute;
 
-/// Polars, as garnish builds it (CSV, Parquet, lazy frames): the only crate that names it.
+/// Polars, as garnish builds it (CSV, Arrow IPC): the only crate that names it.
 pub use polars;
 
 /// The prefix of garnish's environment variables (`GARNISH_*`).

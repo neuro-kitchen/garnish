@@ -32,10 +32,10 @@ exclude = ["garnish-py", "garnish-views", "garnish-app"]
 packages = ["garnish", "python"]
 parts = ["lib", "domain", "bindings"]
 
-# packages/garnish/lib: pure algorithms, tables, formats and plotting (kitchen-compute only)
+# packages/garnish/lib: pure algorithms, tables, formats and plotting (kitchen's compute and table only)
 [places.lib]
 forbid = ["kitchen-", "gpui"]
-allow = ["kitchen-compute"]
+allow = ["kitchen-compute", "kitchen-table"]
 
 # packages/garnish/domain: garnish described to kitchen's contract and run on its runtime (no GPUI)
 [places.domain]
@@ -58,7 +58,7 @@ forbid = ["kitchen-client", "kitchen-engine", "kitchen-store", "garnish-runtime"
 # check fails if one is added without being listed here, or if one listed no longer happens.
 exceptions = []
 
-# Polars comes only through garnish-core (`garnish_core::polars`, the `Table` accessors)
+# Polars comes only through garnish-core (`garnish_core::polars`, for CSV and Arrow IPC files)
 [[rules.only]]
 crate = "polars"
 allowed_in = ["garnish-core"]

@@ -63,7 +63,7 @@ pub fn discover_tables(folder: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// JSON summary of a table file (`height`, `width`, `columns`).
+/// JSON summary of a table file (`rows`, `columns`, and each column's `summary`).
 pub fn describe_table(path: &Path) -> Result<Value, String> {
     let table = read_table(path).map_err(|e| e.to_string())?;
     let cols: Vec<Value> = table
@@ -83,6 +83,7 @@ pub fn describe_table(path: &Path) -> Result<Value, String> {
         "path": path.display().to_string(),
         "rows": table.height(),
         "columns": cols,
+        "summary": table.summary(&Default::default()).map_err(|e| e.to_string())?,
     }))
 }
 

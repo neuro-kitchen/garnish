@@ -4,6 +4,7 @@
 //! | From | To | What changed |
 //! |---|---|---|
 //! | 1 (no `schema_version`) | 2 | `size_by` dropped (nothing drew it); plot kinds as in `garnish-plot`'s catalog (`strip` reads as `beeswarm`) |
+//! | 2 | 3 | curation steps and saved figures added (none) |
 
 use serde_json::Value;
 

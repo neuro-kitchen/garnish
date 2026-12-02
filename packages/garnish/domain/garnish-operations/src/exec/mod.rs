@@ -9,6 +9,7 @@ mod models;
 mod post_hoc;
 mod reduce;
 mod survival;
+mod tables;
 
 use garnish_core::Table;
 use garnish_core::compute::ComputeTarget;
@@ -35,7 +36,9 @@ pub fn execute(op_id: &str, p: &Params, t: &Table, target: ComputeTarget) -> Res
     } else if is(reduce::OPS) {
         reduce::run(op_id, p, t, target)
     } else if is(figures::OPS) {
-        figures::run(op_id, p, t)
+        figures::run(op_id, p, t, target)
+    } else if is(tables::OPS) {
+        tables::run(op_id, p, t)
     } else {
         Err(format!("unknown garnish op `{op_id}`"))
     }
@@ -49,7 +52,7 @@ mod tests {
             let id = d.spec.id.as_str();
             let found = [
                 super::describe::OPS, super::compare::OPS, super::post_hoc::OPS, super::models::OPS,
-                super::survival::OPS, super::clusters::OPS, super::reduce::OPS, super::figures::OPS,
+                super::survival::OPS, super::clusters::OPS, super::reduce::OPS, super::figures::OPS, super::tables::OPS,
             ]
             .iter()
             .filter(|ops| ops.contains(&id))

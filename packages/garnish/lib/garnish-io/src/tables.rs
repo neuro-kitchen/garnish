@@ -252,11 +252,11 @@ pub fn read_table(path: &Path) -> IoResult<Table> {
         TableFormat::Zarr => read_zarr_table(path)?,
         TableFormat::Json => read_json_table(path, false)?,
         TableFormat::Ndjson => read_json_table(path, true)?,
-        TableFormat::Parquet | TableFormat::Ipc | TableFormat::Csv | TableFormat::Tsv => {
+        TableFormat::Parquet => garnish_core::kitchen_table::parquet::read_parquet_file(path).map_err(|e| invalid(path, e))?,
+        TableFormat::Ipc | TableFormat::Csv | TableFormat::Tsv => {
             let open_file =
                 || File::open(path).map_err(|source| IoError::File { path: path.display().to_string(), source });
             let frame = match format {
-                TableFormat::Parquet => ParquetReader::new(open_file()?).finish().map_err(|e| invalid(path, e))?,
                 TableFormat::Ipc => IpcReader::new(open_file()?).finish().map_err(|e| invalid(path, e))?,
                 TableFormat::Csv | TableFormat::Tsv => {
                     let separator = if format == TableFormat::Tsv { b'\t' } else { b',' };
@@ -270,7 +270,7 @@ pub fn read_table(path: &Path) -> IoResult<Table> {
                 }
                 _ => unreachable!(),
             };
-            Table::new(frame)
+            Table::from_polars(&frame).map_err(|e| invalid(path, e))?
         }
     };
     let sidecar = columns_path(path);
@@ -293,14 +293,15 @@ pub fn write_table(table: &Table, path: &Path) -> IoResult<()> {
         TableFormat::Zarr => write_zarr_table(table, path)?,
         TableFormat::Json => write_json_table(table, path, false)?,
         TableFormat::Ndjson => write_json_table(table, path, true)?,
-        TableFormat::Parquet | TableFormat::Ipc | TableFormat::Csv | TableFormat::Tsv => {
+        TableFormat::Parquet => {
+            let compression = garnish_core::kitchen_table::Compression::default();
+            garnish_core::kitchen_table::parquet::write_parquet_file(table, path, compression).map_err(|e| invalid(path, e))?;
+        }
+        TableFormat::Ipc | TableFormat::Csv | TableFormat::Tsv => {
             let file_error = |source| IoError::File { path: path.display().to_string(), source };
-            let mut frame = table.frame().clone();
+            let mut frame = table.to_polars().map_err(|e| invalid(path, e))?;
             let mut file = File::create(path).map_err(file_error)?;
             match format {
-                TableFormat::Parquet => {
-                    ParquetWriter::new(&mut file).finish(&mut frame).map_err(|e| invalid(path, e))?;
-                }
                 TableFormat::Ipc => {
                     IpcWriter::new(&mut file).finish(&mut frame).map_err(|e| invalid(path, e))?;
                 }

@@ -119,3 +119,26 @@ fn json_schemas_are_current() {
     }
     assert!(stale.is_empty(), "stale JSON Schemas {stale:?}: run the test with GARNISH_BLESS=1 and commit docs/public/schemas");
 }
+
+#[test]
+fn curation_and_figures_are_kept_and_compiled() {
+    use garnish_core::{ColumnData, CurationOpKind, CurationStep, Table};
+    let view = scatter_with_steps();
+    let drawing = Drawing::Chart(garnish_plot::Chart::new(garnish_plot::ChartKind::Sankey));
+    let kind = CurationOpKind::DropNulls { column: None };
+    let doc = SessionDoc {
+        curation: vec![CurationStep { id: 1, enabled: true, kind }],
+        figures: vec![FigureDoc { id: 4, title: "Flow".into(), subtitle: String::new(), view: Some(view), drawing }],
+        ..Default::default()
+    };
+    let back = SessionDoc::from_json(&doc.to_json()).unwrap();
+    assert_eq!(back, doc);
+    let g = doc.compile_pipeline();
+    assert_eq!(g.nodes.keys().collect::<Vec<_>>(), ["curate", "f4"]);
+    assert!(matches!(g.nodes["f4"].params.get("steps"), Some(ParamValue::Text(s)) if s.contains("garnish:pca")));
+    // The curate node gives what the session's own curation gives
+    let t = Table::from_columns(vec![("x", ColumnData::F64(vec![1.0, f64::NAN]))]).unwrap();
+    let out = garnish_operations::execute("garnish:curate", &g.nodes["curate"].params, &t, garnish_core::compute::ComputeTarget::Cpu);
+    assert!(matches!(out, Ok(garnish_operations::OpOutput::Table(t)) if t.height() == 1));
+    assert_eq!(doc.curated(&t).unwrap().height(), 1);
+}

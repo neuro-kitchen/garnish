@@ -15,6 +15,7 @@
 
 mod error;
 mod raw;
+mod protect;
 mod tables;
 
 use std::path::Path;
@@ -23,6 +24,7 @@ use garnish_core::Shape;
 
 pub use error::{IoError, IoResult};
 pub use raw::RawF32;
+pub use protect::{protect_raw, save_new_table};
 pub use tables::{TableFormat, columns_path, read_table, write_table};
 
 /// Data opened from a file: its shape, read in pieces.

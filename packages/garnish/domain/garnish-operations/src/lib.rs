@@ -36,6 +36,7 @@ mod kind;
 mod matrix;
 pub mod params;
 pub mod roles;
+mod steps;
 
 use garnish_core::Table;
 
@@ -43,6 +44,7 @@ pub use catalog::{OpDef, defs, doc, kind, specs};
 pub use exec::execute;
 pub use kind::Kind;
 pub use params::parse_params;
+pub use steps::{ColumnStep, ColumnSteps};
 
 /// Output produced by running a garnish op.
 pub enum OpOutput {

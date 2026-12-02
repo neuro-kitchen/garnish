@@ -3,13 +3,14 @@
 //! `garnish:plot` op all read specs here.
 
 use garnish_core::Table;
-use serde::Serialize;
+use schemars::JsonSchema;
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::scene::Scene;
 use crate::{Chart, Figure, PlotError, PlotResult, ThemeName};
 
 /// How a plot is drawn.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Drawing {
     /// A figure of the grammar (box, violin, bars, histogram, scatter, lines).
@@ -18,10 +19,21 @@ pub enum Drawing {
     Chart(Chart),
 }
 
+impl<'de> Deserialize<'de> for Drawing {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Self::from_value(serde_json::Value::deserialize(d)?).map_err(serde::de::Error::custom)
+    }
+}
+
 impl Drawing {
     /// A figure's or a chart's spec. A chart names its `kind`; a figure has layers.
     pub fn from_json(text: &str) -> PlotResult<Self> {
         let value: serde_json::Value = serde_json::from_str(text).map_err(|e| PlotError::Figure(format!("not JSON: {e}")))?;
+        Self::from_value(value)
+    }
+
+    /// [`Drawing::from_json`], of JSON already read.
+    fn from_value(value: serde_json::Value) -> PlotResult<Self> {
         if value.get("kind").is_some() {
             serde_json::from_value(value).map(Self::Chart).map_err(|e| PlotError::Figure(format!("not a garnish chart: {e}")))
         } else {
@@ -47,6 +59,14 @@ impl Drawing {
         match self {
             Self::Figure(f) => crate::build(f, table).map(|b| crate::layout::layout(&b, f)),
             Self::Chart(c) => crate::gallery::render(c, table),
+        }
+    }
+
+    /// The theme it is drawn in.
+    pub fn theme(&self) -> ThemeName {
+        match self {
+            Self::Figure(f) => f.theme,
+            Self::Chart(c) => c.theme,
         }
     }
 

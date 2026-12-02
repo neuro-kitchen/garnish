@@ -23,4 +23,5 @@ garnish-cluster = { workspace = true, default-features = false }
 garnish-plot.workspace = true
 garnish-model.workspace = true
 kitchen-contract.workspace = true
+serde.workspace = true
 serde_json.workspace = true

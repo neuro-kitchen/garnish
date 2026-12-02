@@ -32,6 +32,8 @@ pub enum Kind {
     Cluster,
     /// Fewer columns that keep the variation.
     Reduce,
+    /// A table curated (filtered, sorted, derived).
+    Curate,
     /// A figure.
     Figure,
 }
@@ -51,6 +53,7 @@ impl Kind {
             Kind::Relationship | Kind::Model | Kind::Survival => "Models",
             Kind::Cluster => "Clusters",
             Kind::Reduce => "Reductions",
+            Kind::Curate => "Tables",
             Kind::Figure => "Figures",
         }
     }

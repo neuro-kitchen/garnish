@@ -2,48 +2,28 @@
 //! grammar [`Figure`] or a gallery [`Chart`] ([`ViewDoc::drawing`]), the same in the app, the CLI
 //! and a pipeline.
 
-use std::collections::BTreeMap;
-
 use garnish_core::Table;
 use garnish_core::compute::ComputeTarget;
-use garnish_operations::OpOutput;
+use garnish_operations::{ColumnStep, ColumnSteps};
 use garnish_plot::annotate::Pairwise;
 use garnish_plot::builder::{aes, figure, geom_boxplot, geom_histogram, geom_line, geom_point, geom_violin, jitter, stat_summary};
 use garnish_plot::{Chart, ChartKind, Drawing, Figure, Geom, Interval, PlotKind, ThemeName};
-use kitchen_contract::ParamValue;
 
 use crate::ViewDoc;
-
-/// The parameters a view's step runs with: its own, then the columns it is fed.
-pub fn step_params(view: &ViewDoc, op: &str, columns: &[String]) -> BTreeMap<String, ParamValue> {
-    let mut p: BTreeMap<String, ParamValue> = view.step_params.get(op).cloned().unwrap_or_default();
-    if !columns.is_empty() {
-        p.entry("columns".into()).or_insert_with(|| ParamValue::Text(columns.join(", ")));
-    }
-    p
-}
 
 /// A view's table: `table` with its steps' columns added, in order (k-means after PCA clusters
 /// the scores). Blocking.
 pub fn view_table(table: &Table, view: &ViewDoc, target: ComputeTarget) -> Result<Table, String> {
-    let mut t = table.clone();
-    let mut feed: Vec<String> = view.columns.clone();
-    for op in &view.transforms {
-        let out = match garnish_operations::execute(op, &step_params(view, op, &feed), &t, target)? {
-            OpOutput::Table(out) => out,
-            OpOutput::Figure { .. } => return Err(format!("{op} makes a figure, not columns")),
-        };
-        let added = out.names();
-        t = t.with_columns_of(&out).map_err(|e| e.to_string())?;
-        // The next step works on what this one added (scores), when it added measures
-        if added.iter().all(|n| out.is_numeric(n)) && added.len() > 1 {
-            feed = added;
-        }
-    }
-    Ok(t)
+    view.column_steps().run(table, target)
 }
 
 impl ViewDoc {
+    /// The steps that add its columns, with their parameters.
+    pub fn column_steps(&self) -> ColumnSteps {
+        let step = |op: &String| ColumnStep { op: op.clone(), params: self.step_params.get(op).cloned().unwrap_or_default() };
+        ColumnSteps { columns: self.columns.clone(), steps: self.transforms.iter().map(step).collect() }
+    }
+
     /// How it is drawn over `t` (its steps' columns included), in a theme and palette.
     pub fn drawing(&self, t: &Table, dark: bool, palette: &[String]) -> Result<Drawing, String> {
         match self.chart(dark, palette) {

@@ -36,6 +36,7 @@ pub fn save(py: Python<'_>, spec: &str, table: &str, output: &str) -> PyResult<(
     let (table, output) = (table.to_string(), output.to_string());
     py.detach(move || {
         let svg = draw(&spec, &table)?;
+        garnish_io::protect_raw(Path::new(&table), Path::new(&output)).map_err(|e| e.to_string())?;
         garnish_plot::export::write(&svg, Path::new(&output)).map_err(|e| e.to_string())
     })
     .map_err(error)

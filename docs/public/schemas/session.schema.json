@@ -12,11 +12,18 @@
       "default": 1
     },
     "source": {
-      "description": "The table it reads.",
+      "description": "The table it reads: a path (a relative one is beside the session), or an example's title.",
       "type": [
         "string",
         "null"
       ]
+    },
+    "curation": {
+      "description": "Explore's steps on the table, before everything else.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CurationStep"
+      }
     },
     "palette": {
       "description": "The palette's name (a built-in one, or one in `.garnish/palettes/`).",
@@ -36,6 +43,13 @@
         "$ref": "#/$defs/AnalysisDoc"
       },
       "default": []
+    },
+    "figures": {
+      "description": "The saved figures.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FigureDoc"
+      }
     }
   },
   "required": [
@@ -43,6 +57,322 @@
     "views"
   ],
   "$defs": {
+    "CurationStep": {
+      "description": "A toggleable step in the Explore curation pipeline.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/Step"
+        }
+      },
+      "required": [
+        "id",
+        "enabled",
+        "kind"
+      ]
+    },
+    "Step": {
+      "description": "One step on a table. Missing is a null or a number that is not finite.",
+      "oneOf": [
+        {
+          "description": "Drops rows with a missing value in `column` (none: in any column).",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "drop_nulls"
+            },
+            "column": {
+              "description": "The column checked.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "op"
+          ]
+        },
+        {
+          "description": "Fills a number column's missing values with its median (none: every number column).",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "fill_null_median"
+            },
+            "column": {
+              "description": "The column filled.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "op"
+          ]
+        },
+        {
+          "description": "Keeps the rows whose `column` compares with `value`; a missing value never does.",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "filter"
+            },
+            "column": {
+              "description": "The column.",
+              "type": "string"
+            },
+            "cmp": {
+              "description": "The comparison.",
+              "$ref": "#/$defs/FilterCmp"
+            },
+            "value": {
+              "description": "The value, as typed: a number for a number column, else text.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "column",
+            "cmp",
+            "value"
+          ]
+        },
+        {
+          "description": "Sorts by `column`; missing values go last, ties keep their order.",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "sort"
+            },
+            "column": {
+              "description": "The column.",
+              "type": "string"
+            },
+            "descending": {
+              "description": "Largest first.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "op",
+            "column",
+            "descending"
+          ]
+        },
+        {
+          "description": "Makes column `name` from two number columns.",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "mutate"
+            },
+            "name": {
+              "description": "The new column (empty: `derived`).",
+              "type": "string"
+            },
+            "left": {
+              "description": "The left column.",
+              "type": "string"
+            },
+            "arith": {
+              "description": "What is done.",
+              "$ref": "#/$defs/ArithOp"
+            },
+            "right": {
+              "description": "The right column.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "name",
+            "left",
+            "arith",
+            "right"
+          ]
+        },
+        {
+          "description": "Makes column `alias`: `column` less its mean, over its standard deviation (n).",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "z_score"
+            },
+            "column": {
+              "description": "The column.",
+              "type": "string"
+            },
+            "alias": {
+              "description": "The new column (empty: `<column>_z`).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "column",
+            "alias"
+          ]
+        },
+        {
+          "description": "One row per distinct `keys`, in the order each first appears, with the aggregates.",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "group_by"
+            },
+            "keys": {
+              "description": "The grouping columns.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "aggregates": {
+              "description": "The aggregates (none: only the keys).",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Aggregate"
+              }
+            }
+          },
+          "required": [
+            "op",
+            "keys",
+            "aggregates"
+          ]
+        }
+      ]
+    },
+    "FilterCmp": {
+      "description": "How a filter compares.",
+      "oneOf": [
+        {
+          "description": "Equal.",
+          "type": "string",
+          "const": "Eq"
+        },
+        {
+          "description": "Different.",
+          "type": "string",
+          "const": "Ne"
+        },
+        {
+          "description": "Greater.",
+          "type": "string",
+          "const": "Gt"
+        },
+        {
+          "description": "Greater or equal.",
+          "type": "string",
+          "const": "Ge"
+        },
+        {
+          "description": "Less.",
+          "type": "string",
+          "const": "Lt"
+        },
+        {
+          "description": "Less or equal.",
+          "type": "string",
+          "const": "Le"
+        }
+      ]
+    },
+    "ArithOp": {
+      "description": "Arithmetic between two columns.",
+      "oneOf": [
+        {
+          "description": "Sum.",
+          "type": "string",
+          "const": "Add"
+        },
+        {
+          "description": "Difference.",
+          "type": "string",
+          "const": "Sub"
+        },
+        {
+          "description": "Product.",
+          "type": "string",
+          "const": "Mul"
+        },
+        {
+          "description": "Ratio (missing where the divisor is zero).",
+          "type": "string",
+          "const": "Div"
+        }
+      ]
+    },
+    "Aggregate": {
+      "description": "One aggregate of a [`Step::GroupBy`].",
+      "type": "object",
+      "properties": {
+        "column": {
+          "description": "The number column reduced.",
+          "type": "string"
+        },
+        "reduce": {
+          "description": "How.",
+          "$ref": "#/$defs/Reduce"
+        }
+      },
+      "required": [
+        "column",
+        "reduce"
+      ]
+    },
+    "Reduce": {
+      "description": "What a group is reduced to, over its finite values.",
+      "oneOf": [
+        {
+          "description": "Their mean.",
+          "type": "string",
+          "const": "mean"
+        },
+        {
+          "description": "Their median.",
+          "type": "string",
+          "const": "median"
+        },
+        {
+          "description": "Their sum (0 for none).",
+          "type": "string",
+          "const": "sum"
+        },
+        {
+          "description": "The smallest.",
+          "type": "string",
+          "const": "min"
+        },
+        {
+          "description": "The largest.",
+          "type": "string",
+          "const": "max"
+        },
+        {
+          "description": "How many there are.",
+          "type": "string",
+          "const": "count"
+        }
+      ]
+    },
     "ViewDoc": {
       "description": "One view inside the Explore or Statistics dock: what it plots (its kind and columns, by the\nroles of [`PlotKind::inputs`]), the steps before it, its test and its look.",
       "type": "object",
@@ -440,6 +770,786 @@
       "required": [
         "id",
         "op"
+      ]
+    },
+    "FigureDoc": {
+      "description": "A figure kept in Figures: its drawing, and the view it was made from as it was then (the steps\nthat add the columns it draws).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "title": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": "string",
+          "default": ""
+        },
+        "view": {
+          "description": "The view it was made from; none: the quick plot.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ViewDoc"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "drawing": {
+          "description": "A figure of the grammar or a gallery chart.",
+          "$ref": "#/$defs/Drawing"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "drawing"
+      ]
+    },
+    "Drawing": {
+      "description": "How a plot is drawn.",
+      "anyOf": [
+        {
+          "description": "A figure of the grammar (box, violin, bars, histogram, scatter, lines).",
+          "$ref": "#/$defs/Figure"
+        },
+        {
+          "description": "A gallery chart (density, heatmap, treemap, sankey, 3-D scatter, …).",
+          "$ref": "#/$defs/Chart"
+        }
+      ]
+    },
+    "Figure": {
+      "description": "A figure.",
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "aes": {
+          "description": "The mapping every layer starts from.",
+          "$ref": "#/$defs/Aes",
+          "default": {}
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Layer"
+          }
+        },
+        "x": {
+          "$ref": "#/$defs/ScaleSpec",
+          "default": {
+            "transform": "linear"
+          }
+        },
+        "y": {
+          "$ref": "#/$defs/ScaleSpec",
+          "default": {
+            "transform": "linear"
+          }
+        },
+        "labels": {
+          "$ref": "#/$defs/Labels",
+          "default": {}
+        },
+        "theme": {
+          "$ref": "#/$defs/ThemeName",
+          "default": "light"
+        },
+        "facet": {
+          "description": "Optional multi-panel faceting (`facet_wrap` / `facet_grid`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Facet"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "style": {
+          "description": "The look a person set (background, grid, ticks, number format, legend, sizes).",
+          "$ref": "#/$defs/PlotStyle",
+          "default": {
+            "tick_angle": 0,
+            "tick_direction": "out",
+            "number_format": "auto",
+            "legend": "right"
+          }
+        },
+        "palette": {
+          "description": "The colours of the colour levels, in order (empty: the theme's palette).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "brackets": {
+          "description": "Optional significance brackets drawn above groups.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Bracket"
+          }
+        },
+        "width": {
+          "description": "Size in pixels (CSS pixels; 1/96 inch on paper).",
+          "type": "number",
+          "format": "double",
+          "default": 640.0
+        },
+        "height": {
+          "type": "number",
+          "format": "double",
+          "default": 420.0
+        }
+      },
+      "required": [
+        "schema_version",
+        "layers"
+      ]
+    },
+    "Aes": {
+      "description": "Columns mapped to what a mark shows. A layer's mapping adds to, and overrides, the figure's.",
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "y": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color": {
+          "description": "Colour (and fill, for bars and boxes) by this column's groups.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "group": {
+          "description": "Groups without a colour (one line per animal).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ymin": {
+          "description": "An error bar's ends, when the data has them already (else a summary computes them).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ymax": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "Layer": {
+      "description": "One layer of marks.",
+      "type": "object",
+      "properties": {
+        "geom": {
+          "$ref": "#/$defs/Geom"
+        },
+        "aes": {
+          "$ref": "#/$defs/Aes",
+          "default": {}
+        },
+        "stat": {
+          "description": "`None`: the geom's default.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "position": {
+          "description": "`None`: identity, or dodge for bars, error bars and boxes coloured within x.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Position"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "style": {
+          "$ref": "#/$defs/Style",
+          "default": {}
+        }
+      },
+      "required": [
+        "geom"
+      ]
+    },
+    "Geom": {
+      "description": "What a layer draws.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "point",
+            "line"
+          ]
+        },
+        {
+          "description": "Bars from zero (by default the mean of each group).",
+          "type": "string",
+          "const": "bar"
+        },
+        {
+          "description": "Vertical intervals with caps (by default mean ± SEM).",
+          "type": "string",
+          "const": "error_bar"
+        },
+        {
+          "description": "Median, quartiles, whiskers to 1.5 IQR, outliers.",
+          "type": "string",
+          "const": "box_plot"
+        },
+        {
+          "description": "Kernel density violin plot per group.",
+          "type": "string",
+          "const": "violin"
+        },
+        {
+          "description": "Counts of x in bins.",
+          "type": "string",
+          "const": "histogram"
+        }
+      ]
+    },
+    "Stat": {
+      "description": "What a layer computes from its data before drawing.",
+      "oneOf": [
+        {
+          "description": "The data as it is.",
+          "type": "object",
+          "properties": {
+            "stat": {
+              "type": "string",
+              "const": "identity"
+            }
+          },
+          "required": [
+            "stat"
+          ]
+        },
+        {
+          "description": "One mean per x (and colour), with an interval.",
+          "type": "object",
+          "properties": {
+            "stat": {
+              "type": "string",
+              "const": "summary"
+            },
+            "interval": {
+              "$ref": "#/$defs/Interval",
+              "default": "mean_sem"
+            }
+          },
+          "required": [
+            "stat"
+          ]
+        },
+        {
+          "description": "Counts of x in `bins` equal bins.",
+          "type": "object",
+          "properties": {
+            "stat": {
+              "type": "string",
+              "const": "bin"
+            },
+            "bins": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "stat",
+            "bins"
+          ]
+        },
+        {
+          "description": "The five numbers of a box plot, and the outliers.",
+          "type": "object",
+          "properties": {
+            "stat": {
+              "type": "string",
+              "const": "box_plot"
+            }
+          },
+          "required": [
+            "stat"
+          ]
+        },
+        {
+          "description": "Gaussian kernel density estimate along y (for violin plots).",
+          "type": "object",
+          "properties": {
+            "stat": {
+              "type": "string",
+              "const": "density"
+            },
+            "points": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "default": 48
+            }
+          },
+          "required": [
+            "stat"
+          ]
+        }
+      ]
+    },
+    "Interval": {
+      "description": "The interval a summary draws around the mean.",
+      "oneOf": [
+        {
+          "description": "Mean ± standard error (ggplot's `mean_se`).",
+          "type": "string",
+          "const": "mean_sem"
+        },
+        {
+          "description": "Mean ± standard deviation.",
+          "type": "string",
+          "const": "mean_sd"
+        },
+        {
+          "description": "Mean and its 95 % confidence interval (Student's t).",
+          "type": "string",
+          "const": "mean_ci"
+        }
+      ]
+    },
+    "Position": {
+      "description": "How a layer's marks are placed within their x.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "position": {
+              "type": "string",
+              "const": "identity"
+            }
+          },
+          "required": [
+            "position"
+          ]
+        },
+        {
+          "description": "Colours side by side within each x, over `width` of the band.",
+          "type": "object",
+          "properties": {
+            "position": {
+              "type": "string",
+              "const": "dodge"
+            },
+            "width": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "position",
+            "width"
+          ]
+        },
+        {
+          "description": "A random offset (from `seed`: the same figure every time) of up to ±`width` / 2 of the band\nin x and ±`height` / 2 data units in y.",
+          "type": "object",
+          "properties": {
+            "position": {
+              "type": "string",
+              "const": "jitter"
+            },
+            "width": {
+              "type": "number",
+              "format": "double"
+            },
+            "height": {
+              "type": "number",
+              "format": "double",
+              "default": 0.0
+            },
+            "seed": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          "required": [
+            "position",
+            "width"
+          ]
+        }
+      ]
+    },
+    "Style": {
+      "description": "A layer's own look; `None` takes the theme's.",
+      "type": "object",
+      "properties": {
+        "size": {
+          "description": "Point radius, line width (pixels).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "alpha": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "width": {
+          "description": "Bar, box and cap width, as a share of the band.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "color": {
+          "description": "One colour for the whole layer (`#2b6cb0`), when colour is not mapped.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ScaleSpec": {
+      "description": "A position scale (x or y).",
+      "type": "object",
+      "properties": {
+        "transform": {
+          "$ref": "#/$defs/Transform",
+          "default": "linear"
+        },
+        "limits": {
+          "description": "Fixed ends, in data units; `None`: from the data.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "prefixItems": [
+            {
+              "type": "number",
+              "format": "double"
+            },
+            {
+              "type": "number",
+              "format": "double"
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
+    "Transform": {
+      "description": "How data values become positions.",
+      "type": "string",
+      "enum": [
+        "linear",
+        "log10"
+      ]
+    },
+    "Labels": {
+      "description": "Words on the figure; `None` takes the column's label (with its unit).",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "x": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "y": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ThemeName": {
+      "description": "The built-in looks (`crate::theme`), including journal publication presets.",
+      "type": "string",
+      "enum": [
+        "light",
+        "dark",
+        "nature",
+        "science",
+        "cell",
+        "minimal"
+      ]
+    },
+    "Facet": {
+      "description": "Multi-panel faceting (`facet_wrap` or `facet_grid`).",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "facet": {
+              "type": "string",
+              "const": "wrap"
+            },
+            "by": {
+              "type": "string"
+            },
+            "ncol": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "facet",
+            "by"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "facet": {
+              "type": "string",
+              "const": "grid"
+            },
+            "rows": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "cols": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "facet"
+          ]
+        }
+      ]
+    },
+    "Bracket": {
+      "description": "A significance bracket annotation comparing two x levels (e.g. `wt` vs `ko`, `\"**\"` or `\"p = 0.004\"`).",
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "y": {
+          "description": "Explicit y position in data units; `None` stacks automatically above the data.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "label"
+      ]
+    },
+    "Chart": {
+      "description": "What a gallery plot draws and how it looks.",
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "description": "Its format's version (missing in charts written before it was kept: 1).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 1
+        },
+        "kind": {
+          "$ref": "#/$defs/ChartKind"
+        },
+        "x": {
+          "description": "A second measure (2-D density, 3-D, area's x), or a flow's source.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "y": {
+          "description": "The measure; a flow's weight.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "z": {
+          "description": "The third measure of a 3-D scatter.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "group": {
+          "description": "The categories; a flow's target.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "columns": {
+          "description": "The measures of the multi-column kinds (empty: every numeric column).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "bins": {
+          "description": "Bins per side of a 2-D density.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "default": 16
+        },
+        "stacked": {
+          "description": "Stacked rather than grouped bars.",
+          "type": "boolean",
+          "default": false
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "theme": {
+          "$ref": "#/$defs/ThemeName",
+          "default": "light"
+        },
+        "style": {
+          "$ref": "#/$defs/PlotStyle",
+          "default": {
+            "tick_angle": 0,
+            "tick_direction": "out",
+            "number_format": "auto",
+            "legend": "right"
+          }
+        },
+        "palette": {
+          "description": "The colours of the categories, in order (empty: the theme's).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "width": {
+          "type": "number",
+          "format": "double",
+          "default": 640.0
+        },
+        "height": {
+          "type": "number",
+          "format": "double",
+          "default": 340.0
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "ChartKind": {
+      "description": "A gallery plot.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "density",
+            "ridgeline",
+            "qq",
+            "heatmap",
+            "correlogram",
+            "density2d",
+            "lollipop",
+            "circular_bar",
+            "radar",
+            "parallel",
+            "wordcloud",
+            "pie",
+            "doughnut",
+            "treemap",
+            "waffle",
+            "circular_packing",
+            "area",
+            "stacked_area",
+            "streamchart",
+            "dendrogram",
+            "sankey",
+            "chord",
+            "arc",
+            "network",
+            "edge_bundling"
+          ]
+        },
+        {
+          "description": "Grouped bars, or stacked with [`Chart::stacked`].",
+          "type": "string",
+          "const": "grouped_stacked_bar"
+        },
+        {
+          "description": "Three measures (`x`, `y`, `z`) in an isometric projection.",
+          "type": "string",
+          "const": "scatter3d"
+        }
       ]
     }
   }

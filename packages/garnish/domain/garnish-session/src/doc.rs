@@ -2,14 +2,15 @@
 
 use std::path::Path;
 
+use garnish_core::CurationStep;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{AnalysisDoc, ViewDoc};
+use crate::{AnalysisDoc, FigureDoc, ViewDoc};
 
 /// The version of the session format this code writes and reads ([`crate::migrate`] reads the
 /// older ones).
-pub const SESSION_VERSION: u32 = 2;
+pub const SESSION_VERSION: u32 = 3;
 
 /// Complete serializable session document (`session.json`), which compiles live to `pipeline.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -17,8 +18,11 @@ pub struct SessionDoc {
     /// Its format's version.
     #[serde(default = "first_version")]
     pub schema_version: u32,
-    /// The table it reads.
+    /// The table it reads: a path (a relative one is beside the session), or an example's title.
     pub source: Option<String>,
+    /// Explore's steps on the table, before everything else.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub curation: Vec<CurationStep>,
     /// The palette's name (a built-in one, or one in `.garnish/palettes/`).
     pub palette: String,
     /// Plots: Explore's free plots, and each analysis's (`analysis` set).
@@ -26,6 +30,9 @@ pub struct SessionDoc {
     /// The Statistics analyses.
     #[serde(default)]
     pub analyses: Vec<AnalysisDoc>,
+    /// The saved figures.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub figures: Vec<FigureDoc>,
 }
 
 /// Sessions written before the version was kept.
@@ -35,7 +42,7 @@ fn first_version() -> u32 {
 
 impl Default for SessionDoc {
     fn default() -> Self {
-        Self { schema_version: SESSION_VERSION, source: None, palette: "Okabe-Ito".into(), views: Vec::new(), analyses: Vec::new() }
+        Self { schema_version: SESSION_VERSION, source: None, curation: Vec::new(), palette: "Okabe-Ito".into(), views: Vec::new(), analyses: Vec::new(), figures: Vec::new() }
     }
 }
 
@@ -67,6 +74,11 @@ impl SessionDoc {
     /// Its view `id`.
     pub fn view(&self, id: usize) -> Option<&ViewDoc> {
         self.views.iter().find(|v| v.id == id)
+    }
+
+    /// `table` after the session's curation, or the first step that fails.
+    pub fn curated(&self, table: &garnish_core::Table) -> Result<garnish_core::Table, String> {
+        garnish_core::apply_curation(table, &self.curation).into_table(&self.curation)
     }
 
     /// Its analysis `id`.

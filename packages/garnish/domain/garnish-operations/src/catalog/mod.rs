@@ -7,6 +7,7 @@ mod models;
 mod multivariate;
 mod params;
 mod post_hoc;
+mod tables;
 
 use garnish_model::PortType;
 use kitchen_contract::{OpSpec, ParamSpec, PortSpec};
@@ -38,7 +39,7 @@ fn def(
 
 /// Every built-in op, family by family.
 pub fn defs() -> Vec<OpDef> {
-    [describe::defs(), compare::defs(), post_hoc::defs(), models::defs(), multivariate::defs(), figures::defs()].into_iter().flatten().collect()
+    [describe::defs(), compare::defs(), post_hoc::defs(), models::defs(), multivariate::defs(), figures::defs(), tables::defs()].into_iter().flatten().collect()
 }
 
 /// Every built-in op as `kitchen-contract` specs.

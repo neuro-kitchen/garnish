@@ -1,6 +1,6 @@
 use thiserror::Error;
 
-use garnish_core::CoreError;
+use garnish_core::{CoreError, TableError};
 
 #[derive(Debug, Error)]
 pub enum IoError {
@@ -17,3 +17,9 @@ pub enum IoError {
 }
 
 pub type IoResult<T> = Result<T, IoError>;
+
+impl From<TableError> for IoError {
+    fn from(e: TableError) -> Self {
+        Self::Core(e.into())
+    }
+}
