@@ -1,11 +1,11 @@
 //! A small drawn glyph per plot type (Lucide has no box plot, violin, ridgeline, sankey, etc.),
 //! for the Plot Settings gallery grid and the Add View menu. Drawn in the current text colour at any size.
 
-use garnish_viewmodels::session::StatPlotKind;
+use garnish_viewmodels::session::PlotKind;
 use gpui::{Bounds, Hsla, IntoElement, PathBuilder, Pixels, Styled as _, canvas, fill, point, px, size};
 
 /// The glyph of `kind`, `side` px square, in `color`.
-pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
+pub fn glyph(kind: PlotKind, side: f32, color: Hsla) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |b: Bounds<Pixels>, _, window, _| {
@@ -42,12 +42,12 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
 
             match kind {
                 // ── Distribution ──────────────────────────────────────────────
-                StatPlotKind::Histogram => {
+                PlotKind::Histogram => {
                     for (i, h) in [4.0, 9.0, 13.0, 10.0, 6.0, 3.0].iter().enumerate() {
                         window.paint_quad(rect(1.5 + i as f32 * 2.6, 16.0 - h, 2.2, *h, color));
                     }
                 }
-                StatPlotKind::Box => {
+                PlotKind::Box => {
                     for (cx, lo, q1, med, q3, hi) in [
                         (5.0, 2.0, 6.0, 8.5, 11.0, 15.0),
                         (13.0, 4.0, 7.0, 10.0, 12.5, 16.0),
@@ -67,7 +67,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         }
                     }
                 }
-                StatPlotKind::Violin => {
+                PlotKind::Violin => {
                     for cx in [5.0_f32, 13.0] {
                         let widths = [0.4, 1.4, 2.8, 3.4, 2.2, 1.2, 0.4];
                         let ys: Vec<f32> = (0..widths.len()).map(|i| 2.0 + i as f32 * 2.2).collect();
@@ -79,7 +79,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         }
                     }
                 }
-                StatPlotKind::Density => {
+                PlotKind::Density => {
                     let pts = [(1.5, 15.0), (4.0, 13.5), (6.5, 6.0), (9.0, 3.5), (11.5, 7.0), (14.0, 13.0), (16.5, 15.0)];
                     if let Some(p) = line(&pts, 1.4) {
                         window.paint_path(p, color);
@@ -88,7 +88,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         window.paint_path(p, mid);
                     }
                 }
-                StatPlotKind::Ridgeline => {
+                PlotKind::Ridgeline => {
                     for (dy, peak) in [(0.0, 7.5), (4.0, 10.5), (8.0, 8.5)] {
                         let pts = [
                             (2.0, 7.0 + dy),
@@ -102,7 +102,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         }
                     }
                 }
-                StatPlotKind::Beeswarm => {
+                PlotKind::Beeswarm => {
                     for (x, y) in [
                         (4.2, 4.5), (5.6, 8.5), (3.8, 9.2), (6.4, 9.8), (4.8, 13.5),
                         (12.2, 3.5), (13.6, 6.8), (11.8, 7.4), (14.4, 8.0), (13.0, 11.8),
@@ -110,7 +110,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         window.paint_quad(dot(x, y, 1.1, color));
                     }
                 }
-                StatPlotKind::Qq => {
+                PlotKind::Qq => {
                     if let Some(p) = line(&[(2.5, 15.5), (15.5, 2.5)], 1.1) {
                         window.paint_path(p, mid);
                     }
@@ -120,12 +120,12 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                 }
 
                 // ── Correlation ───────────────────────────────────────────────
-                StatPlotKind::Scatter => {
+                PlotKind::Scatter => {
                     for (x, y) in [(3.0, 14.0), (5.5, 11.5), (7.0, 12.5), (9.0, 8.5), (11.0, 9.5), (12.5, 6.0), (14.5, 4.0), (15.5, 5.5)] {
                         window.paint_quad(dot(x, y, 1.1, color));
                     }
                 }
-                StatPlotKind::Heatmap => {
+                PlotKind::Heatmap => {
                     let shades = [0.85, 0.45, 0.25, 0.40, 0.90, 0.55, 0.20, 0.60, 0.80];
                     for r in 0..3 {
                         for c in 0..3 {
@@ -139,7 +139,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         }
                     }
                 }
-                StatPlotKind::Correlogram => {
+                PlotKind::Correlogram => {
                     let radii = [1.8, 1.0, 0.7, 1.0, 1.8, 1.3, 0.7, 1.3, 1.8];
                     for r in 0..3 {
                         for c in 0..3 {
@@ -150,12 +150,12 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         }
                     }
                 }
-                StatPlotKind::Bubble => {
+                PlotKind::Bubble => {
                     for (x, y, r, op) in [(4.5, 13.0, 1.8, 0.65), (9.0, 8.5, 3.0, 0.45), (13.5, 5.0, 2.2, 0.85), (13.0, 12.5, 1.3, 0.75)] {
                         window.paint_quad(dot(x, y, r, color.opacity(op)));
                     }
                 }
-                StatPlotKind::ConnectedScatter => {
+                PlotKind::ConnectedScatter => {
                     let pts = [(2.5, 14.0), (6.0, 9.5), (9.5, 12.0), (12.5, 6.5), (15.5, 3.5)];
                     if let Some(p) = line(&pts, 1.2) {
                         window.paint_path(p, mid);
@@ -164,7 +164,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         window.paint_quad(dot(x, y, 1.3, color));
                     }
                 }
-                StatPlotKind::Density2d => {
+                PlotKind::Density2d => {
                     for (r, w) in [(6.2, 1.0), (4.0, 1.1), (1.9, 1.2)] {
                         if let Some(p) = ring(9.0, 9.0, r, w) {
                             window.paint_path(p, color);
@@ -173,12 +173,12 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                 }
 
                 // ── Ranking ───────────────────────────────────────────────────
-                StatPlotKind::Bar => {
+                PlotKind::Bar => {
                     for (x, h) in [(2.0, 8.0), (7.5, 12.5), (13.0, 6.0)] {
                         window.paint_quad(rect(x, 16.0 - h, 3.5, h, color));
                     }
                 }
-                StatPlotKind::Radar => {
+                PlotKind::Radar => {
                     if let Some(p) = ring(9.0, 9.0, 6.5, 0.9) {
                         window.paint_path(p, soft);
                     }
@@ -187,13 +187,13 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         window.paint_path(p, color);
                     }
                 }
-                StatPlotKind::Wordcloud => {
+                PlotKind::Wordcloud => {
                     window.paint_quad(rect(3.5, 7.0, 11.0, 3.0, color));
                     window.paint_quad(rect(5.5, 3.5, 7.0, 2.2, mid));
                     window.paint_quad(rect(2.5, 11.5, 6.0, 2.0, mid));
                     window.paint_quad(rect(9.5, 11.5, 5.5, 2.0, soft));
                 }
-                StatPlotKind::Parallel => {
+                PlotKind::Parallel => {
                     for x in [3.0, 9.0, 15.0] {
                         if let Some(p) = line(&[(x, 2.5), (x, 15.5)], 1.0) {
                             window.paint_path(p, soft);
@@ -209,7 +209,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         }
                     }
                 }
-                StatPlotKind::Lollipop => {
+                PlotKind::Lollipop => {
                     for (y, x) in [(4.0, 14.5), (9.0, 11.0), (14.0, 7.5)] {
                         if let Some(p) = line(&[(2.5, y), (x, y)], 1.2) {
                             window.paint_path(p, mid);
@@ -217,7 +217,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         window.paint_quad(dot(x, y, 1.6, color));
                     }
                 }
-                StatPlotKind::CircularBar => {
+                PlotKind::CircularBar => {
                     for i in 0..8 {
                         let a = std::f32::consts::TAU * i as f32 / 8.0;
                         let r1 = 3.2;
@@ -229,23 +229,23 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                 }
 
                 // ── Part of a whole ───────────────────────────────────────────
-                StatPlotKind::GroupedStackedBar => {
+                PlotKind::GroupedStackedBar => {
                     for (x, h1, h2) in [(2.5, 5.0, 4.5), (7.5, 7.0, 5.0), (12.5, 4.0, 4.0)] {
                         window.paint_quad(rect(x, 16.0 - h1, 3.2, h1, color));
                         window.paint_quad(rect(x, 16.0 - h1 - h2, 3.2, h2, soft));
                     }
                 }
-                StatPlotKind::Treemap => {
+                PlotKind::Treemap => {
                     window.paint_quad(rect(2.0, 2.0, 7.5, 14.0, color));
                     window.paint_quad(rect(10.5, 2.0, 5.5, 7.5, mid));
                     window.paint_quad(rect(10.5, 10.5, 5.5, 5.5, soft));
                 }
-                StatPlotKind::Doughnut => {
+                PlotKind::Doughnut => {
                     if let Some(p) = ring(9.0, 9.0, 5.2, 3.0) {
                         window.paint_path(p, color);
                     }
                 }
-                StatPlotKind::Pie => {
+                PlotKind::Pie => {
                     window.paint_quad(dot(9.0, 9.0, 6.5, soft));
                     if let Some(p) = ring(9.0, 9.0, 6.5, 1.2) {
                         window.paint_path(p, color);
@@ -257,7 +257,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         window.paint_path(p, color);
                     }
                 }
-                StatPlotKind::Dendrogram => {
+                PlotKind::Dendrogram => {
                     if let Some(p) = line(&[(3.0, 15.0), (3.0, 9.0), (8.0, 9.0), (8.0, 15.0)], 1.2) {
                         window.paint_path(p, color);
                     }
@@ -265,7 +265,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         window.paint_path(p, color);
                     }
                 }
-                StatPlotKind::CircularPacking => {
+                PlotKind::CircularPacking => {
                     if let Some(p) = ring(9.0, 9.0, 6.8, 1.0) {
                         window.paint_path(p, mid);
                     }
@@ -273,7 +273,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                     window.paint_quad(dot(11.8, 7.5, 1.8, color));
                     window.paint_quad(dot(10.5, 12.2, 1.6, mid));
                 }
-                StatPlotKind::Waffle => {
+                PlotKind::Waffle => {
                     for r in 0..3 {
                         for c in 0..3 {
                             let op = if r * 3 + c < 6 { 0.9 } else { 0.25 };
@@ -283,7 +283,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                 }
 
                 // ── Evolution ─────────────────────────────────────────────────
-                StatPlotKind::Line | StatPlotKind::TimeSeries => {
+                PlotKind::Line | PlotKind::TimeSeries => {
                     let pts = [(2.0, 13.0), (6.0, 9.0), (10.0, 10.5), (15.5, 4.0)];
                     if let Some(p) = line(&pts, 1.4) {
                         window.paint_path(p, color);
@@ -292,14 +292,14 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         window.paint_quad(dot(x, y, 1.15, color));
                     }
                 }
-                StatPlotKind::Area => {
+                PlotKind::Area => {
                     let pts = [(2.0, 15.0), (2.0, 11.0), (7.0, 6.5), (11.5, 8.5), (16.0, 4.0), (16.0, 15.0)];
                     if let Some(p) = line(&pts, 1.3) {
                         window.paint_path(p, color);
                     }
                     window.paint_quad(rect(2.5, 10.5, 13.0, 4.2, soft));
                 }
-                StatPlotKind::StackedArea => {
+                PlotKind::StackedArea => {
                     if let Some(p) = line(&[(2.0, 12.0), (7.0, 9.5), (12.0, 11.0), (16.0, 8.0)], 1.2) {
                         window.paint_path(p, mid);
                     }
@@ -307,7 +307,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         window.paint_path(p, color);
                     }
                 }
-                StatPlotKind::Streamchart => {
+                PlotKind::Streamchart => {
                     if let Some(p) = line(&[(2.0, 9.0), (6.5, 5.0), (11.5, 6.5), (16.0, 9.0)], 1.3) {
                         window.paint_path(p, color);
                     }
@@ -317,7 +317,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                 }
 
                 // ── Flow ──────────────────────────────────────────────────────
-                StatPlotKind::Chord => {
+                PlotKind::Chord => {
                     if let Some(p) = ring(9.0, 9.0, 6.4, 1.1) {
                         window.paint_path(p, mid);
                     }
@@ -328,7 +328,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         window.paint_path(p, color);
                     }
                 }
-                StatPlotKind::Network => {
+                PlotKind::Network => {
                     let nodes = [(4.0, 5.0), (14.0, 4.5), (9.0, 10.0), (4.5, 14.0), (14.5, 13.5)];
                     for (a, b) in [(0, 2), (1, 2), (2, 3), (2, 4), (0, 1)] {
                         if let Some(p) = line(&[nodes[a], nodes[b]], 1.0) {
@@ -339,7 +339,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         window.paint_quad(dot(x, y, 1.5, color));
                     }
                 }
-                StatPlotKind::Sankey => {
+                PlotKind::Sankey => {
                     window.paint_quad(rect(2.0, 3.0, 2.2, 5.5, color));
                     window.paint_quad(rect(2.0, 10.0, 2.2, 5.0, mid));
                     window.paint_quad(rect(13.8, 3.0, 2.2, 4.0, color));
@@ -351,7 +351,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         window.paint_path(p, soft);
                     }
                 }
-                StatPlotKind::Arc => {
+                PlotKind::Arc => {
                     if let Some(p) = line(&[(2.0, 14.0), (16.0, 14.0)], 1.0) {
                         window.paint_path(p, soft);
                     }
@@ -365,7 +365,7 @@ pub fn glyph(kind: StatPlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         window.paint_path(p, mid);
                     }
                 }
-                StatPlotKind::EdgeBundling => {
+                PlotKind::EdgeBundling => {
                     if let Some(p) = ring(9.0, 9.0, 6.5, 0.9) {
                         window.paint_path(p, soft);
                     }

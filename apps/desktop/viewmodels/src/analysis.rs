@@ -13,7 +13,7 @@ use garnish_operations::roles::{self, ColumnKind};
 use kitchen_client::{Caller, Runtime, Source, Target};
 use kitchen_contract::{Endpoint, Format, Node, Pipeline, RunRecord, RunStatus};
 
-use crate::session::{AnalysisDoc, StatPlotKind, StatViewDoc};
+use crate::session::{AnalysisDoc, PlotKind, ViewDoc};
 use crate::{AnalysisEntry, AppViewModel, TableGrid};
 
 /// Op `op`'s title.
@@ -27,34 +27,13 @@ pub fn op_options(op: &str) -> Vec<kitchen_contract::ParamSpec> {
     garnish_operations::defs().into_iter().find(|d| d.spec.id == op).map(|d| d.spec.params.into_iter().filter(|p| !ins.contains(&p.name.as_str())).collect()).unwrap_or_default()
 }
 
-/// A plot name of [`roles::plots`] as a plot kind.
-pub fn plot_kind(name: &str) -> Option<StatPlotKind> {
-    Some(match name {
-        "box" => StatPlotKind::Box,
-        "violin" => StatPlotKind::Violin,
-        "strip" | "beeswarm" => StatPlotKind::Beeswarm,
-        "bar" => StatPlotKind::Bar,
-        "histogram" => StatPlotKind::Histogram,
-        "density" => StatPlotKind::Density,
-        "ridgeline" => StatPlotKind::Ridgeline,
-        "qq" => StatPlotKind::Qq,
-        "scatter" => StatPlotKind::Scatter,
-        "heatmap" => StatPlotKind::Heatmap,
-        "correlogram" => StatPlotKind::Correlogram,
-        "bubble" => StatPlotKind::Bubble,
-        "line" => StatPlotKind::Line,
-        "area" => StatPlotKind::Area,
-        _ => return None,
-    })
-}
-
 /// The plots op `op` can be drawn with.
-pub fn plot_kinds(op: &str) -> Vec<StatPlotKind> {
-    roles::plots(op).into_iter().filter_map(plot_kind).collect()
+pub fn plot_kinds(op: &str) -> Vec<PlotKind> {
+    roles::plots(op)
 }
 
 /// A plot's mapping from its analysis: what it compares becomes what it draws.
-fn map_plot(a: &AnalysisDoc, v: &mut StatViewDoc) {
+fn map_plot(a: &AnalysisDoc, v: &mut ViewDoc) {
     let get = |k: &str| a.inputs.get(k).filter(|s| !s.is_empty()).cloned();
     let list = |k: &str| get(k).map(|s| s.split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect::<Vec<_>>()).unwrap_or_default();
     let id = a.op.trim_start_matches("garnish:");
@@ -191,21 +170,21 @@ impl AppViewModel {
     }
 
     /// The plots of analysis `id`.
-    pub fn analysis_plots(&self, id: usize) -> Vec<&StatViewDoc> {
+    pub fn analysis_plots(&self, id: usize) -> Vec<&ViewDoc> {
         self.session.views.iter().filter(|v| v.analysis == Some(id)).collect()
     }
 
     /// The plot kinds view `view_id` may switch to: its analysis's, or every kind (a free plot).
-    pub fn allowed_plots(&self, view_id: usize) -> Vec<StatPlotKind> {
+    pub fn allowed_plots(&self, view_id: usize) -> Vec<PlotKind> {
         let analysis = self.session.views.iter().find(|v| v.id == view_id).and_then(|v| v.analysis);
         match analysis.and_then(|a| self.session.analyses.iter().find(|x| x.id == a)) {
             Some(a) => plot_kinds(&a.op),
-            None => StatPlotKind::ALL.to_vec(),
+            None => PlotKind::ALL.to_vec(),
         }
     }
 
     /// Adds a plot of `kind` to analysis `id` (one of its kinds).
-    pub fn add_analysis_plot(&mut self, id: usize, kind: StatPlotKind) {
+    pub fn add_analysis_plot(&mut self, id: usize, kind: PlotKind) {
         let Some(a) = self.session.analyses.iter().find(|a| a.id == id).cloned() else { return };
         if !plot_kinds(&a.op).contains(&kind) {
             return;
@@ -269,7 +248,7 @@ impl AppViewModel {
     }
 
     /// The checks on analysis `id`'s data (from its first plot's drawing).
-    pub fn analysis_checks(&self, id: usize) -> Vec<crate::session::DataCheckItem> {
+    pub fn analysis_checks(&self, id: usize) -> Vec<garnish_operations::guide::DataCheckItem> {
         self.analysis_plots(id).first().and_then(|v| self.view_output(v.id)).map(|o| o.checks.clone()).unwrap_or_default()
     }
 

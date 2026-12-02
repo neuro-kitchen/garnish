@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use garnish_viewmodels::session::StatPlotKind;
+use garnish_viewmodels::session::PlotKind;
 use gpui::assets::IconName;
 use gpui::base::Placement;
 use gpui::base::dock::{DockArea, Panel as BasePanel, PanelEvent};
@@ -25,39 +25,39 @@ use kitchen_ui::theme::{self, color};
 use crate::{SharedVm, plot_canvas};
 
 /// A plot kind's icon in the dialog and the tab.
-pub fn kind_icon(kind: StatPlotKind) -> IconName {
+pub fn kind_icon(kind: PlotKind) -> IconName {
     match kind {
-        StatPlotKind::Histogram | StatPlotKind::Waffle => IconName::ChartColumn,
-        StatPlotKind::Box | StatPlotKind::Lollipop => IconName::ChartCandlestick,
-        StatPlotKind::Violin
-        | StatPlotKind::Density
-        | StatPlotKind::Ridgeline
-        | StatPlotKind::Area
-        | StatPlotKind::StackedArea
-        | StatPlotKind::Streamchart => IconName::ChartSpline,
-        StatPlotKind::Beeswarm
-        | StatPlotKind::Parallel
-        | StatPlotKind::Radar
-        | StatPlotKind::Dendrogram
-        | StatPlotKind::Network
-        | StatPlotKind::Sankey
-        | StatPlotKind::Chord
-        | StatPlotKind::Arc
-        | StatPlotKind::EdgeBundling => IconName::ChartNoAxesCombined,
-        StatPlotKind::Scatter
-        | StatPlotKind::Bubble
-        | StatPlotKind::Qq
-        | StatPlotKind::Density2d
-        | StatPlotKind::CircularPacking
-        | StatPlotKind::Wordcloud => IconName::ChartScatter,
-        StatPlotKind::Bar
-        | StatPlotKind::GroupedStackedBar
-        | StatPlotKind::CircularBar
-        | StatPlotKind::Treemap
-        | StatPlotKind::Pie
-        | StatPlotKind::Doughnut => IconName::ChartColumnBig,
-        StatPlotKind::Heatmap | StatPlotKind::Correlogram => IconName::Table,
-        StatPlotKind::Line | StatPlotKind::ConnectedScatter | StatPlotKind::TimeSeries => IconName::ChartLine,
+        PlotKind::Histogram | PlotKind::Waffle => IconName::ChartColumn,
+        PlotKind::Box | PlotKind::Lollipop => IconName::ChartCandlestick,
+        PlotKind::Violin
+        | PlotKind::Density
+        | PlotKind::Ridgeline
+        | PlotKind::Area
+        | PlotKind::StackedArea
+        | PlotKind::Streamchart => IconName::ChartSpline,
+        PlotKind::Beeswarm
+        | PlotKind::Parallel
+        | PlotKind::Radar
+        | PlotKind::Dendrogram
+        | PlotKind::Network
+        | PlotKind::Sankey
+        | PlotKind::Chord
+        | PlotKind::Arc
+        | PlotKind::EdgeBundling => IconName::ChartNoAxesCombined,
+        PlotKind::Scatter
+        | PlotKind::Bubble
+        | PlotKind::Qq
+        | PlotKind::Density2d
+        | PlotKind::CircularPacking
+        | PlotKind::Wordcloud => IconName::ChartScatter,
+        PlotKind::Bar
+        | PlotKind::GroupedStackedBar
+        | PlotKind::CircularBar
+        | PlotKind::Treemap
+        | PlotKind::Pie
+        | PlotKind::Doughnut => IconName::ChartColumnBig,
+        PlotKind::Heatmap | PlotKind::Correlogram => IconName::Table,
+        PlotKind::Line | PlotKind::ConnectedScatter | PlotKind::TimeSeries => IconName::ChartLine,
     }
 }
 
@@ -144,9 +144,9 @@ impl StudioDock {
 
     /// The plot kinds the dialog offers: every R Graph Gallery plot, with the selected analysis's
     /// recommended plots listed first in Statistics.
-    fn kinds(&self, cx: &gpui::App) -> Vec<StatPlotKind> {
+    fn kinds(&self, cx: &gpui::App) -> Vec<PlotKind> {
         match self.scope {
-            Scope::Free => StatPlotKind::ALL.to_vec(),
+            Scope::Free => PlotKind::ALL.to_vec(),
             Scope::Analysis => {
                 let mut out = self
                     .wb
@@ -155,7 +155,7 @@ impl StudioDock {
                     .selected_analysis()
                     .map(|a| garnish_viewmodels::analysis::plot_kinds(&a.op))
                     .unwrap_or_default();
-                for kind in StatPlotKind::ALL {
+                for kind in PlotKind::ALL {
                     if !out.contains(&kind) {
                         out.push(kind);
                     }
@@ -381,8 +381,8 @@ impl Panel for StudioPanel {
                     .and_then(|wb| wb.read(cx).vm.session.views.iter().find(|v| v.id == id).map(|v| v.kind));
                 // Keep the compact tab toolbar focused on the current plot's family (5-7 glyphs);
                 // all 36 R Graph Gallery plots are available in the right Plot Settings panel & Add dialog.
-                let kinds: Vec<StatPlotKind> = match current_kind {
-                    Some(k) => k.group().plots(),
+                let kinds: Vec<PlotKind> = match current_kind {
+                    Some(k) => k.family().plots(),
                     None => wb.as_ref().map(|wb| wb.read(cx).vm.allowed_plots(id)).unwrap_or_default(),
                 };
                 let current = current_kind.and_then(|k| kinds.iter().position(|x| *x == k));

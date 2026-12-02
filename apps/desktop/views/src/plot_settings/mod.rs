@@ -7,7 +7,7 @@ mod data_card;
 mod plot_type;
 mod style_cards;
 
-use garnish_viewmodels::session::PlotGroup;
+use garnish_viewmodels::session::Family;
 use gpui::assets::IconName;
 use gpui::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui::prelude::FluentBuilder as _;
@@ -22,7 +22,7 @@ use crate::SharedVm;
 /// Calm Material 3 Expressive View Settings panel for the currently selected view.
 pub struct PlotSettingsPanel {
     pub(super) wb: SharedVm,
-    pub(super) active_group: PlotGroup,
+    pub(super) active_group: Family,
     last_view_id: usize,
     /// When true (Figures), plots attached to a Statistics analysis lock plot type & Y/X variables
     /// so styling never invalidates the statistical test.
@@ -46,8 +46,8 @@ impl PlotSettingsPanel {
         let (last_view_id, active_group) = {
             let vm = &wb.read(cx).vm;
             match vm.selected_view() {
-                Some(v) => (v.id, v.kind.group()),
-                None => (0, PlotGroup::Distribution),
+                Some(v) => (v.id, v.kind.family()),
+                None => (0, Family::Distribution),
             }
         };
         let sub = cx.observe(&wb, |this, wb, cx| {
@@ -55,7 +55,7 @@ impl PlotSettingsPanel {
                 && v.id != this.last_view_id
             {
                 this.last_view_id = v.id;
-                this.active_group = v.kind.group();
+                this.active_group = v.kind.family();
             }
             cx.notify();
         });

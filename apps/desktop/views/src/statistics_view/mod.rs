@@ -10,7 +10,7 @@ mod right_panel;
 use std::collections::HashSet;
 
 use garnish_viewmodels::operations::roles;
-use garnish_viewmodels::session::StatViewDoc;
+use garnish_viewmodels::session::ViewDoc;
 use gpui::assets::IconName;
 use gpui::component::button::{Button, ButtonVariants as _};
 use gpui::component::{Icon, Sizable as _, h_flex, v_flex};
@@ -185,7 +185,7 @@ impl Render for StatisticsWorkspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (has_table, selected) = {
             let vm = &self.wb.read(cx).vm;
-            let plots: Vec<StatViewDoc> = vm
+            let plots: Vec<ViewDoc> = vm
                 .selected_analysis()
                 .map(|a| vm.analysis_plots(a.id).into_iter().cloned().collect())
                 .unwrap_or_default();
@@ -327,7 +327,7 @@ impl Render for StatisticsWorkspace {
         let json = self.json_open.then(|| {
             let vm = &self.wb.read(cx).vm;
             let text = match self.json_tab {
-                JsonTab::Session => serde_json::to_string_pretty(&vm.session).unwrap_or_default(),
+                JsonTab::Session => vm.session.to_json(),
                 JsonTab::Pipeline => vm.session.compile_pipeline().to_json(),
             };
             let (m1, m2, mc) = (cx.entity().downgrade(), cx.entity().downgrade(), cx.entity().downgrade());

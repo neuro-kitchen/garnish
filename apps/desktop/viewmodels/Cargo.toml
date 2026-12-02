@@ -14,6 +14,7 @@ garnish-io.workspace = true
 garnish-model.workspace = true
 garnish-operations.workspace = true
 garnish-plot.workspace = true
+garnish-session.workspace = true
 kitchen-contract.workspace = true
 kitchen-client.workspace = true
 serde.workspace = true

@@ -17,14 +17,13 @@ use std::sync::Arc;
 use garnish_core::Table;
 use garnish_core::compute::ComputeTarget;
 use garnish_model::PortType;
-use garnish_operations::OpOutput;
-use garnish_plot::builder::{aes, figure, geom_boxplot, geom_histogram, geom_line, geom_point, geom_violin, jitter, stat_summary};
 use garnish_plot::scene::Scene;
-use garnish_plot::{Geom, Interval, ThemeName};
 use kitchen_client::{Caller, Runtime, Source, Target};
 use kitchen_contract::{Endpoint, Format, Node, ParamValue, Pipeline, RunRecord, RunStatus};
 
-use crate::session::{BracketStyle, DataCheckItem, StatPlotKind, StatViewDoc, compute_data_checks};
+use garnish_operations::guide::{DataCheckItem, compute_data_checks};
+use garnish_session::ViewDoc;
+use garnish_session::draw::view_table;
 use crate::{AnalysisEntry, AppViewModel, TableGrid};
 
 /// What a view shows.
@@ -40,209 +39,12 @@ pub struct ViewOutput {
     pub columns: Vec<(String, bool)>,
 }
 
-/// The parameters a view's step runs with: its own, then what the view's mapping gives.
-fn step_params(view: &StatViewDoc, op: &str, columns: &[String]) -> BTreeMap<String, ParamValue> {
-    let mut p: BTreeMap<String, ParamValue> = view.step_params.get(op).cloned().unwrap_or_default();
-    if !columns.is_empty() {
-        p.entry("columns".into()).or_insert_with(|| ParamValue::Text(columns.join(", ")));
-    }
-    p
-}
-
-/// A view's table: the active table with its steps' columns added, in order (k-means after PCA
-/// clusters the scores). Blocking.
-pub fn view_table(table: &Table, view: &StatViewDoc, target: ComputeTarget) -> Result<Table, String> {
-    let mut t = table.clone();
-    let mut feed: Vec<String> = view.columns.clone();
-    for op in &view.transforms {
-        let out = match garnish_operations::execute(op, &step_params(view, op, &feed), &t, target)? {
-            OpOutput::Table(out) => out,
-            OpOutput::Figure { .. } => return Err(format!("{op} makes a figure, not columns")),
-        };
-        let added = out.names();
-        t = t.with_columns_of(&out).map_err(|e| e.to_string())?;
-        // The next step works on what this one added (scores), when it added measures
-        if added.iter().all(|n| out.is_numeric(n)) && added.len() > 1 {
-            feed = added;
-        }
-    }
-    Ok(t)
-}
-
-/// The figure of `view` over `t`.
-pub fn view_figure(view: &StatViewDoc, t: &Table, dark: bool, palette: &[String]) -> Result<garnish_plot::Figure, String> {
-    let y = view.y.clone().ok_or("choose a measure (y)")?;
-    if !t.has(&y) {
-        return Err(format!("{y} is not a column of this table"));
-    }
-    let groups = view.groups.clone().filter(|g| t.has(g));
-    let colour = view.color_by.clone().filter(|c| t.has(c)).or_else(|| groups.clone());
-    let x = view.x.clone().filter(|x| t.has(x));
-    let mut base = figure();
-    let fig = match view.kind {
-        StatPlotKind::Histogram => {
-            let mut a = aes().x(&y);
-            if let Some(c) = &colour {
-                a = a.color(c);
-            }
-            let bins = view.bins.clamp(4, 120);
-            base = base.aes(a) + geom_histogram(bins).alpha(0.75);
-            base.x_label(&t.axis_label(&y)).y_label("count")
-        }
-        StatPlotKind::Scatter | StatPlotKind::Bubble | StatPlotKind::ConnectedScatter | StatPlotKind::Line | StatPlotKind::TimeSeries => {
-            let x = x.ok_or("choose a second measure (x)")?;
-            let mut a = aes().x(&x).y(&y);
-            if let Some(c) = &colour {
-                a = a.color(c);
-            }
-            base = base.aes(a);
-            base = match view.kind {
-                StatPlotKind::Line | StatPlotKind::TimeSeries | StatPlotKind::ConnectedScatter => {
-                    base + geom_line().size(2.0) + geom_point().size(3.0)
-                }
-                StatPlotKind::Bubble => base + geom_point().size(5.5).alpha(0.68),
-                _ => base + geom_point().size(3.2).alpha(0.8),
-            };
-            base.x_label(&t.axis_label(&x)).y_label(&t.axis_label(&y))
-        }
-        kind => {
-            let g = groups.clone().ok_or("choose the groups")?;
-            base = base.aes(aes().x(&g).y(&y).color(colour.as_deref().unwrap_or(&g)));
-            base = match kind {
-                StatPlotKind::Box => base + geom_boxplot().width(0.45).alpha(0.7),
-                StatPlotKind::Violin => base + geom_violin().width(0.6).alpha(0.6),
-                StatPlotKind::Bar => base + stat_summary(Geom::Bar, Interval::MeanCi).width(0.55).alpha(0.85),
-                _ => base,
-            };
-            if view.show_points || kind == StatPlotKind::Beeswarm {
-                base = base + geom_point().position(jitter(if kind == StatPlotKind::Beeswarm { 0.25 } else { 0.1 })).size(2.6).alpha(0.7);
-            }
-            if view.show_ci {
-                base = base + stat_summary(Geom::ErrorBar, Interval::MeanCi);
-            }
-            base.x_label(&t.axis_label(&g)).y_label(&t.axis_label(&y))
-        }
-    };
-    let mut fig = fig.theme(if dark { ThemeName::Dark } else { ThemeName::Light }).palette(palette.to_vec()).size(640.0, 340.0);
-    fig.style = view.style.clone();
-    if view.draw_overlay
-        && matches!(view.kind, StatPlotKind::Box | StatPlotKind::Violin | StatPlotKind::Beeswarm | StatPlotKind::Bar)
-        && let Some(g) = &groups
-    {
-        fig.brackets = pairwise_brackets(t, &y, g, view.bracket_style);
-    }
-    Ok(fig)
-}
-
-/// Computes pairwise Welch t-test p-values with Holm-Bonferroni correction for significance brackets.
-fn pairwise_brackets(t: &Table, y_col: &str, g_col: &str, style: BracketStyle) -> Vec<garnish_plot::Bracket> {
-    let Ok(vals) = t.values(y_col) else { return Vec::new() };
-    let Ok(labels) = t.labels(g_col) else { return Vec::new() };
-    let mut order: Vec<String> = Vec::new();
-    let mut buckets: HashMap<String, Vec<f64>> = HashMap::new();
-    for (v, l) in vals.into_iter().zip(labels) {
-        if let Some(v) = v
-            && v.is_finite()
-            && !l.is_empty()
-        {
-            if !buckets.contains_key(&l) {
-                order.push(l.clone());
-            }
-            buckets.entry(l).or_default().push(v);
-        }
-    }
-    if order.len() < 2 || order.len() > 6 {
-        return Vec::new();
-    }
-    let mut raw: Vec<(String, String, f64)> = Vec::new();
-    for i in 0..order.len() {
-        for j in (i + 1)..order.len() {
-            let a = &buckets[&order[i]];
-            let b = &buckets[&order[j]];
-            if let Some(p) = welch_two_sided_p(a, b) {
-                raw.push((order[i].clone(), order[j].clone(), p));
-            }
-        }
-    }
-    let m = raw.len();
-    if m == 0 {
-        return Vec::new();
-    }
-    // Holm-Bonferroni step-down adjustment
-    let mut idx: Vec<usize> = (0..m).collect();
-    idx.sort_by(|&a, &b| raw[a].2.total_cmp(&raw[b].2));
-    let mut adj = vec![1.0_f64; m];
-    let mut running_max = 0.0_f64;
-    for (rank, &k) in idx.iter().enumerate() {
-        let p_adj = (raw[k].2 * (m - rank) as f64).min(1.0);
-        running_max = running_max.max(p_adj);
-        adj[k] = running_max;
-    }
-    raw.into_iter()
-        .enumerate()
-        .map(|(k, (start, end, _))| {
-            let p = adj[k];
-            let label = match style {
-                BracketStyle::Stars => {
-                    if p < 0.0001 {
-                        "****".into()
-                    } else if p < 0.001 {
-                        "***".into()
-                    } else if p < 0.01 {
-                        "**".into()
-                    } else if p < 0.05 {
-                        "*".into()
-                    } else {
-                        "ns".into()
-                    }
-                }
-                BracketStyle::ExactP => {
-                    if p < 0.0001 {
-                        "p < 0.0001".into()
-                    } else {
-                        format!("p = {p:.4}")
-                    }
-                }
-            };
-            garnish_plot::Bracket { start, end, label, y: None }
-        })
-        .collect()
-}
-
-/// Fast two-sided Welch's t-test p-value (normal/Abramowitz-Stegun tail approximation for df >= 2).
-fn welch_two_sided_p(a: &[f64], b: &[f64]) -> Option<f64> {
-    if a.len() < 2 || b.len() < 2 {
-        return None;
-    }
-    let (na, nb) = (a.len() as f64, b.len() as f64);
-    let ma = a.iter().sum::<f64>() / na;
-    let mb = b.iter().sum::<f64>() / nb;
-    let va = a.iter().map(|x| (x - ma).powi(2)).sum::<f64>() / (na - 1.0);
-    let vb = b.iter().map(|x| (x - mb).powi(2)).sum::<f64>() / (nb - 1.0);
-    let se2 = va / na + vb / nb;
-    if se2 <= 1e-18 {
-        return Some(if (ma - mb).abs() <= 1e-12 { 1.0 } else { 0.0 });
-    }
-    let t_abs = ((ma - mb) / se2.sqrt()).abs();
-    // Cornish-Fisher / Wallace normal approximation for Student-t with Welch-Satterthwaite df
-    let df_num = se2 * se2;
-    let df_den = (va / na).powi(2) / (na - 1.0) + (vb / nb).powi(2) / (nb - 1.0);
-    let df = (df_num / df_den.max(1e-18)).max(1.0);
-    let z = t_abs * (1.0 - 1.0 / (4.0 * df)) / (1.0 + (t_abs * t_abs) / (2.0 * df)).sqrt();
-    // erfc(z / sqrt(2)) via Abramowitz & Stegun 7.1.26
-    let x = z / std::f64::consts::SQRT_2;
-    let k = 1.0 / (1.0 + 0.3275911 * x);
-    let poly = k * (0.254829592 + k * (-0.284496736 + k * (1.421413741 + k * (-1.453152027 + k * 1.061405429))));
-    let erfc = poly * (-x * x).exp();
-    Some(erfc.clamp(0.0, 1.0))
-}
-
 /// The work that draws one view.
 pub struct ViewJob {
     pub id: usize,
     pub stamp: u64,
     table: Table,
-    view: StatViewDoc,
+    view: ViewDoc,
     dark: bool,
     palette: Vec<String>,
     target: ComputeTarget,
@@ -263,20 +65,13 @@ impl ViewJob {
             let num = t.is_numeric(&n);
             (n, num)
         }).collect();
-        if let Some(custom) = crate::gallery_plots::custom_scene(&self.view, &t, self.dark, &self.palette) {
-            match custom {
-                Ok(scene) => out.scene = Some(scene),
-                Err(e) => out.error = out.error.or(Some(e)),
-            }
-        } else {
-            match view_figure(&self.view, &t, self.dark, &self.palette).and_then(|fig| garnish_plot::build(&fig, &t).map(|b| (fig, b)).map_err(|e| e.to_string())) {
-                Ok((fig, built)) => out.scene = Some(garnish_plot::layout::layout(&built, &fig)),
-                Err(e) => out.error = out.error.or(Some(e)),
-            }
+        match self.view.drawing(&t, self.dark, &self.palette).and_then(|d| d.scene(&t)) {
+            Ok(scene) => out.scene = Some(scene),
+            Err(e) => out.error = out.error.or(Some(e)),
         }
         // The checks of the view's question: per group, or of the one measure
         if let Some(y) = self.view.y.as_deref().filter(|y| t.is_numeric(y)) {
-            let by = if self.view.kind.by_groups() || self.view.kind == StatPlotKind::Histogram { self.view.groups.as_deref() } else { None };
+            let by = if self.view.kind.uses_groups() { self.view.groups.as_deref() } else { None };
             out.checks = compute_data_checks(&t, y, by);
         }
         (self.id, self.stamp, out)
@@ -289,7 +84,7 @@ pub struct ViewTestJob {
     runtime: Arc<dyn Runtime>,
     caller: Caller,
     table: Table,
-    view: StatViewDoc,
+    view: ViewDoc,
     target: ComputeTarget,
     dir: std::path::PathBuf,
 }
@@ -367,7 +162,10 @@ impl AppViewModel {
         let palette = self.active_palette().colors.clone();
         let mut view = view;
         self.active_palette().apply_background(&mut view.style);
-        let mut fig = view_figure(&view, &t, false, &palette)?;
+        if view.chart(false, &palette).is_some() {
+            return Err(format!("{} plots cannot be made into figures yet: export the view as SVG", view.kind.label()));
+        }
+        let mut fig = view.figure(&t, false, &palette)?;
         fig = fig.theme(self.active_theme).size(680.0, 440.0);
         let built = garnish_plot::build(&fig, &t).map_err(|e| e.to_string())?;
         let scene = garnish_plot::layout::layout(&built, &fig);
@@ -390,7 +188,7 @@ impl AppViewModel {
         Ok(())
     }
 
-    fn view_stamp(&self, view: &StatViewDoc, dark: bool) -> u64 {
+    fn view_stamp(&self, view: &ViewDoc, dark: bool) -> u64 {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         serde_json::to_string(view).unwrap_or_default().hash(&mut h);
         self.active_table.as_ref().map(|t| t.id).hash(&mut h);
@@ -482,12 +280,12 @@ impl AppViewModel {
     }
 
     /// The selected view.
-    pub fn selected_view(&self) -> Option<&StatViewDoc> {
+    pub fn selected_view(&self) -> Option<&ViewDoc> {
         self.session.views.iter().find(|v| v.id == self.selected_view_id).or_else(|| self.session.views.first())
     }
 
     /// Changes view `id` (its output is rebuilt; its old result no longer matches).
-    pub fn edit_view(&mut self, id: usize, f: impl FnOnce(&mut StatViewDoc)) {
+    pub fn edit_view(&mut self, id: usize, f: impl FnOnce(&mut ViewDoc)) {
         if let Some(v) = self.session.views.iter_mut().find(|v| v.id == id) {
             let before = v.clone();
             f(v);
@@ -519,7 +317,7 @@ impl AppViewModel {
 
     /// The ops that fit the selected view's question, best first, then every op of the same
     /// groups (Tests, Models): the test list of the view.
-    pub fn view_test_options(&self, view: &StatViewDoc) -> Vec<(String, String, bool)> {
+    pub fn view_test_options(&self, view: &ViewDoc) -> Vec<(String, String, bool)> {
         use garnish_operations::guide::{Mapping, Var, suggest};
         let cols = self.view_output(view.id).map(|o| o.columns.clone()).unwrap_or_default();
         let var = |name: &Option<String>| -> Option<Var> {
@@ -534,7 +332,7 @@ impl AppViewModel {
         };
         let m = Mapping {
             y: var(&view.y),
-            x: if view.kind.numeric_x() { var(&view.x) } else if view.kind.by_groups() { var(&view.groups) } else { None },
+            x: if view.kind.numeric_x() { var(&view.x) } else if view.kind.uses_groups() { var(&view.groups) } else { None },
             pair_by: view.pair_by.clone(),
             ..Default::default()
         };

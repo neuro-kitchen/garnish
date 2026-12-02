@@ -1,6 +1,6 @@
 //! Right contextual panels for Statistics: Results, Plot Settings, For the paper, Explain, Session.
 
-use garnish_viewmodels::session::{StatViewDoc, build_paper_report};
+use garnish_viewmodels::session::{ViewDoc, build_paper_report};
 use gpui::assets::IconName;
 use gpui::component::button::{Button, ButtonVariants as _};
 use gpui::component::{Icon, Sizable as _, v_flex};
@@ -61,7 +61,7 @@ impl StatisticsWorkspace {
             .into_any_element()
     }
 
-    pub(super) fn right_panel(&mut self, view: Option<&StatViewDoc>, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn right_panel(&mut self, view: Option<&ViewDoc>, cx: &mut Context<Self>) -> Option<AnyElement> {
         let tab = self.right?;
         let view = view.cloned();
         let op_title = |id: &str| garnish_viewmodels::op_title(id);

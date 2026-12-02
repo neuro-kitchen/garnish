@@ -8,7 +8,8 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use garnish_viewmodels::session::{CvdMode, HarmonyRule, PaletteKind, PaletteSpec, delta_e, generate_harmony, hsl_to_hex, min_delta_e, simulate_cvd};
+use garnish_viewmodels::color::{CvdMode, HarmonyRule, delta_e, generate_harmony, hsl_to_hex, min_delta_e, simulate_cvd};
+use garnish_viewmodels::session::{PaletteKind, PaletteSpec};
 use gpui::component::button::{Button, ButtonVariants as _};
 use gpui::component::input::{Input, InputState};
 use gpui::component::{Sizable as _, h_flex, v_flex};
@@ -194,7 +195,7 @@ impl Render for PaletteCreatorModal {
         let strips: Vec<gpui::Div> = cols.iter().enumerate().map(|(i, c)| {
             let locked = self.locked.contains_key(&i);
             let keep = c.clone();
-            let on_dark = garnish_viewmodels::session::relative_luminance(c) < 0.35;
+            let on_dark = garnish_viewmodels::color::relative_luminance(c) < 0.35;
             let ink = if on_dark { gpui::white() } else { gpui::black() };
             v_flex()
                 .flex_1()

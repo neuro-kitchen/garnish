@@ -1,6 +1,6 @@
 //! R Graph Gallery family selector + crisp vector icon grid.
 
-use garnish_viewmodels::session::{PlotGroup, StatViewDoc};
+use garnish_viewmodels::session::{Family, ViewDoc};
 use gpui::component::tooltip::Tooltip;
 use gpui::component::{h_flex, v_flex};
 use gpui::{
@@ -13,13 +13,13 @@ use super::{PlotSettingsPanel, card_heading, section_box};
 use crate::plot_icons;
 
 impl PlotSettingsPanel {
-    pub(super) fn plot_type_card(&self, view: &StatViewDoc, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn plot_type_card(&self, view: &ViewDoc, cx: &mut Context<Self>) -> AnyElement {
         let id = view.id;
         let current_kind = view.kind;
         let active_group = self.active_group;
 
         // Tidy 2×3 family pill grid (no redundant corner label)
-        let fam_btn = |group: PlotGroup| {
+        let fam_btn = |group: Family| {
             let active = group == active_group;
             let me = cx.entity().downgrade();
             div()
@@ -51,17 +51,17 @@ impl PlotSettingsPanel {
                 h_flex()
                     .w_full()
                     .gap(px(4.0))
-                    .child(fam_btn(PlotGroup::Distribution))
-                    .child(fam_btn(PlotGroup::Correlation))
-                    .child(fam_btn(PlotGroup::Ranking)),
+                    .child(fam_btn(Family::Distribution))
+                    .child(fam_btn(Family::Correlation))
+                    .child(fam_btn(Family::Ranking)),
             )
             .child(
                 h_flex()
                     .w_full()
                     .gap(px(4.0))
-                    .child(fam_btn(PlotGroup::PartOfWhole))
-                    .child(fam_btn(PlotGroup::Evolution))
-                    .child(fam_btn(PlotGroup::Flow)),
+                    .child(fam_btn(Family::PartOfWhole))
+                    .child(fam_btn(Family::Evolution))
+                    .child(fam_btn(Family::Flow)),
             );
 
         let plots = active_group.plots();

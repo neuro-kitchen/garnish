@@ -4,7 +4,7 @@
 //! Tick angle (0° / 30° / 45° / 90°), Tick marks (Out / In / None), and quiet neutral segmented tracks.
 
 use garnish_plot::TickDirection;
-use garnish_viewmodels::session::{BracketStyle, StatViewDoc};
+use garnish_viewmodels::session::{BracketLabel, ViewDoc};
 use gpui::assets::IconName;
 use gpui::component::button::{Button, ButtonVariants as _};
 use gpui::component::checkbox::Checkbox;
@@ -17,8 +17,8 @@ use super::{PlotSettingsPanel, collapsible_header, field_row, section_box, seg_i
 use crate::SharedVm;
 
 impl PlotSettingsPanel {
-    pub(super) fn overlays_card(&self, view: &StatViewDoc, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !view.kind.supports_ci() && !view.kind.by_groups() {
+    pub(super) fn overlays_card(&self, view: &ViewDoc, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !view.kind.compares_groups() {
             return None;
         }
         let id = view.id;
@@ -50,7 +50,7 @@ impl PlotSettingsPanel {
                         }),
                 );
             }
-            if view.kind.by_groups() {
+            if view.kind.compares_groups() {
                 row = row
                     .child(
                         Checkbox::new(SharedString::from(format!("ps-pts-{id}")))
@@ -78,19 +78,19 @@ impl PlotSettingsPanel {
                     );
             }
             card = card.child(row);
-            if view.kind.by_groups() && view.draw_overlay {
+            if view.kind.compares_groups() && view.draw_overlay {
                 let wb_s1 = self.wb.clone();
                 let wb_s2 = self.wb.clone();
                 let fmt_track = seg_track()
-                    .child(seg_item(format!("ps-bs-st-{id}"), "Stars (*)", view.bracket_style == BracketStyle::Stars, move |_, cx| {
+                    .child(seg_item(format!("ps-bs-st-{id}"), "Stars (*)", view.bracket_style == BracketLabel::Stars, move |_, cx| {
                         wb_s1.update(cx, |w, cx| {
-                            w.vm.edit_view(id, |d| d.bracket_style = BracketStyle::Stars);
+                            w.vm.edit_view(id, |d| d.bracket_style = BracketLabel::Stars);
                             cx.notify();
                         });
                     }))
-                    .child(seg_item(format!("ps-bs-ex-{id}"), "Exact p", view.bracket_style == BracketStyle::ExactP, move |_, cx| {
+                    .child(seg_item(format!("ps-bs-ex-{id}"), "Exact p", view.bracket_style == BracketLabel::ExactP, move |_, cx| {
                         wb_s2.update(cx, |w, cx| {
-                            w.vm.edit_view(id, |d| d.bracket_style = BracketStyle::ExactP);
+                            w.vm.edit_view(id, |d| d.bracket_style = BracketLabel::ExactP);
                             cx.notify();
                         });
                     }));
@@ -101,7 +101,7 @@ impl PlotSettingsPanel {
         Some(card.into_any_element())
     }
 
-    pub(super) fn appearance_card(&self, view: &StatViewDoc, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn appearance_card(&self, view: &ViewDoc, cx: &mut Context<Self>) -> AnyElement {
         let id = view.id;
         let open = self.appearance_open;
         let me = cx.entity().downgrade();

@@ -2,7 +2,7 @@
 
 use garnish_viewmodels::analysis::{op_options, op_title as analysis_op_title};
 use garnish_viewmodels::operations::roles::{self, ColumnKind};
-use garnish_viewmodels::session::{AnalysisDoc, StatViewDoc};
+use garnish_viewmodels::session::{AnalysisDoc, ViewDoc};
 use gpui::assets::IconName;
 use gpui::component::button::{Button, ButtonVariants as _};
 use gpui::component::checkbox::Checkbox;
@@ -258,7 +258,7 @@ impl StatisticsWorkspace {
     }
 
     /// The analysis: which one, its op, its inputs, its options, its checks, Run.
-    pub(super) fn analysis_panel(&self, plot: Option<&StatViewDoc>, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn analysis_panel(&self, plot: Option<&ViewDoc>, cx: &mut Context<Self>) -> AnyElement {
         let (analyses, selected) = {
             let vm = &self.wb.read(cx).vm;
             (vm.session.analyses.clone(), vm.selected_analysis().cloned())
