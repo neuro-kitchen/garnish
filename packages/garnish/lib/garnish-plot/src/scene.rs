@@ -1,8 +1,10 @@
 //! A figure as shapes in pixels: what every renderer draws (SVG here; GPUI for the interactive
-//! view later). Nothing in it knows about data.
+//! view later). Nothing in it knows about data. It travels as JSON: a runtime draws, a page shows.
+
+use serde::{Deserialize, Serialize};
 
 /// Where text sits relative to its point.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Anchor {
     Start,
     Middle,
@@ -10,7 +12,7 @@ pub enum Anchor {
 }
 
 /// One shape.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Shape {
     Rect {
         x: f64,
@@ -56,7 +58,7 @@ pub enum Shape {
 }
 
 /// A figure ready to draw.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Scene {
     pub width: f64,
     pub height: f64,

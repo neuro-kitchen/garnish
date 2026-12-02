@@ -3,7 +3,8 @@
 //! View-models own screen state, loaded tables, statistical analyses, figure builders, pipelines,
 //! and script-op files—with zero GPUI dependency so everything can be tested headlessly.
 
-pub mod datasets;
+/// The example tables (garnish-service's).
+pub use garnish_service::examples as datasets;
 pub mod device;
 pub mod jobs;
 pub mod views;

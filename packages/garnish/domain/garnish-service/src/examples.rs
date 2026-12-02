@@ -138,3 +138,16 @@ pub fn student_sleep_table() -> Option<Table> {
     );
     Some(table)
 }
+
+/// What an example's path starts with (`example:iris`): opened from memory, never from a file.
+pub const EXAMPLE: &str = "example:";
+
+/// The examples by name: `iris`, `tooth_growth`, `student_sleep`.
+pub fn example(name: &str) -> Option<Table> {
+    match name {
+        "iris" => iris_table(),
+        "tooth_growth" => tooth_growth_table(),
+        "student_sleep" => student_sleep_table(),
+        _ => None,
+    }
+}

@@ -43,7 +43,7 @@ impl CurationStep {
 }
 
 /// What one step did, from [`apply_curation`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CurationStepReport {
     pub id: u64,
     pub rows_before: usize,

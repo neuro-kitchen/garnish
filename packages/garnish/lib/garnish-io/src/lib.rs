@@ -14,6 +14,7 @@
 //! Formats read in pieces (`read`): a file is never assumed to fit in memory, and a browser page
 //! hands over its files the same way (a `Source` over the page's `File`s, in `garnish-engine-web`).
 
+mod bytes;
 mod error;
 mod json;
 mod open;
@@ -26,6 +27,7 @@ use std::path::Path;
 
 use garnish_core::Shape;
 
+pub use bytes::from_bytes;
 pub use error::{IoError, IoResult};
 pub use open::{open_table, variables, variables_dir};
 pub use raw::RawF32;

@@ -16,6 +16,8 @@ garnish-operations.workspace = true
 # Figures export as SVG, PDF and PNG
 garnish-plot = { workspace = true, features = ["pdf", "png"] }
 garnish-session.workspace = true
+# The example tables
+garnish-service.workspace = true
 kitchen-contract.workspace = true
 # The Console's tables
 kitchen-scripts.workspace = true

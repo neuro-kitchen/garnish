@@ -21,6 +21,8 @@ garnish-model.workspace = true
 garnish-formats.workspace = true
 garnish-operations = { workspace = true, default-features = false }
 garnish-session.workspace = true
+# The screens' work (tables by rows, views drawn), shared with `garnish serve` and the page's engine
+garnish-service.workspace = true
 kitchen-contract.workspace = true
 kitchen-scripts.workspace = true
 kitchen-store.workspace = true

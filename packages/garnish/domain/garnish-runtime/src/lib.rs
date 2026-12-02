@@ -74,11 +74,19 @@ pub struct GarnishRunner {
     target: ComputeTarget,
     /// Where its script ops are (read again for each run).
     folder: PathBuf,
+    /// The screens' work: tables kept open (rows by range), views drawn, figures, saves.
+    service: garnish_service::Service,
 }
 
 impl GarnishRunner {
     pub fn new(folder: &Path, target: ComputeTarget) -> Self {
-        Self { target, folder: folder.to_path_buf() }
+        let files = Arc::new(garnish_service::Disk::new(folder));
+        Self { target, folder: folder.to_path_buf(), service: garnish_service::Service::new(files, target) }
+    }
+
+    /// The screens' work this runner answers (`table.*`, `app.call`).
+    pub fn service(&self) -> &garnish_service::Service {
+        &self.service
     }
 
     fn write_output(out_dir: &Path, port: &str, output: OpOutput) -> Result<Produced, String> {
@@ -108,6 +116,30 @@ impl GarnishRunner {
 }
 
 impl Runner for GarnishRunner {
+    fn table_open(&self, _folder: &Path, path: &Path, steps: serde_json::Value) -> Result<kitchen_client::TableInfo, RuntimeError> {
+        self.service.open(&path.to_string_lossy(), &steps).map_err(RuntimeError::NotFound)
+    }
+
+    fn table_range(
+        &self,
+        table: &str,
+        columns: &[String],
+        start: u64,
+        len: u64,
+        view: &serde_json::Value,
+    ) -> Result<(u64, Vec<u8>), RuntimeError> {
+        self.service.rows(table, columns, start, len, view).map_err(RuntimeError::Invalid)
+    }
+
+    fn table_close(&self, table: &str) -> Result<(), RuntimeError> {
+        self.service.close(table);
+        Ok(())
+    }
+
+    fn app_call(&self, _folder: &Path, method: &str, body: serde_json::Value) -> Result<serde_json::Value, RuntimeError> {
+        self.service.call(method, &body).map_err(RuntimeError::Invalid)
+    }
+
     fn run(&self, job: &Job, cancel: &Cancel, progress: &mut dyn FnMut(usize, usize)) -> Result<Vec<Produced>, String> {
         if cancel.is_cancelled() {
             return Err("cancelled".into());

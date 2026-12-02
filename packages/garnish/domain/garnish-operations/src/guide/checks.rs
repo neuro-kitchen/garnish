@@ -3,7 +3,7 @@
 use garnish_core::Table;
 
 /// One live data assumption check displayed at the top of the Results panel.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DataCheckItem {
     pub name: String,
     pub value: String,
