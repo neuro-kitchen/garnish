@@ -91,14 +91,16 @@ impl FigureEditor {
         let pipeline = self.doc.read(cx).pipeline().clone();
         let job = self.wb.update(cx, |w, _| {
             let part = w.vm.pipeline_figure_upstream(&pipeline)?;
-            w.vm.pipeline_run_job(part).ok()
+            let name = part.outputs.keys().next()?.clone();
+            // The reached table is opened in the runtime: the figure is drawn there
+            w.vm.pipeline_run_job(part).ok().map(|j| j.open_output(&name))
         });
         let Some(job) = job else { return };
         let task = cx.background_spawn(async move { job.run() });
         let (wb, node) = (self.wb.clone(), self.node.clone());
         cx.spawn(async move |_, cx| {
             let outcome = task.await;
-            let table = outcome.outputs.into_iter().find_map(|(_, t)| t.ok());
+            let table = outcome.opened.and_then(Result::ok);
             let _ = wb.update(cx, |w, cx| {
                 w.vm.status = "Ready".into();
                 w.vm.take_pipeline_figure_table(&node, table);

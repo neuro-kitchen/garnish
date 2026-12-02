@@ -11,15 +11,14 @@ readme.workspace = true
 
 [features]
 default = ["wgpu", "cuda", "cpu"]
-wgpu = ["garnish-linalg/wgpu", "garnish-cluster/wgpu"]
-cpu = ["garnish-linalg/cpu", "garnish-cluster/cpu"]
-cuda = ["garnish-linalg/cuda", "garnish-cluster/cuda"]
-hip = ["garnish-linalg/hip", "garnish-cluster/hip"]
+wgpu = ["garnish-core/wgpu", "kitchen-math/wgpu"]
+cpu = ["garnish-core/cpu", "kitchen-math/cpu"]
+cuda = ["garnish-core/cuda", "kitchen-math/cuda"]
+hip = ["garnish-core/hip", "kitchen-math/hip"]
 
 [dependencies]
 garnish-core.workspace = true
 garnish-ops.workspace = true
 garnish-io.workspace = true
-garnish-linalg = { workspace = true, default-features = false }
-garnish-cluster = { workspace = true, default-features = false }
+kitchen-math = { workspace = true, features = ["device"] }
 garnish-plot.workspace = true

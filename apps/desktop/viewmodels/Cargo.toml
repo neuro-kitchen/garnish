@@ -10,20 +10,25 @@ repository.workspace = true
 
 [dependencies]
 garnish-core = { workspace = true, features = ["compute"] }
-garnish-io.workspace = true
 garnish-model.workspace = true
 garnish-operations.workspace = true
-# Figures export as SVG, PDF and PNG
-garnish-plot = { workspace = true, features = ["pdf", "png"] }
+# Figures as specs and scenes (the runtime writes SVG, PDF and PNG)
+garnish-plot.workspace = true
 garnish-session.workspace = true
-# The example tables
+# The example tables; what the runtime's answers carry (DrawRequest, Drawn, Extra)
 garnish-service.workspace = true
+# Where the app runs: desktop or a browser page (platform)
+garnish-app-runtime.workspace = true
 kitchen-contract.workspace = true
 # The Console's tables
 kitchen-scripts.workspace = true
 kitchen-client.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+# The Console reads tables itself (mapped files): the desktop's only
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+garnish-io.workspace = true
 
 [dev-dependencies]
 # The runtime the app runs on, for the view-models' tests

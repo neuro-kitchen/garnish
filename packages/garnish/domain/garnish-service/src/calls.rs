@@ -4,9 +4,13 @@
 //! |---|---|---|
 //! | `garnish.view.draw` | [`DrawRequest`] | [`Drawn`]: the scene, the checks, the columns, the tests that fit |
 //! | `garnish.view.table` | `{table, view}` | the view's table (its steps' columns), kept open |
+//! | `garnish.view.figure` | [`FigureRequest`] | [`MadeFigure`]: a view as a figure for a paper |
 //! | `garnish.figure.scene` | `{table, drawing}` | `{scene}` |
 //! | `garnish.figure.svg` | `{table, drawing}` | `{svg}` |
-//! | `garnish.table.write` | `{table, path}` | `{path}`: written for a run to read |
+//! | `garnish.figure.save` | `{table, drawing, path, raw}` | `{path}`: SVG, PDF or PNG (not on a page) |
+//! | `garnish.source.path` | `{path}` | `{path}`: the file as a run reads it |
+//! | `garnish.source.state` | `{path}` | the file's state now (size, date), to tell a change |
+//! | `garnish.table.write` | `{table, path}` | `{path}`: written for a run to read, as a run names it |
 //! | `garnish.table.save` | `{table, path, raw}` | `{path}`: a new file, never raw |
 //! | `garnish.table.role` | `{table, column, role}` | the table's description again |
 //! | `garnish.checks` | `{table, y, by}` | the assumption checks |
@@ -27,8 +31,12 @@ use crate::Service;
 pub const METHODS: &[&str] = &[
     "garnish.view.draw",
     "garnish.view.table",
+    "garnish.view.figure",
     "garnish.figure.scene",
     "garnish.figure.svg",
+    "garnish.figure.save",
+    "garnish.source.state",
+    "garnish.source.path",
     "garnish.table.write",
     "garnish.table.save",
     "garnish.table.role",
@@ -65,6 +73,27 @@ pub struct Drawn {
     pub tests: Vec<(String, String, bool)>,
 }
 
+/// A view made a figure for a paper: its plot in a journal's theme, at a size.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FigureRequest {
+    pub table: String,
+    pub view: ViewDoc,
+    #[serde(default)]
+    pub palette: Vec<String>,
+    pub theme: ThemeName,
+    /// Width and height, in points.
+    pub size: (f64, f64),
+}
+
+/// A figure made from a view.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MadeFigure {
+    /// The view's table (kept open): what the figure draws again.
+    pub table: String,
+    pub drawing: Drawing,
+    pub scene: Scene,
+}
+
 fn field<'a>(body: &'a Value, key: &str) -> Result<&'a Value, String> {
     body.get(key).filter(|v| !v.is_null()).ok_or_else(|| format!("{key} is missing"))
 }
@@ -94,6 +123,17 @@ impl Service {
                 let what = serde_json::to_string(&(&view.transforms, &view.step_params, &view.columns)).unwrap_or_default();
                 answer(self.keep(&id, &what, &view.title(), t))
             }
+            "garnish.view.figure" => {
+                let ask: FigureRequest = serde_json::from_value(body.clone()).map_err(|e| e.to_string())?;
+                let t = view_table(&self.table(&ask.table)?, &ask.view, self.target())?;
+                let what = serde_json::to_string(&(&ask.view.transforms, &ask.view.step_params, &ask.view.columns)).unwrap_or_default();
+                let mut drawing = ask.view.drawing(&t, false, &ask.palette)?;
+                drawing.set_theme(ask.theme);
+                drawing.set_size(ask.size.0, ask.size.1);
+                let scene = drawing.scene(&t).map_err(|e| e.to_string())?;
+                let kept = self.keep(&ask.table, &what, &ask.view.title(), t);
+                answer(MadeFigure { table: kept.id, drawing, scene })
+            }
             "garnish.figure.scene" => {
                 let t = self.table(&text(body, "table")?)?;
                 let drawing: Drawing = of(body, "drawing")?;
@@ -104,9 +144,17 @@ impl Service {
                 let drawing: Drawing = of(body, "drawing")?;
                 Ok(json!({ "svg": drawing.svg(&t).map_err(|e| e.to_string())? }))
             }
+            "garnish.figure.save" => {
+                let t = self.table(&text(body, "table")?)?;
+                let drawing: Drawing = of(body, "drawing")?;
+                let svg = drawing.svg(&t).map_err(|e| e.to_string())?;
+                let raw = body.get("raw").and_then(Value::as_str);
+                Ok(json!({ "path": self.files().write_figure(&svg, &text(body, "path")?, raw)? }))
+            }
+            "garnish.source.path" => Ok(json!({ "path": self.files().locate(&text(body, "path")?)? })),
+            "garnish.source.state" => Ok(self.files().state(&text(body, "path")?)),
             "garnish.table.write" => {
-                let path = text(body, "path")?;
-                self.files().write(&self.table(&text(body, "table")?)?, &path)?;
+                let path = self.files().write(&self.table(&text(body, "table")?)?, &text(body, "path")?)?;
                 Ok(json!({ "path": path }))
             }
             "garnish.table.save" => {

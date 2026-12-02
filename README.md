@@ -32,16 +32,27 @@ fig = ggplot(aes(x="condition", y="rate")) + geom_bar() + geom_errorbar() + geom
 fig.save("rates.csv", "rates.pdf")
 ```
 
+## On the web
+
+```bash
+apps/desktop/web/build.sh mt
+garnish serve --data results/ --web apps/desktop/web/dist    # shows an address and a one-time code
+```
+
+The server does the work; the page gets only the rows on screen and finished plots. A page on its
+own (no server) opens files picked in the browser and draws them, but runs no pipelines, tests or
+code. In a container: [deploy/README.md](deploy/README.md).
+
 `playground/01_basics/` has the example table, analysis and figure.
 
 ## Layout
 
 | Folder | What |
 |---|---|
-| `packages/garnish/lib/` | the library: `garnish-core` (tables on `kitchen-table`), `garnish-io` (formats), `garnish-ops` (statistics), `garnish-linalg`, `garnish-cluster`, `garnish-plot` (figures, charts, the plot catalog), `garnish` (all of them) |
+| `packages/garnish/lib/` | the library: `garnish-core` (tables on `kitchen-table`), `garnish-io` (formats), `garnish-ops` (statistics), `garnish-plot` (figures, charts, the plot catalog), `garnish` (all of them) |
 | `packages/garnish/domain/` | garnish on kitchen's contract: `garnish-operations` (every op), `garnish-session` (`session.json`: views, steps, figures), `garnish-runtime`, `garnish-model`, `garnish-formats` |
 | `packages/python/` | the Python package and its extension |
-| `apps/cli/`, `apps/desktop/` | the `garnish` command; the desktop app (view-models, views, binary) |
+| `apps/cli/`, `apps/desktop/` | the `garnish` command; the app: view-models, views, the desktop binary, the page (`web`) and its worker (`engine-web`) |
 | `xtask/` | the one build, the layout check |
 | `playground/`, `docs/` | examples, the site (JSON Schemas in `docs/public/schemas/`) |
 

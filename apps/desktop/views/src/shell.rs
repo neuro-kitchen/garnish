@@ -50,6 +50,7 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
     let show_welcome_on_start = vm.active_table.is_none();
     let wb: SharedVm = cx.new(|_| Workbench { vm, busy: false });
     Workbench::watch_raw(&wb, cx);
+    Workbench::watch_calls(&wb, cx);
     let mut registry_out = None;
 
     let (window, shell) = gpui_kit::open_window(options, cx, |window, cx| {

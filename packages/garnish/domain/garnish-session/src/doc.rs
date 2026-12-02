@@ -3,7 +3,6 @@
 use std::path::Path;
 
 use garnish_core::CurationStep;
-use garnish_core::kitchen_table::mapped::SourceState;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -23,7 +22,8 @@ pub struct SessionDoc {
     pub source: Option<String>,
     /// That file as it was when the session was saved: a reader warns when it is not the same now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_state: Option<SourceState>,
+    /// (kitchen-table's `SourceState` as JSON: size and date, or a folder's; any target reads it.)
+    pub source_state: Option<serde_json::Value>,
     /// Explore's steps on the table, before everything else.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub curation: Vec<CurationStep>,
@@ -81,9 +81,12 @@ impl SessionDoc {
     }
 
     /// Why the table at `path` is not the one the session was saved with, when it is not.
+    #[cfg(not(target_family = "wasm"))]
     pub fn source_changed(&self, path: &Path) -> Option<String> {
-        let saved = self.source_state?;
-        (SourceState::of(path) != Some(saved)).then(|| format!("{} changed since the session was saved: its results may differ", path.display()))
+        use garnish_core::kitchen_table::mapped::SourceState;
+        let saved = self.source_state.as_ref()?;
+        let now = SourceState::of(path).and_then(|s| serde_json::to_value(s).ok());
+        (now.as_ref() != Some(saved)).then(|| format!("{} changed since the session was saved: its results may differ", path.display()))
     }
 
     /// `table` after the session's curation, or the first step that fails.

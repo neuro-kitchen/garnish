@@ -1,11 +1,11 @@
-# The garnish command line in a container, for batch runs:
+# garnish in a container: `garnish serve` (a folder's tables for pages and paired computers), and
+# the same image runs any other command (`garnish run`, `garnish doctor`). It computes on the CPU.
 #
-#   podman build -f deploy/Containerfile -t garnish .
-#   podman run --rm -v ./data:/data garnish doctor
-#   podman run --rm -v ./data:/data garnish run spec.toml in.f32 -o out.f32
-# `garnish serve` (sessions over the network, the web page) joins
-# with the server built on kitchen-net (kitchen branch feat/network), as dsp-kitchen's and lucem's
-# images do.
+#   apps/desktop/web/build.sh mt                              # the page, built first
+#   podman build -f deploy/Containerfile --ignorefile deploy/.containerignore -t garnish .
+#   podman run --rm --network host -v ./data:/data:Z garnish \
+#       serve --data /data --bind 127.0.0.1:4443 --web /usr/share/garnish/web
+#   podman run --rm -v ./data:/data:Z garnish describe rates.csv --value rate --by condition
 #
 # Base images pinned by digest: update RUST_DIGEST / DEBIAN_DIGEST deliberately.
 ARG RUST_VERSION=1.99
@@ -26,6 +26,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/garnish /usr/local/bin/
+# The page, built before the image (apps/desktop/web/build.sh mt)
+COPY apps/desktop/web/dist /usr/share/garnish/web
 RUN useradd --create-home --uid 10001 garnish && install -d -o garnish -g garnish /data
 WORKDIR /data
 VOLUME /data
@@ -33,5 +35,9 @@ VOLUME /data
 ENV XDG_CACHE_HOME=/home/garnish/.cache XDG_RUNTIME_DIR=/tmp
 RUN install -d -o garnish -g garnish /home/garnish/.cache
 VOLUME /home/garnish/.cache
+USER garnish
+# UDP: WebTransport. TCP: the page, and Connect where UDP is blocked
+EXPOSE 4443/udp 4443/tcp
 ENTRYPOINT ["garnish"]
-CMD ["doctor"]
+# Only paired clients get in: `podman exec -it <container> garnish serve-pair --data /data`
+CMD ["serve", "--data", "/data", "--bind", "0.0.0.0:4443", "--web", "/usr/share/garnish/web"]

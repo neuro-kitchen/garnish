@@ -14,11 +14,11 @@
 //! assert_eq!(summary.n, 4);
 //! ```
 
-pub use garnish_cluster as cluster;
 pub use garnish_core as core;
 pub use garnish_io as io;
-pub use garnish_linalg as linalg;
 pub use garnish_ops as ops;
 pub use garnish_plot as plot;
+/// General math, shared by the projects (kitchen-math).
+pub use kitchen_math::{cluster, linalg};
 
 pub use garnish_core::init;

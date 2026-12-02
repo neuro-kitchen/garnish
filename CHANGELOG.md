@@ -5,8 +5,21 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## Unreleased
 
+### Changed
+
+- PCA, probabilistic PCA, ICA and clustering come from `kitchen-math`, shared with dsp-kitchen.
+  E-Means starts differently there, so its groups may differ from before.
+
+### Security
+
+- `garnish serve`: a client reaches only the served folder, no hidden file (the server's keys) and
+  writes over nothing.
+
 ### Added
 
+- **The app in a browser**: `garnish serve` (with `serve-pair` for codes), the page, and a page that
+  works alone on picked files; a container, a Quadlet and a smoke test.
+- **Screens hold table ids, not tables**: rows are asked for as they come on screen (`garnish-service`).
 - **Console**: Python and Rust on the open tables by name, columns memory-mapped, the variables list
   (saved in `.garnish/workspace.json`), `send(table, "name")`; `@garnish.op` functions run in pipelines.
 - **The Figure node's settings** in the Pipeline's inspector, with a preview.

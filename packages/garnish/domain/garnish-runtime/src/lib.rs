@@ -76,12 +76,23 @@ pub struct GarnishRunner {
     folder: PathBuf,
     /// The screens' work: tables kept open (rows by range), views drawn, figures, saves.
     service: garnish_service::Service,
+    /// Tables outside the folder open (by full path).
+    anywhere: bool,
 }
 
 impl GarnishRunner {
+    /// The desktop app's: it opens any file its user chose.
     pub fn new(folder: &Path, target: ComputeTarget) -> Self {
-        let files = Arc::new(garnish_service::Disk::new(folder));
-        Self { target, folder: folder.to_path_buf(), service: garnish_service::Service::new(files, target) }
+        Self::over(folder, target, garnish_service::Disk::anywhere(folder), true)
+    }
+
+    /// A server's: nothing outside `folder`.
+    pub fn served(folder: &Path, target: ComputeTarget) -> Self {
+        Self::over(folder, target, garnish_service::Disk::new(folder), false)
+    }
+
+    fn over(folder: &Path, target: ComputeTarget, files: garnish_service::Disk, anywhere: bool) -> Self {
+        Self { target, folder: folder.to_path_buf(), service: garnish_service::Service::new(Arc::new(files), target), anywhere }
     }
 
     /// The screens' work this runner answers (`table.*`, `app.call`).
@@ -116,6 +127,18 @@ impl GarnishRunner {
 }
 
 impl Runner for GarnishRunner {
+    fn table_path(&self, folder: &Path, path: &str) -> Result<std::path::PathBuf, RuntimeError> {
+        let p = Path::new(path);
+        // An example is a name, not a file
+        if path.starts_with(garnish_service::EXAMPLE) || (self.anywhere && p.is_absolute()) {
+            return Ok(p.to_path_buf());
+        }
+        if self.anywhere {
+            return kitchen_client::inside(folder, p);
+        }
+        kitchen_client::for_clients(folder, APP, p)
+    }
+
     fn table_open(&self, _folder: &Path, path: &Path, steps: serde_json::Value) -> Result<kitchen_client::TableInfo, RuntimeError> {
         self.service.open(&path.to_string_lossy(), &steps).map_err(RuntimeError::NotFound)
     }
@@ -232,4 +255,11 @@ pub fn local(folder: &Path, target: ComputeTarget, workers: usize) -> Result<Loc
     let found = scripts(folder);
     let (cat, _) = catalog(&found);
     Local::new(APP, cat, folder, Arc::new(GarnishRunner::new(folder, target)), workers)
+}
+
+/// [`local`] for a server: its tables, saves and figures stay inside `folder`.
+pub fn served(folder: &Path, target: ComputeTarget, workers: usize) -> Result<Local, RuntimeError> {
+    let found = scripts(folder);
+    let (cat, _) = catalog(&found);
+    Local::new(APP, cat, folder, Arc::new(GarnishRunner::served(folder, target)), workers)
 }

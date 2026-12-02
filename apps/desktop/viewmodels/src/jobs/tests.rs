@@ -15,6 +15,12 @@ fn statistics_run_through_the_runtime_and_are_recorded() {
     let runtime: Arc<dyn Runtime> = Arc::new(garnish_runtime::local(&dir, target, 1).unwrap());
     let mut vm = AppViewModel::new(runtime, dir.clone(), "cpu");
     vm.load_example(ExampleKind::Iris);
+    while vm.has_calls() {
+        for c in vm.take_calls() {
+            let (then, answer) = c.run();
+            vm.finish_call(then, answer);
+        }
+    }
     assert!(vm.selected_value_col.is_some() && vm.selected_group_col.is_some(), "a value and a group are chosen");
     let job = vm.run_job(vec![StatOp::Describe, StatOp::OneWayAnova]).unwrap();
     assert_eq!(job.pipeline().nodes.len(), 2);

@@ -10,20 +10,21 @@ repository.workspace = true
 
 [features]
 default = ["wgpu", "cuda", "cpu"]
-wgpu = ["garnish-linalg/wgpu", "garnish-cluster/wgpu"]
-cpu = ["garnish-linalg/cpu", "garnish-cluster/cpu"]
-cuda = ["garnish-linalg/cuda", "garnish-cluster/cuda"]
-hip = ["garnish-linalg/hip", "garnish-cluster/hip"]
+wgpu = ["garnish-core/wgpu", "kitchen-math/wgpu"]
+cpu = ["garnish-core/cpu", "kitchen-math/cpu"]
+cuda = ["garnish-core/cuda", "kitchen-math/cuda"]
+hip = ["garnish-core/hip", "kitchen-math/hip"]
 
 [dependencies]
 garnish-core = { workspace = true, features = ["compute"] }
 garnish-ops.workspace = true
-garnish-linalg = { workspace = true, default-features = false }
-garnish-cluster = { workspace = true, default-features = false }
+kitchen-math = { workspace = true, features = ["device"] }
 garnish-plot.workspace = true
 garnish-model.workspace = true
 kitchen-contract.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-# The free memory, before an op that may not fit
+
+# The free memory, before an op that may not fit (a browser does not say: no check there)
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
 sysinfo.workspace = true

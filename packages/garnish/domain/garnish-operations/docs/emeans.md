@@ -13,4 +13,4 @@
 Inertia, as k-means.
 
 ## Reference
-garnish's implementation (see garnish-cluster docs).
+kitchen-math.

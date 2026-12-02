@@ -28,7 +28,7 @@ use garnish_core::Table;
 use garnish_core::compute::ComputeTarget;
 use kitchen_client::TableInfo;
 
-pub use calls::{DrawRequest, Drawn, METHODS};
+pub use calls::{DrawRequest, Drawn, FigureRequest, MadeFigure, METHODS};
 pub use examples::EXAMPLE;
 #[cfg(not(target_family = "wasm"))]
 pub use files::Disk;

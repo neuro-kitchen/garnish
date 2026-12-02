@@ -3,13 +3,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use garnish_core::Table;
 use garnish_model::PortType;
 use kitchen_client::{Caller, Runtime, Source, Target};
 use kitchen_contract::{Format, Pipeline, RunRecord, RunStatus};
 
-use super::{parquet_table, table_format};
-use crate::{AnalysisEntry, AppViewModel, TableGrid};
+use super::{KeptResult, TableRef, kept_result, table_format};
+use crate::{AnalysisEntry, AppViewModel};
 
 /// A pipeline from the Pipeline workspace, run through the runtime: its `table` sources filled
 /// with the active table.
@@ -17,67 +16,44 @@ pub struct PipelineJob {
     runtime: Arc<dyn Runtime>,
     caller: Caller,
     pipeline: Pipeline,
-    filling: BTreeMap<String, Source>,
+    /// Each `table` source's table, as a run reads it (its file found off the UI thread).
+    tables: BTreeMap<String, (TableRef, kitchen_contract::Type)>,
     table_name: String,
+    /// Open the result of this output in the runtime (a Figure node's table: it draws it).
+    open_output: Option<String>,
 }
 
 /// What a pipeline run gave back: each output's table (or why not), and its record.
 pub struct PipelineOutcome {
     /// Per output of the pipeline: its table, or why there is none.
-    pub outputs: Vec<(String, Result<Table, String>)>,
+    pub outputs: Vec<(String, Result<KeptResult, String>)>,
     /// The run's record.
     pub record: Option<RunRecord>,
     /// Why the run did not run or failed.
     pub error: Option<String>,
     table_name: String,
+    /// The output asked to be opened, as the runtime's table ([`PipelineJob::open_output`]).
+    pub opened: Option<Result<String, String>>,
 }
 
 impl PipelineOutcome {
     /// One line on output `name`'s result: a test's statistic and p-value, else its size.
     pub fn line(&self, name: &str) -> Option<String> {
         self.outputs.iter().find(|(n, _)| n == name).map(|(_, t)| match t {
-            Ok(t) => table_line(t),
+            Ok(t) => t.line.clone(),
             Err(e) => e.clone(),
         })
     }
 }
 
-/// The table without the columns that are empty everywhere (missing numbers, empty text): what a
-/// test does not report.
-pub fn without_empty_columns(table: &Table) -> Table {
-    let keep: Vec<String> = table
-        .names()
-        .into_iter()
-        .filter(|c| if table.is_numeric(c) { table.values(c).map(|v| v.iter().any(Option::is_some)).unwrap_or(true) } else { table.labels(c).map(|v| v.iter().any(|s| !s.is_empty())).unwrap_or(true) })
-        .collect();
-    let cols: Vec<(String, garnish_core::ColumnData)> = keep
-        .iter()
-        .map(|c| {
-            let d = if table.is_numeric(c) {
-                garnish_core::ColumnData::F64(table.values(c).unwrap_or_default().into_iter().map(|v| v.unwrap_or(f64::NAN)).collect())
-            } else {
-                garnish_core::ColumnData::Text(table.labels(c).unwrap_or_default())
-            };
-            (c.clone(), d)
-        })
-        .collect();
-    Table::from_columns(cols.iter().map(|(n, d)| (n.as_str(), d.clone())).collect()).unwrap_or_else(|_| table.clone())
-}
-
-/// A result table in one line.
-pub fn table_line(table: &Table) -> String {
-    let first = |col: &str| table.values(col).ok().and_then(|v| v.into_iter().flatten().next());
-    match (first("p_value"), first("statistic")) {
-        (Some(p), Some(stat)) => {
-            let p = if p < 0.0001 { "p < 0.0001".to_string() } else { format!("p = {p:.4}") };
-            format!("statistic {stat:.3}, {p}")
-        }
-        _ => format!("{} rows · {} columns", table.height(), table.names().len()),
-    }
-}
-
 impl PipelineJob {
-    /// Runs and waits (blocking); every output read back from the store.
+    /// Opens output `name`'s result in the runtime too (its table drawn by a Figure node).
+    pub fn open_output(mut self, name: &str) -> Self {
+        self.open_output = Some(name.to_string());
+        self
+    }
+
+    /// Runs and waits (blocking); every output opened in the runtime.
     pub fn run(self) -> PipelineOutcome {
         let table_name = self.table_name.clone();
         let fail = |e: String| PipelineOutcome {
@@ -85,9 +61,19 @@ impl PipelineJob {
             record: None,
             error: Some(e),
             table_name: table_name.clone(),
+            opened: None,
         };
+        let mut filling = BTreeMap::new();
+        for (name, (table, ty)) in &self.tables {
+            let path = match table.file(self.runtime.as_ref(), &self.caller) {
+                Ok(p) => p,
+                Err(e) => return fail(e),
+            };
+            let format = Format::parse(table_format(&path)).unwrap_or_else(|_| Format("parquet".into()));
+            filling.insert(name.clone(), Source::Path { path, ty: ty.clone(), format });
+        }
         let run =
-            match self.runtime.run(&self.caller, Target::Pipeline { pipeline: self.pipeline.clone() }, self.filling) {
+            match self.runtime.run(&self.caller, Target::Pipeline { pipeline: self.pipeline.clone() }, filling) {
                 Ok(r) => r,
                 Err(e) => return fail(e.to_string()),
             };
@@ -96,25 +82,28 @@ impl PipelineJob {
             Err(e) => return fail(e.to_string()),
         };
         if let RunStatus::Failed { why } = &record.status {
-            return PipelineOutcome { outputs: Vec::new(), error: Some(why.clone()), record: Some(record), table_name };
+            return PipelineOutcome { outputs: Vec::new(), error: Some(why.clone()), record: Some(record), table_name, opened: None };
         }
-        let outputs = self
+        let outputs: Vec<(String, Result<KeptResult, String>)> = self
             .pipeline
             .outputs
             .keys()
             .map(|name| {
-                let t = record
-                    .outputs
-                    .get(name)
-                    .ok_or_else(|| format!("{name}: no result"))
-                    .and_then(|id| self.runtime.read(&self.caller, id).map_err(|e| e.to_string()))
-                    .and_then(|bytes| {
-                        parquet_table(&bytes).map_err(|_| format!("{name}: a figure or a file, not a table"))
-                    });
+                let t = match record.outputs.get(name) {
+                    Some(id) => kept_result(self.runtime.as_ref(), &self.caller, name, id),
+                    None => Err(format!("{name}: no result")),
+                };
                 (name.clone(), t)
             })
             .collect();
-        PipelineOutcome { outputs, record: Some(record), error: None, table_name }
+        let opened = self.open_output.as_ref().map(|want| {
+            match outputs.iter().find(|(n, _)| n == want) {
+                Some((_, Ok(r))) => Ok(r.handle.clone()),
+                Some((_, Err(e))) => Err(e.clone()),
+                None => Err(format!("{want}: no result")),
+            }
+        });
+        PipelineOutcome { outputs, record: Some(record), error: None, table_name, opened }
     }
 }
 
@@ -125,20 +114,19 @@ impl AppViewModel {
         if pipeline.outputs.is_empty() {
             return Err("Nothing to keep: write a result (the node's Write button) to run the pipeline.".into());
         }
-        let mut filling = BTreeMap::new();
+        let mut tables = BTreeMap::new();
         for (name, ty) in &pipeline.sources {
             if ty.as_str() != PortType::Table.contract().as_str() {
                 return Err(format!("{name}: garnish fills only table sources"));
             }
             // A pipeline that curates reads the table as it was before Explore's steps
             let curates = pipeline.nodes.values().any(|n| n.op.as_str() == "garnish:curate");
-            let path = if curates { self.raw_table_file()? } else { self.table_file()? };
-            let format = Format::parse(table_format(&path)).unwrap_or_else(|_| Format("parquet".into()));
-            filling.insert(name.clone(), Source::Path { path, ty: ty.clone(), format });
+            let table = if curates { self.raw_table_ref()? } else { self.table_ref()? };
+            tables.insert(name.clone(), (table, ty.clone()));
         }
         let table_name = self.active_table.as_ref().map(|t| t.name.clone()).unwrap_or_default();
         self.status = format!("Running the pipeline ({} steps)…", pipeline.nodes.len());
-        Ok(PipelineJob { runtime: self.runtime.clone(), caller: self.caller.clone(), pipeline, filling, table_name })
+        Ok(PipelineJob { runtime: self.runtime.clone(), caller: self.caller.clone(), pipeline, tables, table_name, open_output: None })
     }
 
     /// Takes a pipeline run: each output table into Analyses, the record into the runs.
@@ -158,8 +146,8 @@ impl AppViewModel {
                     AnalysisEntry {
                         title: format!("Pipeline · {name}"),
                         table_name: outcome.table_name.clone(),
-                        headline: table_line(t),
-                        grid: Some(TableGrid::from_table(t, 50)),
+                        headline: t.line.clone(),
+                        grid: Some(t.grid.clone()),
                     },
                 );
             }

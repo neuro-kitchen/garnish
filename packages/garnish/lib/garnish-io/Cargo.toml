@@ -18,4 +18,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+
+# Zarr tables on disk: not in a browser (a page reads the bytes of picked files, `from_bytes`)
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
 zarrs.workspace = true

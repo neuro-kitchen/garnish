@@ -39,8 +39,6 @@ the runtime.
 | `garnish-core` | `kitchen-table`'s `Table` re-exported (Arrow columns, each with its role, unit, label), curation (a list of `kitchen_table::Step`), input roles (`input`: what a column input takes), errors, compute (`kitchen-compute`) |
 | `garnish-io` | reading and writing tables (CSV, TSV, Parquet, Arrow, JSON, Zarr) |
 | `garnish-ops` | statistics on slices, checked against SciPy and statsmodels; `*_table` per group |
-| `garnish-linalg` | PCA, probabilistic PCA, ICA (GPU or CPU) |
-| `garnish-cluster` | k-means, E-Means, GMM, HDBSCAN, density peaks, KDE merge (GPU or CPU) |
 | `garnish-plot` | figures in ggplot's grammar (`spec`, `build/`, `layout`, `svg`, `export`); gallery charts (`gallery/`); the plot catalog (`catalog/`: every plot's family, inputs by role, how it is drawn); colour science (`color/`); brackets from `garnish-ops`' pairwise tests |
 | `garnish` | all of the above in one crate |
 
@@ -64,6 +62,7 @@ parameters.
 | CLI | `garnish run <op> <table> key=value…`, `garnish session <session.json>`, `garnish ops`, `garnish plot <spec> <table>` (a figure or a chart); `describe` and `test` are shortcuts for ops |
 | Python | `garnish.run(op, table, **params)`; `garnish.plot` (ggplot's grammar, and `chart(kind, …)`); `garnish.ops` (SciPy-style functions on arrays) |
 | App | through `garnish-runtime` (run records, reuse of identical runs); views drawn by `garnish-session` |
+| Web | the same screens; `garnish serve` does the work, or `garnish-engine-web` in a worker on a page alone (Arrow engine, no runs) |
 | Pipeline | `garnish-session` compiles a session to kitchen's `Pipeline`, which `kitchen-client` runs |
 
 ## Documents
@@ -133,6 +132,17 @@ One concept per file; a concept of several files is a folder with a thin `mod.rs
 each file holds. `lib.rs` declares modules and re-exports. No file over 1000 lines (the check
 fails), and past 500 it warns.
 
+## Tables on screen
+
+The app's screens never hold a table. The runtime opens it and answers with an id; `garnish-service`
+then answers calls by that id: rows by range, a view drawn as a scene, checks, a figure, a save.
+
+- Desktop, server and a page's worker run the same `garnish-service`; only the files differ
+  (`Files`: a disk, or files picked in the browser).
+- View-models queue their calls; the views run them off the UI thread and hand the answers back.
+- The desktop opens any file its user picks; a server only what is in its folder.
+- Polars and mapped files are off in the browser; kitchen-table's Arrow engine answers there.
+
 ## Building
 
 One profile (`validate`) for the build and the tests: `cargo vb` (`cargo xtask build`) and
@@ -141,7 +151,6 @@ extension are built by their own steps.
 
 ## Left for later
 
-- Clustering shared with dsp-kitchen: a kitchen statistics / math module.
 - A DuckDB engine for `kitchen-table`, in its own package; joins through engines.
 - Reading only the used columns of a large CSV: it is turned into column files whole, once.
 - Operations on data larger than memory in batches (a statistics module shared with dsp-kitchen):
@@ -149,5 +158,4 @@ extension are built by their own steps.
 - The CLI and Python read tables whole; only the app and pipelines map them.
 - A second copy is written of a large table's columns that code uses, when they have missing values or
   hold neither decimal numbers (f64) nor text.
-- The browser: the page only shows; the server (or web workers, on a page alone) does the work, and
-  kitchen streams the visible rows and plots over WebTransport.
+- A page alone runs no pipelines, tests or code: its worker only opens, draws and saves.

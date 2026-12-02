@@ -7,7 +7,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use kitchen_client::{Answer, Caller, Request, Runtime as _};
+use kitchen_client::{Answer, Caller, Request};
 pub use kitchen_web::page::Transport;
 
 static LINK: OnceLock<Arc<kitchen_web::page::PageLink>> = OnceLock::new();

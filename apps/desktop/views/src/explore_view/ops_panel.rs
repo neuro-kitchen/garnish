@@ -15,37 +15,24 @@ use kitchen_ui::widgets::MenuSelect;
 use super::ExploreWorkspace;
 use crate::{muted, section_label};
 
-fn sample_filter_values(loaded: &LoadedTable, col_name: &str) -> Vec<String> {
-    if let Ok(vals) = loaded.table.values(col_name) {
-        let mut finite: Vec<f64> = vals.into_iter().flatten().filter(|v| v.is_finite()).collect();
-        if finite.is_empty() {
-            return vec!["0".into()];
+impl ExploreWorkspace {
+    /// Values a filter on `column` starts with, as the runtime answered them; asked the first
+    /// time (off the UI thread), "0" until then.
+    fn sample_filter_values(&self, column: &str, cx: &mut Context<Self>) -> Vec<String> {
+        let vals = self.wb.read(cx).vm.samples(column).to_vec();
+        if !vals.is_empty() {
+            return vals;
         }
-        finite.sort_by(|a, b| a.total_cmp(b));
-        let q = |p: f64| {
-            let idx = ((finite.len() - 1) as f64 * p).round() as usize;
-            format!("{:.2}", finite[idx])
-        };
-        let mut out = vec![q(0.25), q(0.50), q(0.75)];
-        out.dedup();
-        out
-    } else if let Ok(labels) = loaded.table.labels(col_name) {
-        let mut uniq = Vec::new();
-        for l in labels {
-            if !l.is_empty() && !uniq.contains(&l) {
-                uniq.push(l);
-                if uniq.len() >= 12 {
-                    break;
-                }
-            }
-        }
-        if uniq.is_empty() { vec!["value".into()] } else { uniq }
-    } else {
+        let (wb, column) = (self.wb.clone(), column.to_string());
+        cx.defer(move |cx| {
+            wb.update(cx, |w, cx| {
+                w.vm.ask_samples(&column);
+                cx.notify();
+            })
+        });
         vec!["0".into()]
     }
-}
 
-impl ExploreWorkspace {
     pub(super) fn render_ops_panel(
         &self,
         displayed: &LoadedTable,
@@ -198,7 +185,7 @@ impl ExploreWorkspace {
                         let c_idx = all_col_names.iter().position(|n| n == column).unwrap_or(0);
                         let cmp_ss: Vec<SharedString> = FilterCmp::ALL.iter().map(|c| SharedString::from(c.symbol())).collect();
                         let cmp_idx = FilterCmp::ALL.iter().position(|c| c == cmp).unwrap_or(0);
-                        let mut vals = sample_filter_values(displayed, column);
+                        let mut vals = self.sample_filter_values(column, cx);
                         if !vals.contains(value) {
                             vals.insert(0, value.clone());
                         }
@@ -347,6 +334,7 @@ impl ExploreWorkspace {
 
         let me_add = cx.entity().clone();
         let add_menu = if self.show_add_menu {
+            let def_flt_val = self.sample_filter_values(&first_col, cx).into_iter().next().unwrap_or_else(|| "0".into());
             let add_item = |id: &'static str, name: &'static str, desc: &'static str, kind: CurationOpKind| {
                 let wb_a = self.wb.clone();
                 let me_a = cx.entity().clone();
@@ -376,7 +364,6 @@ impl ExploreWorkspace {
                     .child(muted(desc))
             };
 
-            let def_flt_val = sample_filter_values(displayed, &first_col).into_iter().next().unwrap_or_else(|| "0".into());
 
             Some(
                 v_flex()

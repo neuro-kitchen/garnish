@@ -8,8 +8,6 @@ members = [
     "packages/garnish/lib/garnish-core",
     "packages/garnish/lib/garnish-io",
     "packages/garnish/lib/garnish-ops",
-    "packages/garnish/lib/garnish-linalg",
-    "packages/garnish/lib/garnish-cluster",
     "packages/garnish/lib/garnish-plot",
 
     # ---- packages/garnish/domain: garnish described to kitchen's contract & runtime ----
@@ -53,8 +51,6 @@ garnish = { path = "packages/garnish/lib/garnish", version = "0.0.1" }
 garnish-core = { path = "packages/garnish/lib/garnish-core", version = "0.0.1", default-features = false }
 garnish-io = { path = "packages/garnish/lib/garnish-io", version = "0.0.1", default-features = false }
 garnish-ops = { path = "packages/garnish/lib/garnish-ops", version = "0.0.1", default-features = false }
-garnish-linalg = { path = "packages/garnish/lib/garnish-linalg", version = "0.0.1", default-features = false }
-garnish-cluster = { path = "packages/garnish/lib/garnish-cluster", version = "0.0.1", default-features = false }
 garnish-plot = { path = "packages/garnish/lib/garnish-plot", version = "0.0.1", default-features = false }
 garnish-model = { path = "packages/garnish/domain/garnish-model", version = "0.0.1" }
 garnish-formats = { path = "packages/garnish/domain/garnish-formats", version = "0.0.1" }
@@ -69,7 +65,8 @@ garnish-py-core = { path = "packages/python/bindings/garnish-py-core", default-f
 garnish-py-plot = { path = "packages/python/bindings/garnish-py-plot", default-features = false }
 
 # ---- Kitchen shared contract, runtime and interface (versions/v0.0.13 until it is tagged) ----
-kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", features = ["polars", "mapped"] }
+# Polars and mapped columns are added off wasm by garnish-core (a browser has neither)
+kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
 kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
 kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
 kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13" }
@@ -85,10 +82,9 @@ kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", branch = "vers
 
 # ---- Compute layer (decision 0018): CubeCL pinned through kitchen-compute ----
 kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.2", version = "0.0.2", default-features = false }
+# General math (linear algebra, clustering), shared by the projects
+kitchen-math = { git = "https://github.com/neuro-kitchen/kitchen-math", branch = "versions/v0.0.1", version = "0.0.1", default-features = false }
 # Kernel crates name cubecl directly for `#[cube]`; version matches kitchen-compute's pin
-cubecl = { version = "0.11.4", default-features = false, features = ["std", "stdlib", "persistence"] }
-cubek-matmul = "0.3.1"
-cubek-std = "0.3.1"
 
 # ---- Numbers ----
 num-traits = "0.2.19"
@@ -119,6 +115,7 @@ js-sys = "0.3.107"
 web-sys = "0.3.107"
 futures-channel = "0.3.34"
 log = "0.4"
+web-time = "1.1.0"
 
 # ---- Command line ----
 clap = { version = "4.6.10", features = ["derive", "cargo", "env"] }
@@ -129,7 +126,6 @@ numpy = "0.30.0"
 pyo3-stub-gen = "0.23.3"
 
 # ---- Common ----
-rayon = "1.12.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 toml = "1.2.3"

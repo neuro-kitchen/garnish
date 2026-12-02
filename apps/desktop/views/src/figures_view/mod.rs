@@ -17,7 +17,7 @@ use gpui::base::dock::DockArea;
 use gpui::component::button::{Button, ButtonVariants as _};
 use gpui::component::{Sizable as _, h_flex, v_flex};
 use gpui::{
-    App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _,
+    AppContext as _, Context, Entity, FontWeight, InteractiveElement as _,
     IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
     StyledImage as _, Window, div, px,
 };
@@ -87,9 +87,9 @@ impl FiguresScreen {
         {
             return Some(img.clone());
         }
+        // Drawn by GPUI from the SVG (no PNG writer on a page)
         let svg = garnish_plot::svg::to_svg(&fig.scene, None);
-        let png = garnish_plot::export::svg_to_png(&svg, 0.5).ok()?;
-        let img = Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png));
+        let img = Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, svg.into_bytes()));
         self.thumbs.insert(fig.id, (key, img.clone()));
         Some(img)
     }
@@ -153,6 +153,7 @@ impl Render for FiguresScreen {
         }
         self.sync_initial_figure(window, cx);
         let vm_ref = &self.vm.read(cx).vm;
+        let active_theme = vm_ref.active_theme;
 
         // ---- Left Gallery Column (rasterized PNG thumbnails — zero text overflow!) ----
         let figures_snapshot = vm_ref.figures.clone();
@@ -323,7 +324,7 @@ impl Render for FiguresScreen {
                 .into_any_element()
         };
 
-        let bottom_panel = self.bottom_panel(Shown { headline, table_name, y_col, grp_col, test_id, latest }, vm_ref.active_theme, cx);
+        let bottom_panel = self.bottom_panel(Shown { headline, table_name, y_col, grp_col, test_id, latest }, active_theme, cx);
 
         let center_col = v_flex()
             .flex_1()
@@ -356,7 +357,7 @@ impl Render for FiguresScreen {
         .into_iter()
         .enumerate()
         .map(|(i, (lbl, t))| {
-            let active = vm_ref.active_theme == t;
+            let active = active_theme == t;
             let wb_t = self.vm.clone();
             chip(format!("fig-th-{i}"), lbl, active, move |_, cx| {
                 wb_t.update(cx, |w, cx| { w.vm.set_figure_theme(t); cx.notify(); });

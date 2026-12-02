@@ -70,15 +70,15 @@ mod tests {
         fn read(&self, path: &str) -> Result<Table, String> {
             self.0.lock().unwrap().get(path).cloned().ok_or_else(|| format!("no file {path}"))
         }
-        fn write(&self, table: &Table, path: &str) -> Result<(), String> {
+        fn write(&self, table: &Table, path: &str) -> Result<String, String> {
             self.0.lock().unwrap().insert(path.into(), table.clone());
-            Ok(())
+            Ok(path.into())
         }
         fn save(&self, table: &Table, path: &str, raw: Option<&str>) -> Result<(), String> {
             if Some(path) == raw {
                 return Err("raw".into());
             }
-            self.write(table, path)
+            self.write(table, path).map(|_| ())
         }
     }
 

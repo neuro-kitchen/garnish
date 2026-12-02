@@ -13,15 +13,19 @@
 //! | [`open`] | opening a table, and the active table as a file |
 //! | [`statistics`] | the quick statistics, as one pipeline |
 //! | [`pipeline`] | a pipeline of the Pipeline workspace |
+//! | [`results`] | a run's result tables, kept by the runtime |
 
 mod open;
 mod pipeline;
+mod results;
 mod statistics;
 
 #[cfg(test)]
 mod tests;
 
 pub use open::OpenJob;
-pub(crate) use open::{parquet_table, table_format};
-pub use pipeline::{PipelineJob, PipelineOutcome, table_line, without_empty_columns};
+pub(crate) use open::{TableRef, table_format};
+pub use pipeline::{PipelineJob, PipelineOutcome};
+pub use results::KeptResult;
+pub(crate) use results::{kept_result, test_line};
 pub use statistics::{RunJob, RunOutcome};

@@ -2,26 +2,32 @@
 
 use std::path::{Path, PathBuf};
 
-use garnish_core::Role;
-use garnish_core::kitchen_table::mapped::SourceState;
-use garnish_model::PortType;
-use kitchen_client::{OpsFilter, RuntimeError};
-use kitchen_contract::Type;
+use std::sync::Arc;
 
+use garnish_core::Role;
+use garnish_model::PortType;
+use kitchen_client::{Caller, OpsFilter, Request, Runtime, RuntimeError};
+use kitchen_contract::Type;
+use serde_json::{Value, json};
+
+use crate::calls::{Opened, Then};
 use crate::{ExampleKind, QuickPlot, LoadedTable, AppViewModel};
 
 /// Looking whether the raw file is still the one read.
 #[derive(Clone)]
 pub struct RawCheck {
     id: u64,
-    path: PathBuf,
-    read: SourceState,
+    path: String,
+    read: Value,
+    runtime: Arc<dyn Runtime>,
+    caller: Caller,
 }
 
 impl RawCheck {
-    /// The file as it is now (blocking: a Zarr folder is walked).
-    pub fn run(&self) -> Option<SourceState> {
-        SourceState::of(&self.path)
+    /// The file as it is now (blocking: the runtime looks; a Zarr folder is walked). Null when it
+    /// is gone or the runtime cannot say.
+    pub fn run(&self) -> Value {
+        crate::calls::app_call(self.runtime.as_ref(), &self.caller, "garnish.source.state", json!({ "path": self.path })).unwrap_or(Value::Null)
     }
 }
 
@@ -54,21 +60,26 @@ impl AppViewModel {
         Ok(path)
     }
 
-    /// An error when writing `path` would touch the raw table.
+    /// An error when writing `path` here would touch the raw table (the file, or inside its
+    /// folder). Tables and figures are written by the runtime, which checks again.
     pub(crate) fn protect_raw(&self, path: &Path) -> Result<(), String> {
         match self.raw_table.as_ref().and_then(|t| t.path.as_ref()) {
-            Some(raw) => garnish_io::protect_raw(raw, path).map_err(|e| e.to_string()),
-            None => Ok(()),
+            Some(raw) if path == raw || path.starts_with(raw) => {
+                Err(format!("{} is the raw table: it is never written (choose another name)", path.display()))
+            }
+            _ => Ok(()),
         }
     }
 
-    /// Saves the table as it is now (Explore's steps done) as a new file; raw stays as it is, and
-    /// open.
+    /// Saves the table as it is now (Explore's steps done) as a new file, by the runtime; raw stays
+    /// as it is, and open.
     pub fn save_table(&mut self, path: &Path) -> Result<(), String> {
         let loaded = self.active_table.as_ref().ok_or("No table open to save")?;
         self.protect_raw(path)?;
-        garnish_io::save_new_table(&loaded.table, path).map_err(|e| e.to_string())?;
-        self.status = format!("Saved {}", path.display());
+        let raw = self.raw_table.as_ref().and_then(|t| t.path.as_ref()).map(|p| p.display().to_string());
+        let body = json!({ "table": loaded.handle, "path": path.display().to_string(), "raw": raw });
+        self.call_app("garnish.table.save", body, Then::Saved { what: "Saved".into() });
+        self.status = format!("Saving {}…", path.display());
         Ok(())
     }
 
@@ -84,7 +95,7 @@ impl AppViewModel {
         out
     }
 
-    /// Refreshes available ops from the runtime.
+    /// Asks the runtime again for the ops it offers (the answer comes off the UI thread).
     pub fn refresh(&mut self) -> Result<(), RuntimeError> {
         let offers = self.offers();
         let filter = if offers.is_empty() {
@@ -92,46 +103,22 @@ impl AppViewModel {
         } else {
             OpsFilter { fillable_by: Some(offers), ..OpsFilter::default() }
         };
-        self.ops = self.runtime.ops(&self.caller, filter)?;
+        self.call(Request::Ops { filter }, Then::Ops);
         Ok(())
     }
 
-    /// Opens a real table file or Zarr folder from disk via `garnish-io`.
+    /// Opens a table file or Zarr folder (the runtime reads it; Data shows it when it is open).
     pub fn open_path(&mut self, path: PathBuf) {
-        let name =
-            path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
-        let source = SourceState::of(&path);
-        match garnish_io::open_table(&path, &garnish_io::variables(&self.workspace), &Default::default()) {
-            Ok(table) => {
-                if !self.opened_paths.contains(&path) {
-                    self.opened_paths.insert(0, path.clone());
-                }
-                let loaded = LoadedTable::from_table(name.clone(), Some(path), false, table).read_at(source);
-                self.set_loaded_table(loaded, None);
-                self.status = format!("Opened {name}");
-                self.error = None;
-            }
-            Err(e) => {
-                self.error = Some(format!("{name}: {e}"));
-                self.status = format!("Could not open {name}");
-            }
-        }
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+        self.status = format!("Opening {name}…");
+        self.call_open(path.display().to_string(), Opened::Raw { path: Some(path), example: None });
     }
 
-    /// Loads one of the 3 bundled scientific datasets as the active table and figure.
+    /// Opens one of the bundled datasets as the active table (the runtime has them by name).
     pub fn load_example(&mut self, kind: ExampleKind) {
-        let Some(table) = kind.build_table() else {
-            return;
-        };
-        let loaded = LoadedTable::from_table(kind.title().to_string(), None, true, table);
-        self.plot_kind = match kind {
-            ExampleKind::Iris => QuickPlot::Boxplot,
-            ExampleKind::ToothGrowth => QuickPlot::Boxplot,
-            ExampleKind::StudentSleep => QuickPlot::Boxplot,
-        };
-        self.set_loaded_table(loaded, Some(kind));
-        self.status = format!("Loaded {}", kind.title());
-        self.error = None;
+        self.plot_kind = QuickPlot::Boxplot;
+        self.status = format!("Loading {}…", kind.title());
+        self.call_open(kind.path(), Opened::Raw { path: None, example: Some(kind) });
     }
 
     /// Closes the active table and returns Data to the homepage.
@@ -154,6 +141,8 @@ impl AppViewModel {
 
     pub(crate) fn set_loaded_table(&mut self, loaded: LoadedTable, example: Option<ExampleKind>) {
         self.raw_table = Some(loaded.clone());
+        self.samples.clear();
+        self.curation_generation += 1;
         self.curation_steps.clear();
         self.curation_reports.clear();
         self.derived_columns.clear();
@@ -164,21 +153,25 @@ impl AppViewModel {
     /// then [`Self::take_raw_check`]).
     pub fn raw_check(&self) -> Option<RawCheck> {
         let raw = self.raw_table.as_ref()?;
-        Some(RawCheck { id: raw.id, path: raw.path.clone()?, read: raw.source? })
+        if raw.source.is_null() {
+            return None;
+        }
+        Some(RawCheck { id: raw.id, path: raw.opened.clone(), read: raw.source.clone(), runtime: self.runtime.clone(), caller: self.caller.clone() })
     }
 
     /// Tells that the raw file changed outside the app, once for each change; whether it did.
-    pub fn take_raw_check(&mut self, check: RawCheck, now: Option<SourceState>) -> bool {
+    pub fn take_raw_check(&mut self, check: RawCheck, now: Value) -> bool {
         let Some(raw) = self.raw_table.as_ref().filter(|r| r.id == check.id) else { return false };
-        if now == Some(check.read) {
+        if now == check.read {
             self.raw_changed = None;
             return false;
         }
+        let gone = now.is_null();
         let told = Some((check.id, now));
         if self.raw_changed == told {
             return false;
         }
-        let what = if now.is_some() { "changed outside garnish" } else { "is no longer there" };
+        let what = if !gone { "changed outside garnish" } else { "is no longer there" };
         self.error = Some(format!("{} {what}. What you see is the table as it was read; open it again to use the file as it is now.", raw.name));
         self.raw_changed = told;
         true

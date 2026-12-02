@@ -4,7 +4,7 @@
 //!   each column (its [`Role`], unit and label). Read through plain accessors
 //!   ([`Table::values`], [`Table::labels`], [`Table::groups`]).
 //! - [`apply_curation`]: kitchen's table steps run in order; the engine is kitchen-table's.
-//! - [`polars`]: Polars, for `garnish-io`'s CSV and Arrow IPC files only.
+//! - `polars`: Polars, for `garnish-io`'s CSV and Arrow IPC files only (not in a browser).
 //! - [`input`]: what a column input asks for ([`input::InputRole`]), shared by operations and plots.
 //! - [`Shape`]: the dimensions of array data (the generic formats of `garnish-io`).
 //! - [`CoreError`] / [`CoreResult`]: the error every crate's own error wraps.
@@ -33,6 +33,7 @@ pub use kitchen_table;
 pub use kitchen_compute as compute;
 
 /// Polars, as garnish builds it (CSV, Arrow IPC): the only crate that names it.
+#[cfg(not(target_family = "wasm"))]
 pub use polars;
 
 /// The prefix of garnish's environment variables (`GARNISH_*`).

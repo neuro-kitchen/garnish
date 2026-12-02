@@ -10,6 +10,12 @@ pub mod jobs;
 pub mod views;
 pub mod analysis;
 mod app;
+pub mod calls;
+/// The Console's tables: the desktop's (mapped files); none in a browser.
+#[cfg(not(target_family = "wasm"))]
+mod console;
+#[cfg(target_family = "wasm")]
+#[path = "console_web.rs"]
 mod console;
 mod examples;
 mod quick;
@@ -24,6 +30,8 @@ use kitchen_client::Runtime;
 
 /// The ops' catalog, input roles and guide.
 pub use garnish_operations as operations;
+/// The runtime the screens ask (rows on screen, off the UI thread).
+pub use kitchen_client;
 /// How garnish reads scripts (`@garnish.op`).
 pub use garnish_model::script_options;
 /// The session document (`session.json`): views, analyses, palettes.
@@ -37,6 +45,7 @@ pub use console::ConsoleTables;
 pub use examples::ExampleKind;
 pub use quick::{PipelineStep, QuickPlot, StatOp, op_title};
 pub use table::{ColumnSummary, LoadedTable, TableGrid, role_label};
+pub use calls::{CallJob, RowsPage, Then, table_rows};
 
 /// Factory closure provided by `garnish-app` to hot-rebuild the runtime when the user changes
 /// compute backend in Settings → Compute (keeps `garnish-viewmodels` free of `garnish-runtime`).

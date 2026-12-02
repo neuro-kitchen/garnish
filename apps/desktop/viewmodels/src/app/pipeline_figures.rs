@@ -3,7 +3,6 @@
 
 use std::collections::BTreeMap;
 
-use garnish_core::Table;
 use kitchen_contract::{Endpoint, ParamValue, Pipeline};
 
 use crate::AppViewModel;
@@ -17,8 +16,8 @@ pub struct PipelineFigure {
     pub view: ViewDoc,
     pub palette: PaletteSpec,
     pub theme: garnish_plot::ThemeName,
-    /// The table reaching the node, when an earlier step makes it.
-    pub(crate) table: Option<Table>,
+    /// The runtime's table reaching the node, when an earlier step makes it.
+    pub(crate) table: Option<String>,
     /// What makes that table, and the same when it was read last.
     pub(crate) upstream: Option<u64>,
 }
@@ -127,8 +126,8 @@ impl AppViewModel {
         Some(part)
     }
 
-    /// Takes the table reaching node `node`.
-    pub fn take_pipeline_figure_table(&mut self, node: &str, table: Option<Table>) {
+    /// Takes the table reaching node `node` (the runtime's id of it).
+    pub fn take_pipeline_figure_table(&mut self, node: &str, table: Option<String>) {
         if let Some(f) = self.pipeline_figure.as_mut().filter(|f| f.node == node) {
             f.table = table;
             let id = f.view.id;

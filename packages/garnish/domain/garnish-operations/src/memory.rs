@@ -60,7 +60,14 @@ pub fn estimate(op_id: &str, p: &Params, t: &Table) -> u64 {
     }
 }
 
+/// The memory free now, in bytes; none when the system does not say (a browser never does).
+#[cfg(target_family = "wasm")]
+fn free() -> Option<u64> {
+    None
+}
+
 /// The memory free now, in bytes; none when the system does not say.
+#[cfg(not(target_family = "wasm"))]
 fn free() -> Option<u64> {
     let mut s = sysinfo::System::new().ok()?;
     s.refresh_memory();

@@ -2,7 +2,7 @@
 
 use garnish_core::compute::ComputeTarget;
 use garnish_core::{ColumnData, Table};
-use garnish_linalg::{FastIcaModel, IcaContrast, PcaModel, PpcaModel};
+use kitchen_math::linalg::{FastIcaModel, IcaContrast, PcaModel, PpcaModel};
 
 use super::common::{Params, table};
 use crate::OpOutput;

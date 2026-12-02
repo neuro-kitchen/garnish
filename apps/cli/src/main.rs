@@ -38,6 +38,11 @@ enum Command {
     Plot(commands::plot::PlotArgs),
     /// Serve a folder's tables to garnish's page and to computers (`--web <dist>` serves the page)
     Serve(commands::serve::ServeArgs),
+    /// A new one-time pairing code for a folder's `garnish serve`
+    ServePair(commands::serve::PairArgs),
+    /// Check a running server: pair, read rows, hidden files refused (deploy/smoke-test.sh)
+    #[command(hide = true)]
+    ServeCheck(commands::serve::CheckArgs),
 }
 
 fn main() {
@@ -55,6 +60,8 @@ fn main() {
         Command::Test(args) => commands::stats::test(args),
         Command::Plot(args) => commands::plot::run(args),
         Command::Serve(args) => commands::serve::run(args),
+        Command::ServePair(args) => commands::serve::pair(args),
+        Command::ServeCheck(args) => commands::serve::check(args),
     };
     let status = match result {
         Ok(()) => 0,

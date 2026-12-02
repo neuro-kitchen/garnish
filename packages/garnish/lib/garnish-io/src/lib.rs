@@ -3,6 +3,8 @@
 //! - [`read_table`] / [`write_table`]: tables (CSV, TSV, Parquet), garnish's data, with their
 //!   columns' roles, units and labels in a sidecar (`<table>.columns.json`).
 //! - [`open_table`]: the same for a table that may be larger than memory.
+//! - [`from_bytes`]: a table from a file's bytes, the one reader in a browser (files, Polars and
+//!   mapped tables are off wasm).
 //! - [`Format`] / [`Formats`]: array data opened as a [`Source`], read in pieces (the template's
 //!   generic formats, for tools that hand garnish arrays rather than tables).
 //!
@@ -16,11 +18,16 @@
 
 mod bytes;
 mod error;
+#[cfg(not(target_family = "wasm"))]
 mod json;
+#[cfg(not(target_family = "wasm"))]
 mod open;
+#[cfg(not(target_family = "wasm"))]
 mod protect;
 mod raw;
+#[cfg(not(target_family = "wasm"))]
 mod tables;
+#[cfg(not(target_family = "wasm"))]
 mod zarr;
 
 use std::path::Path;
@@ -29,9 +36,12 @@ use garnish_core::Shape;
 
 pub use bytes::from_bytes;
 pub use error::{IoError, IoResult};
+#[cfg(not(target_family = "wasm"))]
 pub use open::{open_table, variables, variables_dir};
 pub use raw::RawF32;
+#[cfg(not(target_family = "wasm"))]
 pub use protect::{protect_raw, save_new_table};
+#[cfg(not(target_family = "wasm"))]
 pub use tables::{TableFormat, columns_path, read_table, write_table};
 
 /// Data opened from a file: its shape, read in pieces.

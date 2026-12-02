@@ -1,0 +1,34 @@
+# Podman Quadlet: `garnish serve` as a systemd service of your user.
+#   mkdir -p ~/.config/containers/systemd ~/garnish-data
+#   cp deploy/garnish-serve.container ~/.config/containers/systemd/
+#   systemctl --user daemon-reload && systemctl --user start garnish-serve
+#   loginctl enable-linger "$USER"     # keep it running after you log out
+# A pairing code: podman exec -it garnish-serve garnish serve-pair --data /data
+# Logs: journalctl --user -u garnish-serve
+
+[Unit]
+Description=garnish serve: a folder's tables for paired computers and pages
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=localhost/garnish:latest
+ContainerName=garnish-serve
+PublishPort=4443:4443/udp
+PublishPort=4443:4443/tcp
+# You on the host = the container's garnish user, so it can write to ~/garnish-data
+UserNS=keep-id:uid=10001,gid=10001
+Volume=%h/garnish-data:/data:Z
+Volume=garnish-cache:/home/garnish/.cache
+ReadOnly=true
+DropCapability=all
+NoNewPrivileges=true
+PodmanArgs=--pids-limit=1024
+Exec=serve --data /data --bind 0.0.0.0:4443 --name %H --web /usr/share/garnish/web
+
+[Service]
+Restart=on-failure
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

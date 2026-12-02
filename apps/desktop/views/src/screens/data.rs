@@ -6,6 +6,11 @@ use gpui::{
     AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Window, div, px,
 };
+use std::sync::Arc;
+
+use garnish_viewmodels::kitchen_client::{Caller, Runtime};
+use kitchen_ui::table::{Column, TableData};
+use kitchen_ui::table_pages::{Page, RowSource, RowView};
 use kitchen_ui::theme::{self, color};
 
 use crate::ui::muted;
@@ -17,7 +22,6 @@ pub struct DataScreen {
     table: Entity<kitchen_ui::table::TableView>,
     /// The table shown (its [`garnish_viewmodels::LoadedTable::id`]).
     shown: Option<u64>,
-    building: Option<gpui::Task<()>>,
 }
 
 impl DataScreen {
@@ -41,14 +45,18 @@ impl DataScreen {
             }
         })
         .detach();
-        let mut me = Self { vm, table, shown: None, building: None };
+        let mut me = Self { vm, table, shown: None };
         me.sync(cx);
         me
     }
 
-    /// Builds the table view's columns off the UI thread when another table opened.
+    /// Shows another table when one opened: its columns now, its rows asked of the runtime as
+    /// they come on screen ([`HandleRows`]).
     fn sync(&mut self, cx: &mut Context<Self>) {
-        let loaded = self.vm.read(cx).vm.active_table.clone();
+        let (loaded, runtime, caller) = {
+            let vm = &self.vm.read(cx).vm;
+            (vm.active_table.clone(), vm.runtime(), vm.caller())
+        };
         let Some(loaded) = loaded else {
             self.shown = None;
             return;
@@ -60,18 +68,45 @@ impl DataScreen {
             return;
         }
         self.shown = Some(loaded.id);
-        let work = cx.background_executor().spawn(async move {
-            let (title, table) = loaded.for_display();
-            std::sync::Arc::new(kitchen_ui::table::TableData::from_table(title, &table))
-        });
-        self.building = Some(cx.spawn(async move |this, cx| {
-            let data = work.await;
-            let _ = this.update(cx, |me, cx| {
-                me.table.update(cx, |t, cx| t.set_data(data, cx));
-                me.sync(cx);
-                cx.notify();
-            });
-        }));
+        let columns = columns_of(&loaded);
+        let source = Arc::new(HandleRows { runtime, caller, handle: loaded.handle.clone(), names: columns.columns.iter().map(|c| c.name.to_string()).collect() });
+        self.table.update(cx, |t, cx| t.set_source(columns, loaded.rows(), source, cx));
+    }
+}
+
+/// A table's columns, no rows: what the table view lays out before rows come.
+pub(crate) fn columns_of(loaded: &garnish_viewmodels::LoadedTable) -> TableData {
+    let columns = loaded
+        .columns
+        .iter()
+        .map(|c| {
+            let column = if c.is_numeric { Column::numbers(c.name.clone(), Vec::new()) } else { Column::text(c.name.clone(), Vec::new()) };
+            match &c.unit {
+                Some(u) => column.unit(u.clone()),
+                None => column,
+            }
+        })
+        .collect();
+    TableData::new(loaded.name.clone(), columns)
+}
+
+/// Rows of a table the runtime holds, asked for by range (`table.range`) as they come on screen.
+/// The table view asks off the UI thread, so a page's runtime can answer.
+pub(crate) struct HandleRows {
+    pub runtime: Arc<dyn Runtime>,
+    pub caller: Caller,
+    pub handle: String,
+    /// The columns' names, by the table view's index.
+    pub names: Vec<String>,
+}
+
+impl RowSource for HandleRows {
+    fn rows(&self, view: &RowView, start: usize, len: usize) -> Result<Page, String> {
+        let name = |j: usize| self.names.get(j).cloned().ok_or_else(|| format!("no column {j}"));
+        let sort = view.sort.map(|(j, ascending)| name(j).map(|n| (n, !ascending))).transpose()?;
+        let only = view.only.clone().map(|(j, v)| name(j).map(|n| (n, v.to_string()))).transpose()?;
+        let page = garnish_viewmodels::table_rows(self.runtime.as_ref(), &self.caller, &self.handle, sort, only, start, len)?;
+        Ok(Page { start, total: page.total, data: TableData::from_table("", &page.table), rows: page.rows })
     }
 }
 
@@ -114,7 +149,7 @@ impl Render for DataScreen {
                 .into_any_element();
         };
         let title = loaded.name.clone();
-        let dims = format!("{} rows · {} columns", loaded.preview.total_rows, loaded.columns.len());
+        let dims = format!("{} rows · {} columns", loaded.rows(), loaded.columns.len());
         let summary_on = self.table.read(cx).spec().summary;
         let table = self.table.clone();
         let vm_close = self.vm.clone();

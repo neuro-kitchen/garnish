@@ -94,11 +94,12 @@ impl AppViewModel {
         self.session.views.push(v);
     }
 
-    /// Live `guide::assess` assumption checks for the active table and selected columns.
+    /// The assumption checks of the chosen measure and groups, as the runtime last answered them
+    /// (asked with the quick plot).
     pub fn current_data_checks(&self) -> Vec<garnish_operations::guide::DataCheckItem> {
-        let (Some(loaded), Some(y)) = (&self.active_table, self.selected_value_col.as_deref()) else {
+        if self.active_table.is_none() || self.selected_value_col.is_none() {
             return Vec::new();
-        };
-        garnish_operations::guide::compute_data_checks(&loaded.table, y, self.selected_group_col.as_deref())
+        }
+        self.data_checks.clone()
     }
 }

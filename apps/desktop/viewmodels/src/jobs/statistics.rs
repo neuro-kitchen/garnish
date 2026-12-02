@@ -1,16 +1,14 @@
 //! The quick statistics: each an op of the runtime, run together as one pipeline.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::sync::Arc;
 
-use garnish_core::Table;
 use garnish_model::PortType;
 use kitchen_client::{Caller, Runtime, Source, Target};
 use kitchen_contract::{Endpoint, Format, Node, ParamValue, Pipeline, RunRecord, RunStatus};
 
-use super::{parquet_table, table_format};
-use crate::{AnalysisEntry, AppViewModel, StatOp, TableGrid};
+use super::{KeptResult, TableRef, kept_result, table_format, test_line};
+use crate::{AnalysisEntry, AppViewModel, StatOp};
 
 impl StatOp {
     /// Its op in garnish's runtime.
@@ -37,7 +35,7 @@ impl StatOp {
 pub struct RunJob {
     runtime: Arc<dyn Runtime>,
     caller: Caller,
-    table: PathBuf,
+    table: TableRef,
     table_name: String,
     value: String,
     by: Option<String>,
@@ -73,10 +71,14 @@ impl RunJob {
     pub fn run(self) -> RunOutcome {
         let fail = |e: String, n: usize| RunOutcome { entries: (0..n).map(|_| Err(e.clone())).collect(), record: None };
         let n = self.ops.len();
-        let format = Format::parse(table_format(&self.table)).unwrap_or_else(|_| Format("parquet".into()));
+        let path = match self.table.file(self.runtime.as_ref(), &self.caller) {
+            Ok(p) => p,
+            Err(e) => return fail(e, n),
+        };
+        let format = Format::parse(table_format(&path)).unwrap_or_else(|_| Format("parquet".into()));
         let filling = BTreeMap::from([(
             "table".to_string(),
-            Source::Path { path: self.table.clone(), ty: PortType::Table.contract(), format },
+            Source::Path { path, ty: PortType::Table.contract(), format },
         )]);
         let run = match self.runtime.run(&self.caller, Target::Pipeline { pipeline: self.pipeline() }, filling) {
             Ok(run) => run,
@@ -95,8 +97,7 @@ impl RunJob {
             .enumerate()
             .map(|(i, op)| {
                 let id = record.outputs.get(&format!("s{i}")).ok_or_else(|| format!("{}: no result", op.label()))?;
-                let bytes = self.runtime.read(&self.caller, id).map_err(|e| e.to_string())?;
-                let table = parquet_table(&bytes)?;
+                let kept = kept_result(self.runtime.as_ref(), &self.caller, &format!("s{i}"), id)?;
                 Ok(AnalysisEntry {
                     title: format!(
                         "{} (`{}`{})",
@@ -109,8 +110,8 @@ impl RunJob {
                             .unwrap_or_default()
                     ),
                     table_name: self.table_name.clone(),
-                    headline: headline(*op, &table),
-                    grid: Some(TableGrid::from_table(&table, 50)),
+                    headline: headline(*op, &kept),
+                    grid: Some(kept.grid),
                 })
             })
             .collect();
@@ -119,15 +120,9 @@ impl RunJob {
 }
 
 /// One line for a result: a test's statistic and p-value when the table has them, else its size.
-fn headline(op: StatOp, table: &Table) -> String {
-    let first = |col: &str| table.values(col).ok().and_then(|v| v.into_iter().flatten().next());
-    match (first("p_value"), first("statistic")) {
-        (Some(p), Some(stat)) => {
-            let p = if p < 0.0001 { "p < 0.0001".to_string() } else { format!("p = {p:.4}") };
-            format!("{}: statistic {stat:.3}, {p}", op.label())
-        }
-        _ => format!("{}: {} row(s)", op.label(), table.height()),
-    }
+fn headline(op: StatOp, kept: &KeptResult) -> String {
+    let what = test_line(&kept.shown).unwrap_or_else(|| format!("{} row(s)", kept.total));
+    format!("{}: {what}", op.label())
 }
 
 impl AppViewModel {
@@ -141,7 +136,7 @@ impl AppViewModel {
                 return Err(format!("{} requires a grouping column.", op.label()));
             }
         }
-        let table = self.table_file()?;
+        let table = self.table_ref()?;
         self.status = format!("Running {}…", ops.iter().map(|o| o.label()).collect::<Vec<_>>().join(", "));
         Ok(RunJob {
             runtime: self.runtime.clone(),

@@ -14,11 +14,11 @@ use gpui::component::button::Button;
 use gpui::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui::{
     AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Task,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
     Window, div, px,
 };
 use kitchen_ui::icons::standard;
-use kitchen_ui::table::{TableData, TableEvent, TableView};
+use kitchen_ui::table::{TableEvent, TableView};
 use kitchen_ui::theme::{self, color};
 
 use crate::{SharedVm, Workbench, WorkbenchEvent, muted};
@@ -42,7 +42,6 @@ pub struct ExploreWorkspace {
     plot_settings: Entity<crate::plot_settings::PlotSettingsPanel>,
     last_selected_view_id: usize,
     shown_key: Option<(u64, bool)>,
-    building: Option<Task<()>>,
     show_raw: bool,
     right_tab: Option<ExploreRightTab>,
     pub(super) selected_op_id: Option<u64>,
@@ -98,7 +97,6 @@ impl ExploreWorkspace {
             plot_settings,
             last_selected_view_id,
             shown_key: None,
-            building: None,
             show_raw: false,
             right_tab: Some(ExploreRightTab::Ops),
             selected_op_id: None,
@@ -127,10 +125,7 @@ impl ExploreWorkspace {
         }
         self.shown_key = key;
 
-        let Some(loaded) = loaded else {
-            self.building = None;
-            return;
-        };
+        let Some(loaded) = loaded else { return };
 
         let roles: Vec<Option<SharedString>> = loaded
             .columns
@@ -139,18 +134,15 @@ impl ExploreWorkspace {
             .collect();
         self.table_view.update(cx, |t, cx| t.set_roles(roles, cx));
 
-        let work = cx.background_spawn(async move {
-            let (title, table) = loaded.for_display();
-            Arc::new(TableData::from_table(title, &table))
-        });
-
-        self.building = Some(cx.spawn(async move |this, cx| {
-            let data = work.await;
-            let _ = this.update(cx, |me, cx| {
-                me.table_view.update(cx, |t, cx| t.set_data(data, cx));
-                cx.notify();
-            });
-        }));
+        // Its columns now, its rows asked of the runtime as they come on screen
+        let (runtime, caller) = {
+            let vm = &self.wb.read(cx).vm;
+            (vm.runtime(), vm.caller())
+        };
+        let columns = crate::screens::data::columns_of(&loaded);
+        let names = columns.columns.iter().map(|c| c.name.to_string()).collect();
+        let source = Arc::new(crate::screens::data::HandleRows { runtime, caller, handle: loaded.handle.clone(), names });
+        self.table_view.update(cx, |t, cx| t.set_source(columns, loaded.rows(), source, cx));
     }
 }
 

@@ -16,15 +16,15 @@ impl Files for Memory {
     fn read(&self, path: &str) -> Result<Table, String> {
         self.0.lock().unwrap().get(path).cloned().ok_or_else(|| format!("no file {path}"))
     }
-    fn write(&self, table: &Table, path: &str) -> Result<(), String> {
+    fn write(&self, table: &Table, path: &str) -> Result<String, String> {
         self.0.lock().unwrap().insert(path.into(), table.clone());
-        Ok(())
+        Ok(path.into())
     }
     fn save(&self, table: &Table, path: &str, raw: Option<&str>) -> Result<(), String> {
         if Some(path) == raw || self.0.lock().unwrap().contains_key(path) {
             return Err(format!("{path} is there: choose another name"));
         }
-        self.write(table, path)
+        self.write(table, path).map(|_| ())
     }
 }
 
@@ -117,4 +117,30 @@ fn examples_open_by_name() {
     assert!(s.open("example:nothing", &serde_json::Value::Null).is_err());
     let samples = s.call("garnish.column.samples", &json!({ "table": info.id, "column": "species" })).unwrap();
     assert_eq!(samples.as_array().unwrap().len(), 3);
+}
+
+/// A server's files stay in its folder; the desktop's may be anywhere its user chose.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn a_server_refuses_paths_outside_its_folder() {
+    let base = std::env::temp_dir().join(format!("garnish-service-disk-{}", std::process::id()));
+    let folder = base.join("served");
+    std::fs::create_dir_all(&folder).unwrap();
+    let outside = base.join("outside.csv").display().to_string();
+    let server = Disk::new(&folder);
+    assert!(server.write(&rates(), &outside).is_err());
+    assert!(server.save(&rates(), &outside, None).is_err());
+    assert!(server.write_figure("<svg/>", &base.join("f.svg").display().to_string(), None).is_err());
+    assert!(server.write(&rates(), "../outside.csv").is_err());
+    assert!(!std::path::Path::new(&outside).exists());
+    // A table made for a run is made again; any other file that is there stays as it is
+    server.write(&rates(), ".garnish/tables/t.parquet").unwrap();
+    server.write(&rates(), ".garnish/tables/t.parquet").unwrap();
+    server.write(&rates(), "in.csv").unwrap();
+    assert!(server.write(&rates(), "in.csv").is_err());
+    assert!(server.write(&rates(), ".garnish/ops/x.csv").is_err());
+    assert!(server.locate(".garnish/authority/ca.key.pem").is_err());
+    assert!(server.locate("in.csv").unwrap().ends_with("in.csv"));
+    assert!(Disk::anywhere(&folder).write(&rates(), &outside).is_ok());
+    let _ = std::fs::remove_dir_all(&base);
 }

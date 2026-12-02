@@ -45,39 +45,59 @@ impl gpui::EventEmitter<WorkbenchEvent> for Workbench {}
 pub type SharedVm = Entity<Workbench>;
 
 impl Workbench {
-    /// Opens the table at `path` off the UI thread; Data shows it when it is read.
+    /// Runs the view-model's queued calls to the runtime, each off the UI thread (a page's runtime
+    /// answers only off its main thread), takes their answers, then runs what those queued. Called
+    /// whenever the workbench changes ([`Self::watch_calls`]).
+    pub fn drain(wb: &SharedVm, cx: &mut App) {
+        let calls = wb.update(cx, |w, _| w.vm.take_calls());
+        for job in calls {
+            let task = cx.background_spawn(async move { job.run() });
+            let wb = wb.clone();
+            cx.spawn(async move |cx| {
+                let (then, answer) = task.await;
+                let _ = wb.update(cx, |w, cx| {
+                    let before = w.vm.raw_table.as_ref().map(|t| t.id);
+                    w.vm.finish_call(then, answer);
+                    let after = w.vm.raw_table.as_ref().map(|t| t.id);
+                    if after.is_some() && after != before {
+                        cx.emit(WorkbenchEvent::TableOpened);
+                    }
+                    w.busy = w.vm.opening_any();
+                    cx.notify();
+                });
+                let _ = cx.update(|cx| Self::refresh_views(&wb, cx));
+            })
+            .detach();
+        }
+    }
+
+    /// Drains the queued calls every time the workbench changes.
+    pub fn watch_calls(wb: &SharedVm, cx: &mut App) {
+        cx.observe(wb, |wb, cx| {
+            if wb.read(cx).vm.has_calls() {
+                Self::drain(&wb, cx);
+            }
+        })
+        .detach();
+        Self::drain(wb, cx);
+    }
+
+    /// Opens the table at `path` off the UI thread; Data shows it when it is open (a newer opening
+    /// drops this one's answer).
     pub fn open(wb: &SharedVm, path: std::path::PathBuf, cx: &mut App) {
         let job = wb.update(cx, |w, cx| {
             w.busy = true;
             cx.notify();
             w.vm.open_job(path)
         });
-        let mine = job.progress.clone();
+        let ticket = job.ticket;
         let task = cx.background_spawn(async move { job.run() });
-        let weak = wb.downgrade();
-        // How far a large table is, in the status line
-        cx.spawn(async move |cx| {
-            loop {
-                cx.background_executor().timer(std::time::Duration::from_millis(300)).await;
-                let going = weak.update(cx, |w, cx| {
-                    let going = w.vm.is_opening(&mine);
-                    if going && w.vm.show_opening() {
-                        cx.notify();
-                    }
-                    going
-                });
-                if !going.unwrap_or(false) {
-                    return;
-                }
-            }
-        })
-        .detach();
         let wb = wb.clone();
         cx.spawn(async move |cx| {
             let opened = task.await;
             let _ = wb.update(cx, |w, cx| {
-                let ok = opened.is_ok();
-                w.vm.take_open(opened);
+                let ok = opened.is_ok() && w.vm.is_opening(ticket);
+                w.vm.take_open(ticket, opened);
                 w.busy = w.vm.opening_any();
                 if ok {
                     cx.emit(WorkbenchEvent::TableOpened);
@@ -97,11 +117,11 @@ impl Workbench {
                 cx.background_executor().timer(wait).await;
                 let Ok(check) = wb.update(cx, |w, _| w.vm.raw_check()) else { return };
                 let Some(check) = check else { continue };
-                let job = check.clone();
-                let (now, took) = cx
+                let (check, now, took) = cx
                     .background_spawn(async move {
-                        let from = std::time::Instant::now();
-                        (job.run(), from.elapsed())
+                        let from = web_time::Instant::now();
+                        let now = check.run();
+                        (check, now, from.elapsed())
                     })
                     .await;
                 // A folder of very many files is looked at less often
@@ -306,6 +326,16 @@ pub(crate) fn open_session(wb: &SharedVm, cx: &mut App) {
 
 /// File → Export figure…: where, chosen in a save dialog (the workspace by default).
 pub(crate) fn export_figure(wb: &SharedVm, cx: &mut App) {
+    // A page has no files of its own: the figure is downloaded as SVG
+    if !wb.read(cx).vm.local_files() {
+        wb.update(cx, |w, cx| {
+            if let Err(e) = w.vm.download_figure() {
+                w.vm.error = Some(e);
+            }
+            cx.notify();
+        });
+        return;
+    }
     let dir = wb.read(cx).vm.workspace.clone();
     let rx = cx.prompt_for_new_path(&dir, Some("figure.svg"));
     let wb = wb.clone();

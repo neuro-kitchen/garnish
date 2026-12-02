@@ -2,18 +2,21 @@
 //! the saved figures. Opening reads and draws off the UI thread ([`SessionJob`]).
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use garnish_core::compute::ComputeTarget;
-use garnish_core::kitchen_table::mapped::{Cache, SourceState};
+use garnish_plot::scene::Scene;
+use kitchen_client::{Caller, Runtime};
+use serde_json::{Value, json};
 
+use crate::calls::{app_call, open_table};
 use crate::session::{FigureDoc, SessionDoc};
 use crate::{AppViewModel, ExampleKind, LoadedTable, SavedFigure};
 
-/// Reading a session, its table and its figures.
+/// Reading a session, its table and its figures (the runtime opens and draws them).
 pub struct SessionJob {
     path: PathBuf,
-    target: ComputeTarget,
-    cache: Cache,
+    runtime: Arc<dyn Runtime>,
+    caller: Caller,
 }
 
 /// A session read: its table, and its figures drawn.
@@ -34,22 +37,49 @@ impl SessionJob {
         let source = doc.source.clone().ok_or("the session names no table")?;
         let mut problems = Vec::new();
         let example = ExampleKind::ALL.into_iter().find(|k| k.title() == source);
-        let table = match example {
-            Some(k) => LoadedTable::from_table(source, None, true, k.build_table().ok_or("the example has no table")?),
+        let rt = self.runtime.as_ref();
+        let (opened, path) = match example {
+            Some(k) => (k.path(), None),
             None => {
                 let path = self.path.parent().unwrap_or(Path::new("")).join(&source);
-                problems.extend(doc.source_changed(&path));
-                let state = SourceState::of(&path);
-                let read = garnish_io::open_table(&path, &self.cache, &Default::default()).map_err(|e| e.to_string())?;
-                let name = path.file_name().map_or(source, |n| n.to_string_lossy().into_owned());
-                LoadedTable::from_table(name, Some(path), false, read).read_at(state)
+                (path.display().to_string(), Some(path))
             }
         };
+        if let (Some(saved), Some(p)) = (&doc.source_state, &path) {
+            let now = app_call(rt, &self.caller, "garnish.source.state", json!({ "path": opened })).unwrap_or(Value::Null);
+            if &now != saved {
+                problems.push(format!("{} changed since the session was saved: its results may differ", p.display()));
+            }
+        }
+        let raw = open_table(rt, &self.caller, &opened, Value::Null)?;
+        let table = LoadedTable::from_info(&raw, &opened, path, example.is_some());
         // As Explore curates: a step that fails is shown there, the rest run
-        let curated = garnish_core::apply_curation(&table.table, &doc.curation).table;
+        let curated = open_table(rt, &self.caller, &opened, serde_json::to_value(&doc.curation).unwrap_or_default())?;
         let mut figures = Vec::new();
         for f in &doc.figures {
-            match draw(f, &curated, self.target) {
+            let drawn = || -> Result<SavedFigure, String> {
+                let table = match &f.view {
+                    Some(v) => {
+                        let vt = app_call(rt, &self.caller, "garnish.view.table", json!({ "table": curated.id, "view": v }))?;
+                        vt["id"].as_str().ok_or("the view's table was not made")?.to_string()
+                    }
+                    None => curated.id.clone(),
+                };
+                let out = app_call(rt, &self.caller, "garnish.figure.scene", json!({ "table": table, "drawing": f.drawing }))?;
+                let scene: Scene = serde_json::from_value(out["scene"].clone()).map_err(|e| e.to_string())?;
+                Ok(SavedFigure {
+                    id: f.id,
+                    title: f.title.clone(),
+                    subtitle: f.subtitle.clone(),
+                    theme: f.drawing.theme(),
+                    drawing: f.drawing.clone(),
+                    table,
+                    scene,
+                    view_id: f.view.as_ref().map(|v| v.id),
+                    view: f.view.clone(),
+                })
+            };
+            match drawn() {
                 Ok(f) => figures.push(f),
                 Err(e) => problems.push(format!("{}: {e}", f.title)),
             }
@@ -58,27 +88,11 @@ impl SessionJob {
     }
 }
 
-fn draw(f: &FigureDoc, table: &garnish_core::Table, target: ComputeTarget) -> Result<SavedFigure, String> {
-    let table = f.table(table, target)?;
-    let scene = f.drawing.scene(&table).map_err(|e| e.to_string())?;
-    Ok(SavedFigure {
-        id: f.id,
-        title: f.title.clone(),
-        subtitle: f.subtitle.clone(),
-        theme: f.drawing.theme(),
-        drawing: f.drawing.clone(),
-        table,
-        scene,
-        view_id: f.view.as_ref().map(|v| v.id),
-        view: f.view.clone(),
-    })
-}
-
 impl AppViewModel {
     /// The session as it is now, Explore's steps and the saved figures in it.
     pub fn session_doc(&self) -> SessionDoc {
         let mut doc = self.session.clone();
-        doc.source_state = self.raw_table.as_ref().and_then(|t| t.source);
+        doc.source_state = self.raw_table.as_ref().map(|t| t.source.clone()).filter(|s| !s.is_null());
         doc.curation = self.curation_steps.clone();
         doc.figures = self
             .figures
@@ -113,7 +127,7 @@ impl AppViewModel {
     /// The job that opens the session at `path` (the view runs it, then [`Self::take_session`]).
     pub fn session_job(&mut self, path: PathBuf) -> SessionJob {
         self.status = format!("Opening {}…", path.display());
-        SessionJob { path, target: self.usable_target(), cache: garnish_io::variables(&self.workspace) }
+        SessionJob { path, runtime: self.runtime.clone(), caller: self.caller.clone() }
     }
 
     /// Takes an opened session in place of the one open (or why it did not open: nothing changes).

@@ -2,6 +2,10 @@
 
 use std::path::Path;
 
+use garnish_plot::scene::Scene;
+use serde_json::json;
+
+use crate::calls::Then;
 use garnish_plot::builder::{aes, figure, geom_bar, geom_boxplot, geom_line, geom_point, geom_violin, jitter};
 use garnish_plot::{Drawing, ThemeName};
 
@@ -18,24 +22,29 @@ impl AppViewModel {
         self.active_theme = theme;
         self.rebuild_figure();
         self.status = format!("Figure theme set to {theme:?}");
-        for fig in &mut self.figures {
-            let mut drawing = fig.drawing.clone();
-            drawing.set_theme(theme);
-            match drawing.scene(&fig.table) {
-                Ok(scene) => {
-                    fig.drawing = drawing;
-                    fig.theme = theme;
-                    fig.scene = scene;
-                }
-                Err(e) => self.error = Some(format!("{}: {e}", fig.title)),
-            }
+        let redraw: Vec<(usize, String, garnish_plot::Drawing)> = self
+            .figures
+            .iter()
+            .map(|f| {
+                let mut d = f.drawing.clone();
+                d.set_theme(theme);
+                (f.id, f.table.clone(), d)
+            })
+            .collect();
+        for (figure, table, drawing) in redraw {
+            let body = json!({ "table": table, "drawing": drawing });
+            self.call_app("garnish.figure.scene", body, Then::Redrawn { figure, theme, drawing });
         }
     }
 
+    /// The quick plot of the chosen measure by the chosen groups, and its checks: asked of the
+    /// runtime (its scene and checks come back off the UI thread).
     pub fn rebuild_figure(&mut self) {
+        self.quick_stamp += 1;
         let Some(loaded) = &self.active_table else {
             self.active_figure = None;
             self.active_scene = None;
+            self.data_checks.clear();
             return;
         };
         let Some(y_col) = self.selected_value_col.as_deref() else {
@@ -58,42 +67,51 @@ impl AppViewModel {
         };
         let fig = base
             .title(&loaded.name)
-            .x_label(&loaded.table.axis_label(x_col))
-            .y_label(&loaded.table.axis_label(y_col))
+            .x_label(&loaded.axis_label(x_col))
+            .y_label(&loaded.axis_label(y_col))
             .theme(self.active_theme)
             .size(680.0, 440.0);
+        let stamp = self.quick_stamp;
+        let handle = loaded.handle.clone();
+        let by = self.selected_group_col.clone();
+        self.active_figure = Some(fig.clone());
+        let checks = json!({ "table": handle, "y": y_col, "by": by });
+        let scene = json!({ "table": handle, "drawing": Drawing::Figure(fig) });
+        self.call_app("garnish.figure.scene", scene, Then::QuickScene { stamp });
+        self.call_app("garnish.checks", checks, Then::Checks { stamp });
+    }
 
-        if let Ok(built) = garnish_plot::build(&fig, &loaded.table) {
-            let scene = garnish_plot::layout::layout(&built, &fig);
-            self.active_figure = Some(fig.clone());
-            self.active_scene = Some(scene.clone());
-            // Keep the first figure auto-generated when the gallery is empty
-            if self.figures.is_empty() {
-                let id = self.next_figure_id;
-                self.next_figure_id += 1;
-                self.figures.push(SavedFigure {
-                    id,
-                    title: format!("{} ({})", loaded.name, self.plot_kind.label()),
-                    subtitle: format!("{y_col} by {x_col} · {:?}", self.active_theme),
-                            theme: self.active_theme,
-                    drawing: Drawing::Figure(fig),
-                    table: loaded.table.clone(),
-                    scene,
-                    view_id: None,
-                    view: None,
-                });
-                self.pinned_figures.push(id);
-            }
+    /// Takes the quick plot's scene; the first figure of an empty gallery is made from it.
+    pub(crate) fn take_quick_scene(&mut self, scene: Scene) {
+        self.active_scene = Some(scene.clone());
+        let Some((name, handle)) = self.active_table.as_ref().map(|t| (t.name.clone(), t.handle.clone())) else { return };
+        let Some(fig) = self.active_figure.clone() else { return };
+        if self.figures.is_empty() {
+            let y_col = self.selected_value_col.clone().unwrap_or_default();
+            let x_col = self.selected_group_col.clone().unwrap_or_else(|| y_col.clone());
+            let id = self.next_figure_id;
+            self.next_figure_id += 1;
+            self.figures.push(SavedFigure {
+                id,
+                title: format!("{name} ({})", self.plot_kind.label()),
+                subtitle: format!("{y_col} by {x_col} · {:?}", self.active_theme),
+                theme: self.active_theme,
+                drawing: Drawing::Figure(fig),
+                table: handle,
+                scene,
+                view_id: None,
+                view: None,
+            });
+            self.pinned_figures.push(id);
         }
     }
 
     /// Generates a new figure snapshot from the active table/settings and adds it to the Figures
     /// gallery and visualization container.
     pub fn add_generated_figure(&mut self) {
-        let Some((loaded_name, table)) = self.active_table.as_ref().map(|t| (t.name.clone(), t.table.clone())) else {
+        let Some((loaded_name, table)) = self.active_table.as_ref().map(|t| (t.name.clone(), t.handle.clone())) else {
             return;
         };
-        self.rebuild_figure();
         let (Some(fig), Some(scene)) = (self.active_figure.clone(), self.active_scene.clone()) else {
             return;
         };
@@ -127,20 +145,31 @@ impl AppViewModel {
         }
     }
 
-    /// Writes the shown figure (the quick plot when none is shown) to `path`: .svg, .pdf or .png.
+    /// The shown figure (the quick plot when none is shown): its table and drawing.
+    fn shown_drawing(&self) -> Result<(String, Drawing), String> {
+        if let Some(fig) = self.shown_figure.and_then(|id| self.figures.iter().find(|f| f.id == id)) {
+            return Ok((fig.table.clone(), fig.drawing.clone()));
+        }
+        let loaded = self.active_table.as_ref().ok_or("No table open to export")?;
+        let fig = self.active_figure.as_ref().ok_or("No figure to export")?;
+        Ok((loaded.handle.clone(), Drawing::Figure(fig.clone())))
+    }
+
+    /// Writes the shown figure to `path` (.svg, .pdf or .png), by the runtime; never over raw.
     pub fn export_figure(&mut self, path: &Path) -> Result<(), String> {
         self.protect_raw(path)?;
-        let shown = self.shown_figure.and_then(|id| self.figures.iter().find(|f| f.id == id));
-        let svg = if let Some(fig) = shown {
-            fig.drawing.svg(&fig.table)
-        } else {
-            let loaded = self.active_table.as_ref().ok_or("No table open to export")?;
-            let fig = self.active_figure.as_ref().ok_or("No figure to export")?;
-            garnish_plot::render_svg(fig, &loaded.table)
-        }
-        .map_err(|e| e.to_string())?;
-        garnish_plot::export::write(&svg, path).map_err(|e| e.to_string())?;
-        self.status = format!("Exported {}", path.display());
+        let (table, drawing) = self.shown_drawing()?;
+        let raw = self.raw_table.as_ref().and_then(|t| t.path.as_ref()).map(|p| p.display().to_string());
+        let body = json!({ "table": table, "drawing": drawing, "path": path.display().to_string(), "raw": raw });
+        self.call_app("garnish.figure.save", body, Then::Saved { what: "Exported".into() });
+        self.status = format!("Exporting {}…", path.display());
+        Ok(())
+    }
+
+    /// Downloads the shown figure as SVG (a browser page: it has no files of its own).
+    pub fn download_figure(&mut self) -> Result<(), String> {
+        let (table, drawing) = self.shown_drawing()?;
+        self.call_app("garnish.figure.svg", json!({ "table": table, "drawing": drawing }), Then::Download { name: "figure.svg".into() });
         Ok(())
     }
 

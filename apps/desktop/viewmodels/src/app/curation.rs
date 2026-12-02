@@ -2,7 +2,11 @@
 
 use garnish_core::{Role, CurationOpKind, CurationStep};
 
-use crate::{LoadedTable, AppViewModel};
+use kitchen_client::Request;
+use serde_json::json;
+
+use crate::AppViewModel;
+use crate::calls::{Opened, Then};
 
 impl AppViewModel {
     /// Whether any non-destructive curation step is currently enabled.
@@ -53,42 +57,31 @@ impl AppViewModel {
         self.recompute_curated_table();
     }
 
-    /// Re-runs the non-destructive curation steps on `raw_table` and updates `active_table`.
+    /// Opens the raw table again with Explore's steps in the runtime (a new table there; raw is
+    /// never changed); the active table becomes it when the runtime answers.
     pub fn recompute_curated_table(&mut self) {
-        let Some(raw) = self.raw_table.clone() else { return };
-        let out = garnish_core::apply_curation(&raw.table, &self.curation_steps);
-        self.curation_reports = out.reports;
-        self.derived_columns = out.derived_columns;
-        let curated = LoadedTable::from_table(raw.name.clone(), raw.path.clone(), raw.is_example, out.table).read_at(raw.source);
-        let ex = self.active_example;
-        let active_count = self.curation_steps.iter().filter(|s| s.enabled).count();
-        self.status = if active_count == 0 {
-            format!("{} ({} rows · raw source)", curated.name, curated.preview.total_rows)
-        } else {
-            format!(
-                "{}: {} → {} rows ({} active step{})",
-                curated.name,
-                raw.preview.total_rows,
-                curated.preview.total_rows,
-                active_count,
-                if active_count == 1 { "" } else { "s" }
-            )
-        };
-        self.apply_active_table(curated, ex);
+        let Some(raw) = self.raw_table.as_ref() else { return };
+        self.curation_generation += 1;
+        let generation = self.curation_generation;
+        let steps = serde_json::to_value(&self.curation_steps).unwrap_or_default();
+        let opened = raw.opened.clone();
+        self.status = format!("{}: running the steps…", raw.name);
+        self.call(Request::TableOpen { path: opened.clone(), steps }, Then::Open { opened, what: Opened::Curated { generation } });
     }
 
+    /// The next role of column `col_name` (Measure → Group → Id → Other), shown at once and kept
+    /// by the runtime (in the open tables and their raw one).
     pub fn cycle_column_role(&mut self, col_name: &str) {
-        if let Some(loaded) = &mut self.active_table {
-            let mut meta = loaded.table.meta(col_name);
-            meta.role = match meta.role {
-                Role::Measure => Role::Group,
-                Role::Group => Role::Id,
-                Role::Id => Role::Other,
-                Role::Other => Role::Measure,
-            };
-            let _ = loaded.table.set_meta(col_name, meta);
-            loaded.refresh_columns();
-        }
+        let Some(loaded) = &mut self.active_table else { return };
+        let Some(c) = loaded.columns.iter_mut().find(|c| c.name == col_name) else { return };
+        c.role = match c.role {
+            Role::Measure => Role::Group,
+            Role::Group => Role::Id,
+            Role::Id => Role::Other,
+            Role::Other => Role::Measure,
+        };
+        let body = json!({ "table": loaded.handle, "column": col_name, "role": c.role });
+        self.call_app("garnish.table.role", body, Then::Role);
     }
 
     pub fn set_value_col(&mut self, col: String) {

@@ -21,3 +21,5 @@ serde_json.workspace = true
 # A computer: tables from the disk, mapped when large
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 garnish-io.workspace = true
+# Figures saved as PDF and PNG (a page downloads SVG)
+garnish-plot = { workspace = true, features = ["pdf", "png"] }

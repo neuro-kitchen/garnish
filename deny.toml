@@ -68,5 +68,6 @@ unknown-git = "deny"
 allow-git = [
     "https://github.com/neuro-kitchen/kitchen",
     "https://github.com/neuro-kitchen/kitchen-compute",
+    "https://github.com/neuro-kitchen/kitchen-math",
 ]
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]

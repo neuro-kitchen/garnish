@@ -25,8 +25,7 @@ pub use workspace::RawCheck;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use garnish_core::kitchen_table::mapped::{Progress, SourceState};
-use garnish_core::{CurationStep, CurationStepReport, Table};
+use garnish_core::{CurationStep, CurationStepReport};
 use garnish_plot::scene::Scene;
 use garnish_plot::{Drawing, Figure, ThemeName};
 use kitchen_client::{Caller, Runtime, SourceEntry};
@@ -69,8 +68,8 @@ pub struct SavedFigure {
     pub theme: ThemeName,
     /// Its plot: a figure of the grammar or a gallery chart.
     pub drawing: Drawing,
-    /// The table it draws (its view's step columns included), so it redraws on its own.
-    pub table: Table,
+    /// The runtime's table it draws (its view's step columns included), so it redraws on its own.
+    pub table: String,
     pub scene: Scene,
     /// The Statistics view it was made from (its summary is that view's result).
     pub view_id: Option<usize>,
@@ -122,10 +121,20 @@ pub struct AppViewModel {
     pub selected_stat_view: usize,
     /// Tables code handed over in the Console, and those they replaced.
     pub console_made: Vec<LoadedTable>,
-    /// The table being opened.
-    pub(crate) opening: Option<Progress>,
-    /// The change of the raw file already told.
-    pub(crate) raw_changed: Option<(u64, Option<SourceState>)>,
+    /// The table being opened (its ticket: a later one replaces it).
+    pub(crate) opening: Option<u64>,
+    /// The change of the raw file already told (the file's state then, as JSON).
+    pub(crate) raw_changed: Option<(u64, serde_json::Value)>,
+    /// Calls to the runtime the views run off the UI thread (`calls.rs`).
+    pub(crate) calls: Vec<crate::calls::CallJob>,
+    /// Values a filter starts with, by column of the active table.
+    pub(crate) samples: std::collections::HashMap<String, Vec<String>>,
+    /// Changes with the quick plot's settings: its scene and checks drawn for an older one go.
+    pub(crate) quick_stamp: u64,
+    /// The checks of the chosen measure and groups, as the runtime last answered.
+    pub(crate) data_checks: Vec<garnish_operations::guide::DataCheckItem>,
+    /// Changes with Explore's steps: a curated table opened for older steps goes.
+    pub(crate) curation_generation: u64,
     /// The pipeline's Figure node being edited.
     pub(crate) pipeline_figure: Option<PipelineFigure>,
     /// The selected Statistics view (by id).
@@ -197,6 +206,11 @@ impl AppViewModel {
             console_made: Vec::new(),
             opening: None,
             raw_changed: None,
+            calls: Vec::new(),
+            samples: Default::default(),
+            quick_stamp: 0,
+            data_checks: Vec::new(),
+            curation_generation: 0,
             pipeline_figure: None,
             selected_view_id: 0,
             selected_analysis_id: 0,

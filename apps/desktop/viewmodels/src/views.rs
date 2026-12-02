@@ -14,17 +14,18 @@ use std::collections::{BTreeMap, HashMap};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use garnish_core::Table;
 use garnish_core::compute::ComputeTarget;
 use garnish_model::PortType;
 use garnish_plot::scene::Scene;
+use garnish_service::{DrawRequest, Drawn};
 use kitchen_client::{Caller, Runtime, Source, Target};
 use kitchen_contract::{Endpoint, Format, Node, ParamValue, Pipeline, RunRecord, RunStatus};
+use serde_json::json;
 
-use garnish_operations::guide::{DataCheckItem, compute_data_checks};
+use garnish_operations::guide::DataCheckItem;
 use garnish_session::ViewDoc;
-use garnish_session::draw::view_table;
-use crate::{AnalysisEntry, AppViewModel, TableGrid};
+use crate::calls::{Then, app_call};
+use crate::{AnalysisEntry, AppViewModel};
 
 /// What a view shows.
 #[derive(Debug, Clone, Default)]
@@ -37,50 +38,30 @@ pub struct ViewOutput {
     pub error: Option<String>,
     /// Every column it can map: the table's, and those its steps add.
     pub columns: Vec<(String, bool)>,
+    /// The tests that fit its question, best first, then the rest of their groups: (op, title,
+    /// fits).
+    pub tests: Vec<(String, String, bool)>,
 }
 
-/// The work that draws one view.
+/// The work that draws one view: the runtime draws it (`garnish.view.draw`) over its open table.
 pub struct ViewJob {
     pub id: usize,
     pub stamp: u64,
-    table: Table,
-    view: ViewDoc,
-    dark: bool,
-    palette: Vec<String>,
-    /// A Figure node's theme.
-    theme: Option<garnish_plot::ThemeName>,
-    target: ComputeTarget,
+    runtime: Arc<dyn Runtime>,
+    caller: Caller,
+    ask: DrawRequest,
 }
 
 impl ViewJob {
-    /// Draws the view (blocking): its steps, its plot, its checks.
+    /// Draws the view (blocking): its steps, its plot, its checks, the tests that fit.
     pub fn run(self) -> (usize, u64, ViewOutput) {
-        let mut out = ViewOutput::default();
-        let t = match view_table(&self.table, &self.view, self.target) {
-            Ok(t) => t,
-            Err(e) => {
-                out.error = Some(format!("A step failed: {e}"));
-                self.table.clone()
-            }
+        let body = serde_json::to_value(&self.ask).unwrap_or_default();
+        let out = match app_call(self.runtime.as_ref(), &self.caller, "garnish.view.draw", body)
+            .and_then(|b| serde_json::from_value::<Drawn>(b).map_err(|e| e.to_string()))
+        {
+            Ok(d) => ViewOutput { scene: d.scene, checks: d.checks, error: d.error, columns: d.columns, tests: d.tests },
+            Err(e) => ViewOutput { error: Some(e), ..Default::default() },
         };
-        out.columns = t.names().into_iter().map(|n| {
-            let num = t.is_numeric(&n);
-            (n, num)
-        }).collect();
-        match self.view.drawing(&t, self.dark, &self.palette).and_then(|mut d| {
-            if let Some(theme) = self.theme {
-                d.set_theme(theme);
-            }
-            d.scene(&t).map_err(|e| e.to_string())
-        }) {
-            Ok(scene) => out.scene = Some(scene),
-            Err(e) => out.error = out.error.or(Some(e)),
-        }
-        // The checks of the view's question: per group, or of the one measure
-        if let Some(y) = self.view.y.as_deref().filter(|y| t.is_numeric(y)) {
-            let by = if self.view.kind.uses_groups() { self.view.groups.as_deref() } else { None };
-            out.checks = compute_data_checks(&t, y, by);
-        }
         (self.id, self.stamp, out)
     }
 }
@@ -90,10 +71,9 @@ pub struct ViewTestJob {
     pub id: usize,
     runtime: Arc<dyn Runtime>,
     caller: Caller,
-    table: Table,
+    /// The runtime's table the view draws.
+    table: String,
     view: ViewDoc,
-    target: ComputeTarget,
-    dir: std::path::PathBuf,
 }
 
 impl ViewTestJob {
@@ -101,11 +81,11 @@ impl ViewTestJob {
     pub fn run(self) -> (usize, Result<AnalysisEntry, String>, Option<RunRecord>) {
         let id = self.id;
         let go = || -> Result<(AnalysisEntry, RunRecord), String> {
-            let t = view_table(&self.table, &self.view, self.target)?;
-            // The view's table as a file the runtime reads
-            std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-            let path = self.dir.join(format!("view_{}.parquet", self.view.id));
-            garnish_io::write_table(&t, &path).map_err(|e| format!("{}: {e}", path.display()))?;
+            // The view's table (its steps done), kept by the runtime, as a file a run reads
+            let vt = app_call(self.runtime.as_ref(), &self.caller, "garnish.view.table", json!({ "table": self.table, "view": self.view }))?;
+            let vt = vt["id"].as_str().ok_or("the view's table was not made")?.to_string();
+            let written = app_call(self.runtime.as_ref(), &self.caller, "garnish.table.write", json!({ "table": vt, "path": format!(".garnish/tables/view_{}.parquet", self.view.id) }))?;
+            let path = std::path::PathBuf::from(written["path"].as_str().ok_or("the view's table was not written")?);
             let mut node = Node::new(self.view.test_id.clone());
             for (k, v) in self.view.step_params.get(&self.view.test_id).cloned().unwrap_or_default() {
                 node = node.with(k, v);
@@ -135,13 +115,12 @@ impl ViewTestJob {
                 return Err(why.clone());
             }
             let rid = record.outputs.get("test").ok_or("the test gave no result")?;
-            let bytes = self.runtime.read(&self.caller, rid).map_err(|e| e.to_string())?;
-            let table = crate::jobs::parquet_table(&bytes)?;
+            let kept = crate::jobs::kept_result(self.runtime.as_ref(), &self.caller, "test", rid)?;
             let entry = AnalysisEntry {
                 title: format!("{} · {}", spec.spec.title, self.view.title()),
                 table_name: self.view.title(),
-                headline: crate::jobs::table_line(&table),
-                grid: Some(TableGrid::from_table(&table, 50)),
+                headline: kept.line,
+                grid: Some(kept.grid),
             };
             Ok((entry, record))
         };
@@ -161,35 +140,20 @@ impl AppViewModel {
     }
 
     /// A figure for Figures from view `id`: its plot with the publication theme, its style kept,
-    /// linked to the view (its summary is the view's result).
+    /// linked to the view (its summary is the view's result). The runtime makes it; it is added
+    /// when it answers.
     pub fn view_figure_for_paper(&mut self, id: usize) -> Result<(), String> {
         let view = self.session.views.iter().find(|v| v.id == id).cloned().ok_or("no such view")?;
         let loaded = self.active_table.as_ref().ok_or("no table open")?;
-        let t = view_table(&loaded.table, &view, self.usable_target())?;
+        let (handle, name) = (loaded.handle.clone(), loaded.name.clone());
         let palette = self.active_palette().colors.clone();
         let mut view = view;
         self.active_palette().apply_background(&mut view.style);
-        let mut drawing = view.drawing(&t, false, &palette)?;
-        drawing.set_theme(self.active_theme);
-        drawing.set_size(680.0, 440.0);
-        let scene = drawing.scene(&t).map_err(|e| e.to_string())?;
-        let subtitle = format!("{} · {}", view.steps_label(), loaded.name);
-        let fid = self.next_figure_id_bump();
-        self.figures.push(crate::SavedFigure {
-            id: fid,
-            title: view.title(),
-            subtitle,
-            theme: self.active_theme,
-            drawing,
-            table: t,
-            scene,
-            view_id: Some(id),
-            view: Some(view.clone()),
-        });
-        if !self.pinned_figures.contains(&fid) {
-            self.pinned_figures.push(fid);
-        }
-        self.status = format!("Figure {fid} made from {}", view.title());
+        let ask = garnish_service::FigureRequest { table: handle, view: view.clone(), palette, theme: self.active_theme, size: (680.0, 440.0) };
+        let subtitle = format!("{} · {name}", view.steps_label());
+        let title = view.title();
+        self.status = format!("Making a figure of {title}…");
+        self.call_app("garnish.view.figure", serde_json::to_value(&ask).unwrap_or_default(), Then::ViewFigure { view: id, title, subtitle, doc: view });
         Ok(())
     }
 
@@ -207,8 +171,7 @@ impl AppViewModel {
     /// pending so they are not started twice.
     pub fn stale_view_jobs(&mut self, dark: bool) -> Vec<ViewJob> {
         let Some(loaded) = self.active_table.as_ref() else { return Vec::new() };
-        let table = loaded.table.clone();
-        let target = self.usable_target();
+        let table = loaded.handle.clone();
         let mut jobs = Vec::new();
         let figure = self.pipeline_figure.clone();
         for mut view in self.session.views.iter().cloned().chain(figure.iter().map(|f| f.view.clone())).collect::<Vec<_>>() {
@@ -222,7 +185,8 @@ impl AppViewModel {
                 continue;
             }
             self.view_pending.insert(view.id, stamp);
-            jobs.push(ViewJob { id: view.id, stamp, table: own.unwrap_or_else(|| table.clone()), view, dark, palette: pal.colors.clone(), theme, target });
+            let ask = DrawRequest { table: own.unwrap_or_else(|| table.clone()), view, dark, palette: pal.colors.clone(), theme };
+            jobs.push(ViewJob { id: ask.view.id, stamp, runtime: self.runtime.clone(), caller: self.caller.clone(), ask });
         }
         jobs
     }
@@ -254,17 +218,9 @@ impl AppViewModel {
         if view.test_id.is_empty() {
             return Err("Choose a test for this view first.".into());
         }
-        let loaded = self.active_table.as_ref().ok_or("Open a table first.")?;
+        let table = self.active_table.as_ref().map(|t| t.handle.clone()).ok_or("Open a table first.")?;
         self.status = format!("Running {}…", view.steps_label());
-        Ok(ViewTestJob {
-            id,
-            runtime: self.runtime.clone(),
-            caller: self.caller.clone(),
-            table: loaded.table.clone(),
-            view,
-            target: self.usable_target(),
-            dir: self.workspace.join(".garnish").join("tables"),
-        })
+        Ok(ViewTestJob { id, runtime: self.runtime.clone(), caller: self.caller.clone(), table, view })
     }
 
     /// Takes a view's test result: kept on the view, recorded, and listed in Analyses.
@@ -324,18 +280,18 @@ impl AppViewModel {
     }
 
     /// The ops that fit the selected view's question, best first, then every op of the same
-    /// groups (Tests, Models): the test list of the view.
+    /// groups (Tests, Models): the test list of the view, as the runtime worked it out when it
+    /// drew the view (its data assessed there). Before that, the guide's picks from the columns.
     pub fn view_test_options(&self, view: &ViewDoc) -> Vec<(String, String, bool)> {
         use garnish_operations::guide::{Mapping, Var, suggest};
+        if let Some(o) = self.view_output(view.id).filter(|o| !o.tests.is_empty()) {
+            return o.tests.clone();
+        }
         let cols = self.view_output(view.id).map(|o| o.columns.clone()).unwrap_or_default();
         let var = |name: &Option<String>| -> Option<Var> {
             let n = name.clone()?;
             let numeric = cols.iter().find(|c| c.0 == n).map(|c| c.1).unwrap_or(false);
-            let levels = if numeric {
-                0
-            } else {
-                self.active_table.as_ref().and_then(|t| t.table.labels(&n).ok()).map(|l| l.into_iter().collect::<std::collections::BTreeSet<_>>().len()).unwrap_or(0)
-            };
+            let levels = if numeric { 0 } else { self.active_table.as_ref().map(|t| t.levels(&n)).unwrap_or(0) };
             Some(Var { name: n, numeric, levels })
         };
         let m = Mapping {
@@ -344,13 +300,7 @@ impl AppViewModel {
             pair_by: view.pair_by.clone(),
             ..Default::default()
         };
-        let a = self
-            .active_table
-            .as_ref()
-            .zip(view.y.as_deref())
-            .map(|(t, y)| garnish_operations::guide::assess(&t.table, y, &view.groups.as_deref().into_iter().collect::<Vec<_>>()))
-            .unwrap_or_default();
-        let picks = suggest(&m, &a);
+        let picks = suggest(&m, &Default::default());
         let defs = garnish_operations::defs();
         let title = |id: &str| defs.iter().find(|d| d.spec.id == id).map(|d| d.spec.title.clone()).unwrap_or_else(|| id.into());
         let mut out: Vec<(String, String, bool)> = picks.iter().map(|s| (s.op.to_string(), title(s.op), true)).collect();

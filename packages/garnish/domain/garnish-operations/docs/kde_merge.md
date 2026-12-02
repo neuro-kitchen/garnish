@@ -11,4 +11,4 @@
 3. Small clusters join their nearest.
 
 ## Reference
-garnish-cluster (after Hartigan's dip test).
+kitchen-math (after Hartigan's dip test).

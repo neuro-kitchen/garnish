@@ -65,9 +65,9 @@ mod worker {
             garnish_io::from_bytes(path, &bytes).map_err(|e| format!("{path}: {e}"))
         }
 
-        fn write(&self, table: &Table, path: &str) -> Result<(), String> {
+        fn write(&self, table: &Table, path: &str) -> Result<String, String> {
             self.written.lock().unwrap_or_else(|e| e.into_inner()).insert(path.into(), table.clone());
-            Ok(())
+            Ok(path.into())
         }
 
         fn save(&self, table: &Table, path: &str, raw: Option<&str>) -> Result<(), String> {
@@ -77,7 +77,7 @@ mod worker {
             if taken {
                 return Err(format!("{path} is there: choose another name (raw is never written)"));
             }
-            self.write(table, path)
+            self.write(table, path).map(|_| ())
         }
     }
 
@@ -127,7 +127,7 @@ mod worker {
             let names: Vec<String> = self.files.picked.lock().unwrap_or_else(|e| e.into_inner()).keys().cloned().collect();
             let runtime = Answers { service: &self.service, files: &names };
             let bytes = kitchen_web::worker::answer(&runtime, &request);
-            js_sys::Promise::resolve(&js_sys::Uint8Array::from(bytes.as_slice()).into())
+            js_sys::Promise::resolve(&JsValue::from(js_sys::Uint8Array::from(bytes.as_slice())))
         }
     }
 

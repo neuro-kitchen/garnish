@@ -5,25 +5,34 @@
 //!   run of the app uses the same files; the least recently used go when the folder is over its limit.
 //! - `.garnish/workspace.json`: the list, as saved data.
 //! - `.garnish/made`: the tables code handed over, there again when the app starts.
+//!
+//! The desktop's only (a page has no Console): the screens hold handles, so the Console reads a
+//! table itself when code first uses it, from the same mapped columns the runtime reads (the
+//! same `.garnish/variables` cache: no copy), with Explore's steps done.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
-use garnish_core::Table;
+use garnish_core::{CurationStep, Table};
 use garnish_core::kitchen_table::mapped::{self, Cache, SourceState};
 use kitchen_scripts::{ColumnFile, Sent, Variable, Variables};
 use serde::Serialize;
 
+use crate::calls::Opened;
 use crate::{AppViewModel, LoadedTable};
 
 struct Entry {
     variable: Variable,
     id: u64,
-    table: Table,
+    /// What the runtime opened (`example:iris`, or a path) and the steps done to it.
+    opened: String,
+    steps: Vec<CurationStep>,
+    /// The table, read when code first uses it.
+    table: OnceLock<Result<Table, String>>,
     /// Its columns' folder.
     folder: PathBuf,
     /// The folder a large file's columns are mapped from (no steps done).
-    opened: Option<PathBuf>,
+    mapped: Option<PathBuf>,
     source: Option<PathBuf>,
     state: Option<SourceState>,
 }
@@ -66,8 +75,22 @@ struct SavedColumn {
 impl Entry {
     /// The column mapped by the app, when code can read it as it is: one file for both.
     fn shared(&self, at: usize) -> Option<mapped::ColumnFile> {
-        let path = column_path(self.opened.as_ref()?, at);
+        let path = column_path(self.mapped.as_ref()?, at);
         path.is_file().then(|| mapped::ColumnFile::of(&path).ok()).flatten()
+    }
+
+    /// The table (read the first time: mapped when large, Explore's steps done).
+    fn table(&self, cache: &Cache) -> Result<&Table, String> {
+        self.table
+            .get_or_init(|| {
+                let raw = match self.opened.strip_prefix(garnish_service::EXAMPLE) {
+                    Some(name) => garnish_service::examples::example(name).ok_or_else(|| format!("no example {name}"))?,
+                    None => garnish_io::open_table(Path::new(&self.opened), cache, &Default::default()).map_err(|e| e.to_string())?,
+                };
+                Ok(if self.steps.iter().any(|s| s.enabled) { garnish_core::apply_curation(&raw, &self.steps).table } else { raw })
+            })
+            .as_ref()
+            .map_err(|e| e.clone())
     }
 }
 
@@ -82,13 +105,14 @@ impl Variables for ConsoleTables {
 
     fn column(&self, variable: &str, column: &str) -> Result<ColumnFile, String> {
         let t = self.tables.iter().find(|t| t.variable.name == variable).ok_or_else(|| format!("no table {variable}"))?;
-        let at = t.table.names().iter().position(|c| c == column).ok_or_else(|| format!("{variable} has no column {column}"))?;
+        let at = t.variable.columns.iter().position(|c| c.0 == column).ok_or_else(|| format!("{variable} has no column {column}"))?;
         if let Some(f) = t.shared(at) {
             return Ok(ColumnFile { file: f.file, values: f.values, offsets: f.offsets });
         }
+        let table = t.table(&self.cache)?;
         // A large Parquet file's column gets its file when first used: the one for both
-        if t.opened.is_some() && t.table.in_batches() {
-            t.table.column(column).map_err(|e| e.to_string())?;
+        if t.mapped.is_some() && table.in_batches() {
+            table.column(column).map_err(|e| e.to_string())?;
             if let Some(f) = t.shared(at) {
                 return Ok(ColumnFile { file: f.file, values: f.values, offsets: f.offsets });
             }
@@ -97,11 +121,11 @@ impl Variables for ConsoleTables {
         std::fs::create_dir_all(&t.folder).map_err(|e| format!("{}: {e}", t.folder.display()))?;
         let path = column_path(&t.folder, at);
         let new = !path.is_file();
-        let f = t.table.column_file(column, &path).map_err(|e| e.to_string())?;
+        let f = table.column_file(column, &path).map_err(|e| e.to_string())?;
         if new {
             self.cache.touch(&t.folder);
             // The open tables' stay
-            self.cache.prune(&self.tables.iter().flat_map(|t| std::iter::once(t.folder.clone()).chain(t.opened.clone())).collect::<Vec<_>>());
+            self.cache.prune(&self.tables.iter().flat_map(|t| std::iter::once(t.folder.clone()).chain(t.mapped.clone())).collect::<Vec<_>>());
             self.save();
         }
         Ok(ColumnFile { file: f.file, values: f.values, offsets: f.offsets })
@@ -127,8 +151,11 @@ impl ConsoleTables {
                     .enumerate()
                     .map(|(i, (name, number))| {
                         let path = column_path(&t.folder, i);
-                        // Only where a file is: nothing is written for the list
-                        let written = || path.is_file().then(|| t.table.column_file(name, &path).ok()).flatten();
+                        // Only where a file is, of a table code read: nothing is read or written for the list
+                        let written = || {
+                            let table = t.table.get().and_then(|r| r.as_ref().ok())?;
+                            path.is_file().then(|| table.column_file(name, &path).ok()).flatten()
+                        };
                         let file = t.shared(i).or_else(written);
                         SavedColumn { name: name.clone(), kind: if *number { "number" } else { "text" }, file }
                     })
@@ -163,22 +190,24 @@ impl AppViewModel {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
             format!("{}-{now}", std::process::id())
         });
-        let steps: Vec<_> = self.curation_steps.iter().filter(|s| s.enabled).map(|s| &s.kind).collect();
-        let steps = if steps.is_empty() { String::new() } else { serde_json::to_string(&steps).unwrap_or_default() };
-        let mut all: Vec<(String, &LoadedTable, &str)> = Vec::new();
+        let enabled: Vec<CurationStep> = self.curation_steps.iter().filter(|s| s.enabled).cloned().collect();
+        let kinds: Vec<_> = enabled.iter().map(|s| &s.kind).collect();
+        let steps = if kinds.is_empty() { String::new() } else { serde_json::to_string(&kinds).unwrap_or_default() };
+        let mut all: Vec<(String, &LoadedTable, &str, Vec<CurationStep>)> = Vec::new();
         if let Some(t) = &self.active_table {
-            all.push((Variable::name_for(&t.name), t, &steps));
+            all.push((Variable::name_for(&t.name), t, &steps, enabled.clone()));
             if let Some(raw) = self.raw_table.as_ref().filter(|_| !steps.is_empty()) {
-                all.push((format!("{}_raw", Variable::name_for(&raw.name)), raw, ""));
+                all.push((format!("{}_raw", Variable::name_for(&raw.name)), raw, "", Vec::new()));
             }
         }
-        all.extend(self.console_made.iter().map(|t| (Variable::name_for(&t.name), t, "")));
+        all.extend(self.console_made.iter().map(|t| (Variable::name_for(&t.name), t, "", Vec::new())));
         let cache = garnish_io::variables(&self.workspace);
         let mut tables: Vec<Entry> = Vec::new();
-        for (base, t, steps) in all {
+        for (base, t, steps, step_list) in all {
+            let state: Option<SourceState> = serde_json::from_value(t.source.clone()).ok();
             let taken = |n: &str| tables.iter().any(|t| t.variable.name == n);
             let name = if taken(&base) { (2..).map(|i| format!("{base}_{i}")).find(|n| !taken(n)).unwrap_or(base) } else { base };
-            let folder = match (&t.path, t.source) {
+            let folder = match (&t.path, state) {
                 (Some(path), Some(state)) => {
                     let mut folder = cache.folder_of(path, state).into_os_string();
                     folder.push(format!("-{:016x}", hash(&format!("{}{steps}", env!("CARGO_PKG_VERSION")))));
@@ -186,14 +215,15 @@ impl AppViewModel {
                 }
                 _ => cache.dir.join(format!("run-{run}-{}", t.id)),
             };
-            let opened = match (&t.path, t.source) {
+            let mapped = match (&t.path, state) {
                 (Some(path), Some(state)) if steps.is_empty() => Some(cache.folder_of(path, state)),
                 _ => None,
             };
             let columns = t.columns.iter().map(|c| (c.name.clone(), c.is_numeric)).collect();
             let version = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            let variable = Variable { name, title: t.name.clone(), rows: t.table.height(), version, columns };
-            tables.push(Entry { variable, id: t.id, table: t.table.clone(), folder, opened, source: t.path.clone(), state: t.source });
+            let variable = Variable { name, title: t.name.clone(), rows: t.rows(), version, columns };
+            let opened = t.opened.clone();
+            tables.push(Entry { variable, id: t.id, opened, steps: step_list, table: OnceLock::new(), folder, mapped, source: t.path.clone(), state });
         }
         ConsoleTables { workspace: self.workspace.clone(), cache, tables }
     }
@@ -235,13 +265,9 @@ impl AppViewModel {
         self.save_variables();
     }
 
+    /// Opens a table code handed over in the runtime; listed when it answers.
     fn add_made(&mut self, path: &Path) -> Result<(), String> {
-        let state = SourceState::of(path);
-        let table = garnish_io::open_table(path, &garnish_io::variables(&self.workspace), &Default::default()).map_err(|e| e.to_string())?;
-        let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-        let loaded = LoadedTable::from_table(name.clone(), Some(path.to_path_buf()), false, table).read_at(state);
-        self.console_made.retain(|t| t.name != name);
-        self.console_made.push(loaded);
+        self.call_open(path.display().to_string(), Opened::Made { path: path.to_path_buf() });
         Ok(())
     }
 

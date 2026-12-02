@@ -110,7 +110,7 @@ impl PipelineHost for GarnishPipeline {
                 return;
             }
         };
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let task = cx.background_executor().spawn(async move { job.run() });
         let wb = self.wb.clone();
         cx.spawn(async move |cx| {

@@ -35,7 +35,7 @@ parts = ["lib", "domain", "bindings"]
 # packages/garnish/lib: pure algorithms, tables, formats and plotting (kitchen's compute and table only)
 [places.lib]
 forbid = ["kitchen-", "gpui"]
-allow = ["kitchen-compute", "kitchen-table"]
+allow = ["kitchen-compute", "kitchen-math", "kitchen-table"]
 
 # packages/garnish/domain: garnish described to kitchen's contract and run on its runtime (no GPUI)
 [places.domain]

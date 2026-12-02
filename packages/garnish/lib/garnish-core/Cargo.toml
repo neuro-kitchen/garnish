@@ -24,8 +24,14 @@ hip = ["compute", "kitchen-compute/hip"]
 kitchen-compute.workspace = true
 # Tables: Arrow arrays, the steps on them and who runs them
 kitchen-table.workspace = true
-# CSV and Arrow IPC files. The one crate that names Polars (kitchen.toml [rules]); re-exported as `garnish_core::polars`
-polars.workspace = true
 schemars = { workspace = true, optional = true }
 serde.workspace = true
 thiserror.workspace = true
+
+# CSV and Arrow IPC files. The one crate that names Polars (kitchen.toml [rules]); re-exported as
+# `garnish_core::polars`. Off wasm only: Polars does not build for a browser (kitchen-table's Arrow
+# engine answers there)
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+polars.workspace = true
+# Polars as kitchen-table's engine, and columns mapped from disk
+kitchen-table = { workspace = true, features = ["polars", "mapped"] }

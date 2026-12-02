@@ -7,14 +7,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use garnish_core::Table;
 use garnish_model::PortType;
 use garnish_operations::roles::{self, ColumnKind};
 use kitchen_client::{Caller, Runtime, Source, Target};
 use kitchen_contract::{Endpoint, Format, Node, Pipeline, RunRecord, RunStatus};
 
 use crate::session::{AnalysisDoc, PlotKind, ViewDoc};
-use crate::{AnalysisEntry, AppViewModel, TableGrid};
+use crate::{AnalysisEntry, AppViewModel};
 
 /// Op `op`'s title.
 pub fn op_title(op: &str) -> String {
@@ -82,7 +81,7 @@ impl AppViewModel {
     /// The columns an input of `kind` may take (with their numeric flag already known).
     pub fn eligible_columns(&self, kind: ColumnKind) -> Vec<String> {
         let Some(t) = self.active_table.as_ref() else { return Vec::new() };
-        let levels = |c: &str| t.table.labels(c).map(|l| l.into_iter().collect::<std::collections::BTreeSet<_>>().len()).unwrap_or(0);
+        let levels = |c: &str| t.levels(c);
         t.columns
             .iter()
             .filter(|c| match kind {
@@ -232,7 +231,7 @@ impl AppViewModel {
         let var = |k: &str| -> Option<Var> {
             let n = a.inputs.get(k).filter(|s| !s.is_empty())?.clone();
             let numeric = t.columns.iter().find(|c| c.name == n).is_some_and(|c| c.is_numeric);
-            let levels = if numeric { 0 } else { t.table.labels(&n).map(|l| l.into_iter().collect::<std::collections::BTreeSet<_>>().len()).unwrap_or(0) };
+            let levels = if numeric { 0 } else { t.levels(&n) };
             Some(Var { name: n, numeric, levels })
         };
         let get = |k: &str| a.inputs.get(k).filter(|s| !s.is_empty()).cloned();
@@ -264,9 +263,9 @@ impl AppViewModel {
             let missing: Vec<&str> = roles::inputs(&a.op).iter().filter(|r| !r.optional && a.inputs.get(r.param).is_none_or(|v| v.is_empty())).map(|r| r.label).collect();
             return Err(format!("Choose {} first.", missing.join(", ")));
         }
-        let loaded = self.active_table.as_ref().ok_or("Open a table first.")?;
+        let table = self.table_ref().map_err(|_| "Open a table first.".to_string())?;
         self.status = format!("Running {}…", a.title());
-        Ok(AnalysisJob { runtime: self.runtime.clone(), caller: self.caller.clone(), table: loaded.table.clone(), analysis: a, dir: self.workspace.join(".garnish").join("tables") })
+        Ok(AnalysisJob { runtime: self.runtime.clone(), caller: self.caller.clone(), table, analysis: a })
     }
 
     /// Takes an analysis's result: kept on it, recorded, listed in Analyses.
@@ -293,9 +292,8 @@ impl AppViewModel {
 pub struct AnalysisJob {
     runtime: Arc<dyn Runtime>,
     caller: Caller,
-    table: Table,
+    table: crate::jobs::TableRef,
     analysis: AnalysisDoc,
-    dir: std::path::PathBuf,
 }
 
 impl AnalysisJob {
@@ -303,9 +301,8 @@ impl AnalysisJob {
     pub fn run(self) -> (usize, Result<AnalysisEntry, String>, Option<RunRecord>) {
         let id = self.analysis.id;
         let go = || -> Result<(AnalysisEntry, RunRecord), String> {
-            std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-            let path = self.dir.join("statistics.parquet");
-            garnish_io::write_table(&self.table, &path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let path = self.table.file(self.runtime.as_ref(), &self.caller)?;
+            let format = Format::parse(crate::jobs::table_format(&path)).unwrap_or_else(|_| Format("parquet".into()));
             let def = garnish_operations::defs().into_iter().find(|d| d.spec.id == self.analysis.op).ok_or_else(|| format!("{} is not an operation", self.analysis.op))?;
             let mut node = Node::new(self.analysis.op.clone());
             for (k, v) in self.analysis.params() {
@@ -318,21 +315,20 @@ impl AnalysisJob {
             g.nodes.insert("analysis".into(), node);
             g.connect(Endpoint::source("table"), Endpoint::port("analysis", "table"));
             g.outputs.insert("analysis".into(), Endpoint::port("analysis", "result"));
-            let filling = BTreeMap::from([("table".to_string(), Source::Path { path, ty: PortType::Table.contract(), format: Format("parquet".into()) })]);
+            let filling = BTreeMap::from([("table".to_string(), Source::Path { path, ty: PortType::Table.contract(), format })]);
             let run = self.runtime.run(&self.caller, Target::Pipeline { pipeline: g }, filling).map_err(|e| e.to_string())?;
             let record = self.runtime.wait(&self.caller, &run).map_err(|e| e.to_string())?;
             if let RunStatus::Failed { why } = &record.status {
                 return Err(why.clone());
             }
             let rid = record.outputs.get("analysis").ok_or("the analysis gave no result")?;
-            let bytes = self.runtime.read(&self.caller, rid).map_err(|e| e.to_string())?;
-            let table = crate::jobs::parquet_table(&bytes)?;
+            let kept = crate::jobs::kept_result(self.runtime.as_ref(), &self.caller, "analysis", rid)?;
             // A table's columns that are all empty (a test that does not report them) are left out
             let entry = AnalysisEntry {
                 title: self.analysis.title(),
                 table_name: self.analysis.title(),
-                headline: crate::jobs::table_line(&table),
-                grid: Some(TableGrid::from_table(&crate::jobs::without_empty_columns(&table), 50)),
+                headline: kept.line.clone(),
+                grid: Some(kept.trimmed_grid()),
             };
             Ok((entry, record))
         };
