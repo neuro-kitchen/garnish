@@ -14,7 +14,8 @@ use super::{Chart, ChartKind, data};
 /// cannot be negative. Rows missing x or any series are left out.
 pub fn area(chart: &Chart, table: &Table) -> PlotResult<Scene> {
     let single = chart.kind == ChartKind::Area;
-    let cols: Vec<String> = if single { vec![chart.need_y(table)?.to_string()] } else { data::columns(chart, table, 1, 10)? };
+    let cols: Vec<String> =
+        if single { vec![chart.need_y(table)?.to_string()] } else { data::columns(chart, table, 1, 10)? };
     let x_col = chart.x.as_deref().filter(|x| table.has(x));
     let series: Vec<Vec<Option<f64>>> = cols.iter().map(|c| data::measure(table, c)).collect::<PlotResult<_>>()?;
     let xs: Vec<Option<f64>> = match x_col {
@@ -41,8 +42,18 @@ pub fn area(chart: &Chart, table: &Table) -> PlotResult<Scene> {
     let legend = !single;
     let area = f.area(chart, 72.0, 16.0, if legend { 140.0 } else { 24.0 }, 52.0);
     let sx = Frame::scale(rows.iter().map(|r| r.0), false, (area.left, area.right));
-    let sy = Frame::scale(base.iter().chain(&tops).copied().chain(rows.iter().flat_map(|r| r.1.iter().copied())), !stream, (area.bottom, area.top));
-    let y_title = if single { table.axis_label(&cols[0]) } else if stream { String::new() } else { "total".into() };
+    let sy = Frame::scale(
+        base.iter().chain(&tops).copied().chain(rows.iter().flat_map(|r| r.1.iter().copied())),
+        !stream,
+        (area.bottom, area.top),
+    );
+    let y_title = if single {
+        table.axis_label(&cols[0])
+    } else if stream {
+        String::new()
+    } else {
+        "total".into()
+    };
     f.y_axis(area, &sy, &y_title);
     let mut lower = base.clone();
     for (si, _) in cols.iter().enumerate() {
@@ -51,7 +62,12 @@ pub fn area(chart: &Chart, table: &Table) -> PlotResult<Scene> {
         pts.extend(rows.iter().zip(&lower).rev().map(|(r, lo)| (sx.map(r.0), sy.map(*lo))));
         let col = f.color(si);
         let lw = f.line_width;
-        f.push(Shape::Polygon { points: pts, fill: col.clone(), opacity: if single { 0.45 } else { 0.75 }, stroke: Some((col, lw * 0.6)) });
+        f.push(Shape::Polygon {
+            points: pts,
+            fill: col.clone(),
+            opacity: if single { 0.45 } else { 0.75 },
+            stroke: Some((col, lw * 0.6)),
+        });
         lower = upper;
     }
     let x_title = x_col.map(|x| table.axis_label(x)).unwrap_or_else(|| "row".into());

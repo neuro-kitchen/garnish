@@ -148,7 +148,12 @@ impl PipelineFigure {
 fn upstream_of(pipeline: &Pipeline, from: &Endpoint) -> Pipeline {
     let mut keep = std::collections::BTreeSet::from([from.node.clone()]);
     loop {
-        let more: Vec<String> = pipeline.edges.iter().filter(|e| keep.contains(&e.1.node) && !keep.contains(&e.0.node)).map(|e| e.0.node.clone()).collect();
+        let more: Vec<String> = pipeline
+            .edges
+            .iter()
+            .filter(|e| keep.contains(&e.1.node) && !keep.contains(&e.0.node))
+            .map(|e| e.0.node.clone())
+            .collect();
         if more.is_empty() {
             break;
         }

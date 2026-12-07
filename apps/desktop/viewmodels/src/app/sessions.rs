@@ -46,7 +46,8 @@ impl SessionJob {
             }
         };
         if let (Some(saved), Some(p)) = (&doc.source_state, &path) {
-            let now = app_call(rt, &self.caller, "garnish.source.state", json!({ "path": opened })).unwrap_or(Value::Null);
+            let now =
+                app_call(rt, &self.caller, "garnish.source.state", json!({ "path": opened })).unwrap_or(Value::Null);
             if &now != saved {
                 problems.push(format!("{} changed since the session was saved: its results may differ", p.display()));
             }
@@ -60,12 +61,22 @@ impl SessionJob {
             let drawn = || -> Result<SavedFigure, String> {
                 let table = match &f.view {
                     Some(v) => {
-                        let vt = app_call(rt, &self.caller, "garnish.view.table", json!({ "table": curated.id, "view": v }))?;
+                        let vt = app_call(
+                            rt,
+                            &self.caller,
+                            "garnish.view.table",
+                            json!({ "table": curated.id, "view": v }),
+                        )?;
                         vt["id"].as_str().ok_or("the view's table was not made")?.to_string()
                     }
                     None => curated.id.clone(),
                 };
-                let out = app_call(rt, &self.caller, "garnish.figure.scene", json!({ "table": table, "drawing": f.drawing }))?;
+                let out = app_call(
+                    rt,
+                    &self.caller,
+                    "garnish.figure.scene",
+                    json!({ "table": table, "drawing": f.drawing }),
+                )?;
                 let scene: Scene = serde_json::from_value(out["scene"].clone()).map_err(|e| e.to_string())?;
                 Ok(SavedFigure {
                     id: f.id,

@@ -24,7 +24,8 @@ pub(crate) fn run(
     if op.starts_with("script:") {
         return scripts.run(op, params, inputs);
     }
-    let table = inputs.get("table").or_else(|| inputs.values().next()).ok_or_else(|| format!("{op}: no input table"))?;
+    let table =
+        inputs.get("table").or_else(|| inputs.values().next()).ok_or_else(|| format!("{op}: no input table"))?;
     let out = match figure_settings(op, params)? {
         Some(settings) => {
             garnish_operations::memory::check(op, params, table)?;

@@ -30,15 +30,44 @@ pub fn correlation(chart: &Chart, table: &Table) -> PlotResult<Scene> {
         for (j, r) in row.iter().enumerate() {
             let (x, y) = (area.left + j as f64 * side, area.top + i as f64 * side);
             let grid = f.grid.clone();
-            f.push(Shape::Rect { x, y, width: side, height: side, fill: "none".into(), opacity: 1.0, stroke: Some((grid, 1.0)) });
+            f.push(Shape::Rect {
+                x,
+                y,
+                width: side,
+                height: side,
+                fill: "none".into(),
+                opacity: 1.0,
+                stroke: Some((grid, 1.0)),
+            });
             let Some(r) = *r else { continue };
             let fill = if r >= 0.0 { pos.clone() } else { neg.clone() };
             if circles {
-                f.push(Shape::Circle { cx: x + side / 2.0, cy: y + side / 2.0, r: side * 0.45 * r.abs().sqrt(), fill, opacity: 0.9 });
+                f.push(Shape::Circle {
+                    cx: x + side / 2.0,
+                    cy: y + side / 2.0,
+                    r: side * 0.45 * r.abs().sqrt(),
+                    fill,
+                    opacity: 0.9,
+                });
             } else {
-                f.push(Shape::Rect { x: x + 1.0, y: y + 1.0, width: side - 2.0, height: side - 2.0, fill, opacity: 0.1 + 0.85 * r.abs(), stroke: None });
+                f.push(Shape::Rect {
+                    x: x + 1.0,
+                    y: y + 1.0,
+                    width: side - 2.0,
+                    height: side - 2.0,
+                    fill,
+                    opacity: 0.1 + 0.85 * r.abs(),
+                    stroke: None,
+                });
                 if side >= f.size * 2.6 {
-                    f.text(x + side / 2.0, y + side / 2.0 + f.size * 0.35, format!("{r:.2}").replace('-', "−"), 0.9, Anchor::Middle, false);
+                    f.text(
+                        x + side / 2.0,
+                        y + side / 2.0 + f.size * 0.35,
+                        format!("{r:.2}").replace('-', "−"),
+                        0.9,
+                        Anchor::Middle,
+                        false,
+                    );
                 }
             }
         }
@@ -47,7 +76,16 @@ pub fn correlation(chart: &Chart, table: &Table) -> PlotResult<Scene> {
     for (j, c) in cols.iter().enumerate() {
         let x = area.left + (j as f64 + 0.5) * side;
         let y = area.top + k as f64 * side + f.size + 4.0;
-        f.push(Shape::Text { x, y, text: c.clone(), size: f.size, color: f.muted.clone(), anchor: Anchor::End, rotate: -35.0, bold: false });
+        f.push(Shape::Text {
+            x,
+            y,
+            text: c.clone(),
+            size: f.size,
+            color: f.muted.clone(),
+            anchor: Anchor::End,
+            rotate: -35.0,
+            bold: false,
+        });
     }
     // The key: r from −1 to 1
     let kx = area.left + k as f64 * side + 24.0;
@@ -74,7 +112,9 @@ pub fn density_2d(chart: &Chart, table: &Table) -> PlotResult<Scene> {
     let (x0, x1) = data::range(pts.iter().map(|p| p.0));
     let (y0, y1) = data::range(pts.iter().map(|p| p.1));
     let mut counts = vec![vec![0usize; bins]; bins];
-    let cell = |v: f64, lo: f64, hi: f64| (((v - lo) / (hi - lo)) * bins as f64).floor().clamp(0.0, (bins - 1) as f64) as usize;
+    let cell = |v: f64, lo: f64, hi: f64| {
+        (((v - lo) / (hi - lo)) * bins as f64).floor().clamp(0.0, (bins - 1) as f64) as usize
+    };
     for &(x, y) in &pts {
         counts[cell(y, y0, y1)][cell(x, x0, x1)] += 1;
     }
@@ -93,7 +133,15 @@ pub fn density_2d(chart: &Chart, table: &Table) -> PlotResult<Scene> {
             }
             let (a, b) = (sx.map(x0 + c as f64 * wx), sx.map(x0 + (c + 1) as f64 * wx));
             let (top, bottom) = (sy.map(y0 + (r + 1) as f64 * wy), sy.map(y0 + r as f64 * wy));
-            f.push(Shape::Rect { x: a, y: top, width: b - a, height: bottom - top, fill: col.clone(), opacity: 0.12 + 0.88 * n as f64 / max, stroke: None });
+            f.push(Shape::Rect {
+                x: a,
+                y: top,
+                width: b - a,
+                height: bottom - top,
+                fill: col.clone(),
+                opacity: 0.12 + 0.88 * n as f64 / max,
+                stroke: None,
+            });
         }
     }
     f.x_axis(area, &sx, &table.axis_label(xc));

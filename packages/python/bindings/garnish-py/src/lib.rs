@@ -19,9 +19,7 @@ pyo3_stub_gen::module_variable!("garnish._native", "__version__", String, env!("
 /// levels above this crate: module name, Python source folder).
 pub fn stub_info() -> pyo3_stub_gen::Result<pyo3_stub_gen::StubInfo> {
     let manifest_dir: &std::path::Path = env!("CARGO_MANIFEST_DIR").as_ref();
-    let project = manifest_dir
-        .parent()
-        .and_then(std::path::Path::parent)
-        .expect("garnish-py sits in packages/python/bindings");
+    let project =
+        manifest_dir.parent().and_then(std::path::Path::parent).expect("garnish-py sits in packages/python/bindings");
     pyo3_stub_gen::StubInfo::from_pyproject_toml(project.join("pyproject.toml"))
 }

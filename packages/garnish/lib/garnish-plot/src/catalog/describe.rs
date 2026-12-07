@@ -89,12 +89,19 @@ impl PlotKind {
 
     pub fn family(self) -> Family {
         match self {
-            Self::Violin | Self::Density | Self::Histogram | Self::Box | Self::Ridgeline | Self::Beeswarm | Self::Qq => {
-                Family::Distribution
-            }
-            Self::Scatter | Self::Heatmap | Self::Correlogram | Self::Bubble | Self::ConnectedScatter | Self::Density2d => {
-                Family::Correlation
-            }
+            Self::Violin
+            | Self::Density
+            | Self::Histogram
+            | Self::Box
+            | Self::Ridgeline
+            | Self::Beeswarm
+            | Self::Qq => Family::Distribution,
+            Self::Scatter
+            | Self::Heatmap
+            | Self::Correlogram
+            | Self::Bubble
+            | Self::ConnectedScatter
+            | Self::Density2d => Family::Correlation,
             Self::Bar | Self::Radar | Self::Wordcloud | Self::Parallel | Self::Lollipop | Self::CircularBar => {
                 Family::Ranking
             }

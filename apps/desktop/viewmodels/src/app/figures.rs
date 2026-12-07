@@ -9,7 +9,7 @@ use crate::calls::Then;
 use garnish_plot::builder::{aes, figure, geom_bar, geom_boxplot, geom_line, geom_point, geom_violin, jitter};
 use garnish_plot::{Drawing, ThemeName};
 
-use crate::{QuickPlot, StatOp, PipelineStep, SavedFigure, AppViewModel};
+use crate::{AppViewModel, PipelineStep, QuickPlot, SavedFigure, StatOp};
 
 impl AppViewModel {
     pub fn set_plot_kind(&mut self, kind: QuickPlot) {
@@ -84,7 +84,9 @@ impl AppViewModel {
     /// Takes the quick plot's scene; the first figure of an empty gallery is made from it.
     pub(crate) fn take_quick_scene(&mut self, scene: Scene) {
         self.active_scene = Some(scene.clone());
-        let Some((name, handle)) = self.active_table.as_ref().map(|t| (t.name.clone(), t.handle.clone())) else { return };
+        let Some((name, handle)) = self.active_table.as_ref().map(|t| (t.name.clone(), t.handle.clone())) else {
+            return;
+        };
         let Some(fig) = self.active_figure.clone() else { return };
         if self.figures.is_empty() {
             let y_col = self.selected_value_col.clone().unwrap_or_default();
@@ -169,7 +171,11 @@ impl AppViewModel {
     /// Downloads the shown figure as SVG (a browser page: it has no files of its own).
     pub fn download_figure(&mut self) -> Result<(), String> {
         let (table, drawing) = self.shown_drawing()?;
-        self.call_app("garnish.figure.svg", json!({ "table": table, "drawing": drawing }), Then::Download { name: "figure.svg".into() });
+        self.call_app(
+            "garnish.figure.svg",
+            json!({ "table": table, "drawing": drawing }),
+            Then::Download { name: "figure.svg".into() },
+        );
         Ok(())
     }
 

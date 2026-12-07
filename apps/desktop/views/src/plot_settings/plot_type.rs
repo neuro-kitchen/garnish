@@ -109,10 +109,6 @@ impl PlotSettingsPanel {
                 )
         }));
 
-        section_box(false)
-            .child(card_heading("Plot type"))
-            .child(family_grid)
-            .child(grid)
-            .into_any_element()
+        section_box(false).child(card_heading("Plot type")).child(family_grid).child(grid).into_any_element()
     }
 }

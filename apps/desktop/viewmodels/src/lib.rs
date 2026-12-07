@@ -5,9 +5,6 @@
 
 /// The example tables (garnish-service's).
 pub use garnish_service::examples as datasets;
-pub mod device;
-pub mod jobs;
-pub mod views;
 pub mod analysis;
 mod app;
 pub mod calls;
@@ -17,10 +14,12 @@ mod console;
 #[cfg(target_family = "wasm")]
 #[path = "console_web.rs"]
 mod console;
+pub mod device;
 mod examples;
+pub mod jobs;
 mod quick;
 mod table;
-
+pub mod views;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -28,24 +27,26 @@ use std::sync::Arc;
 use garnish_core::compute::ComputeTarget;
 use kitchen_client::Runtime;
 
-/// The ops' catalog, input roles and guide.
-pub use garnish_operations as operations;
-/// The runtime the screens ask (rows on screen, off the UI thread).
-pub use kitchen_client;
+pub use garnish_core::{ArithOp, CurationOpKind, CurationStep, CurationStepReport, FilterCmp};
 /// How garnish reads scripts (`@garnish.op`).
 pub use garnish_model::script_options;
-/// The session document (`session.json`): views, analyses, palettes.
-pub use garnish_session as session;
+/// The ops' catalog, input roles and guide.
+pub use garnish_operations as operations;
 /// Colour science for the palette editor (Lab, ΔE, colour-vision simulation, harmonies).
 pub use garnish_plot::color;
-pub use garnish_core::{ArithOp, CurationOpKind, CurationStep, CurationStepReport, FilterCmp};
+/// The session document (`session.json`): views, analyses, palettes.
+pub use garnish_session as session;
+/// The runtime the screens ask (rows on screen, off the UI thread).
+pub use kitchen_client;
 
-pub use app::{AnalysisEntry, AppViewModel, OpenedSession, PipelineFigure, RawCheck, SavedFigure, SessionJob, SystemInfo};
+pub use app::{
+    AnalysisEntry, AppViewModel, OpenedSession, PipelineFigure, RawCheck, SavedFigure, SessionJob, SystemInfo,
+};
+pub use calls::{CallJob, RowsPage, Then, table_rows};
 pub use console::ConsoleTables;
 pub use examples::ExampleKind;
 pub use quick::{PipelineStep, QuickPlot, StatOp, op_title};
 pub use table::{ColumnSummary, LoadedTable, TableGrid, role_label};
-pub use calls::{CallJob, RowsPage, Then, table_rows};
 
 /// Factory closure provided by `garnish-app` to hot-rebuild the runtime when the user changes
 /// compute backend in Settings → Compute (keeps `garnish-viewmodels` free of `garnish-runtime`).

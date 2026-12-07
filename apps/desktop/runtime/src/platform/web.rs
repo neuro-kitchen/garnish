@@ -18,7 +18,10 @@ pub fn host_label() -> String {
     if !super::remote::served() {
         return "This browser".into();
     }
-    web_sys::window().and_then(|w| w.location().host().ok()).filter(|h| !h.is_empty()).unwrap_or_else(|| "This browser".into())
+    web_sys::window()
+        .and_then(|w| w.location().host().ok())
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| "This browser".into())
 }
 
 const SESSION_KEY: &str = "garnish-session";
@@ -29,7 +32,10 @@ fn storage() -> Option<web_sys::Storage> {
 
 /// Keeps `json` (the session as it is now) in the browser's storage for the next visit.
 pub fn keep_session(json: &str) -> Result<(), String> {
-    storage().ok_or("no browser storage")?.set_item(SESSION_KEY, json).map_err(|e| format!("the browser did not keep it: {e:?}"))
+    storage()
+        .ok_or("no browser storage")?
+        .set_item(SESSION_KEY, json)
+        .map_err(|e| format!("the browser did not keep it: {e:?}"))
 }
 
 /// The session the last visit kept, if any.

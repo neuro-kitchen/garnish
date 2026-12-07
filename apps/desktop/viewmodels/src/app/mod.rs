@@ -12,10 +12,10 @@
 
 mod curation;
 mod figures;
-mod runtime;
-mod sessions;
 mod palettes_views;
 mod pipeline_figures;
+mod runtime;
+mod sessions;
 mod workspace;
 
 pub use pipeline_figures::PipelineFigure;
@@ -31,8 +31,8 @@ use garnish_plot::{Drawing, Figure, ThemeName};
 use kitchen_client::{Caller, Runtime, SourceEntry};
 use kitchen_contract::{OpSpec, RunRecord};
 
+use crate::{ExampleKind, LoadedTable, PipelineStep, QuickPlot, RuntimeFactory, Screen, StatOp, TableGrid};
 use crate::{device, session, views};
-use crate::{Screen, ExampleKind, QuickPlot, StatOp, PipelineStep, TableGrid, LoadedTable, RuntimeFactory};
 
 /// One completed statistical analysis entry shown in Statistics and Analyses.
 #[derive(Debug, Clone)]

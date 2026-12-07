@@ -56,10 +56,25 @@ pub fn treemap(chart: &Chart, table: &Table) -> PlotResult<Scene> {
     let bg = f.scene.background.clone();
     for (i, (r, (label, v))) in rects.iter().zip(&t).enumerate() {
         let fill = f.color(i);
-        f.push(Shape::Rect { x: r.x, y: r.y, width: r.w, height: r.h, fill, opacity: 0.85, stroke: Some((bg.clone(), 2.0)) });
+        f.push(Shape::Rect {
+            x: r.x,
+            y: r.y,
+            width: r.w,
+            height: r.h,
+            fill,
+            opacity: 0.85,
+            stroke: Some((bg.clone(), 2.0)),
+        });
         if text_width(label, f.size) + 12.0 < r.w && f.size * 2.8 < r.h {
             f.text(r.x + 6.0, r.y + f.size + 4.0, label.clone(), 1.0, Anchor::Start, true);
-            f.text(r.x + 6.0, r.y + 2.0 * f.size + 8.0, format!("{:.1} %", 100.0 * v / total), 0.9, Anchor::Start, false);
+            f.text(
+                r.x + 6.0,
+                r.y + 2.0 * f.size + 8.0,
+                format!("{:.1} %", 100.0 * v / total),
+                0.9,
+                Anchor::Start,
+                false,
+            );
         }
     }
     Ok(f.finish())
@@ -139,7 +154,15 @@ pub fn waffle(chart: &Chart, table: &Table) -> PlotResult<Scene> {
         for _ in 0..n {
             let (row, col) = (k / 10, k % 10);
             let fill = f.color(gi);
-            f.push(Shape::Rect { x: area.left + col as f64 * side, y: area.top + (9 - row) as f64 * side, width: side * 0.88, height: side * 0.88, fill, opacity: 0.9, stroke: None });
+            f.push(Shape::Rect {
+                x: area.left + col as f64 * side,
+                y: area.top + (9 - row) as f64 * side,
+                width: side * 0.88,
+                height: side * 0.88,
+                fill,
+                opacity: 0.9,
+                stroke: None,
+            });
             k += 1;
         }
     }
@@ -170,9 +193,10 @@ pub fn packing(chart: &Chart, table: &Table) -> PlotResult<Scene> {
     let circles = pack(&t.iter().map(|g| g.1.sqrt()).collect::<Vec<_>>());
     let mut f = Frame::new(chart);
     let area = f.area(chart, 12.0, 12.0, 12.0, 12.0);
-    let (x0, y0, x1, y1) = circles.iter().fold((f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY), |b, c| {
-        (b.0.min(c.0 - c.2), b.1.min(c.1 - c.2), b.2.max(c.0 + c.2), b.3.max(c.1 + c.2))
-    });
+    let (x0, y0, x1, y1) =
+        circles.iter().fold((f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY), |b, c| {
+            (b.0.min(c.0 - c.2), b.1.min(c.1 - c.2), b.2.max(c.0 + c.2), b.3.max(c.1 + c.2))
+        });
     let s = (area.width() / (x1 - x0)).min(area.height() / (y1 - y0));
     let (cx, cy) = area.center();
     let (mx, my) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);

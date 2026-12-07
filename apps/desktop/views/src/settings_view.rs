@@ -29,11 +29,7 @@ pub fn compute_section(wb: SharedVm) -> SettingsSection {
             let selected = pref.as_deref() == Some(opt.id.as_str());
             let id_owned = opt.id.clone();
             let wb_t = wb.clone();
-            let label = if opt.usable {
-                opt.title.clone()
-            } else {
-                format!("{} (unavailable)", opt.title)
-            };
+            let label = if opt.usable { opt.title.clone() } else { format!("{} (unavailable)", opt.title) };
             let b = Button::new(SharedString::from(format!("set-runtime-{i}")))
                 .xsmall()
                 .label(label)
@@ -55,7 +51,13 @@ pub fn compute_section(wb: SharedVm) -> SettingsSection {
                     v_flex()
                         .flex_1()
                         .min_w_0()
-                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child(opt.title.clone()))
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(color::text())
+                                .child(opt.title.clone()),
+                        )
                         .child(div().text_xs().text_color(color::text_muted()).child(detail)),
                 )
         });

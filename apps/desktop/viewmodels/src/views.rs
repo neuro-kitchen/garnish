@@ -22,10 +22,10 @@ use kitchen_client::{Caller, Runtime, Source, Target};
 use kitchen_contract::{Endpoint, Format, Node, ParamValue, Pipeline, RunRecord, RunStatus};
 use serde_json::json;
 
-use garnish_operations::guide::DataCheckItem;
-use garnish_session::ViewDoc;
 use crate::calls::{Then, app_call};
 use crate::{AnalysisEntry, AppViewModel};
+use garnish_operations::guide::DataCheckItem;
+use garnish_session::ViewDoc;
 
 /// What a view shows.
 #[derive(Debug, Clone, Default)]
@@ -59,7 +59,9 @@ impl ViewJob {
         let out = match app_call(self.runtime.as_ref(), &self.caller, "garnish.view.draw", body)
             .and_then(|b| serde_json::from_value::<Drawn>(b).map_err(|e| e.to_string()))
         {
-            Ok(d) => ViewOutput { scene: d.scene, checks: d.checks, error: d.error, columns: d.columns, tests: d.tests },
+            Ok(d) => {
+                ViewOutput { scene: d.scene, checks: d.checks, error: d.error, columns: d.columns, tests: d.tests }
+            }
             Err(e) => ViewOutput { error: Some(e), ..Default::default() },
         };
         (self.id, self.stamp, out)
@@ -82,9 +84,19 @@ impl ViewTestJob {
         let id = self.id;
         let go = || -> Result<(AnalysisEntry, RunRecord), String> {
             // The view's table (its steps done), kept by the runtime, as a file a run reads
-            let vt = app_call(self.runtime.as_ref(), &self.caller, "garnish.view.table", json!({ "table": self.table, "view": self.view }))?;
+            let vt = app_call(
+                self.runtime.as_ref(),
+                &self.caller,
+                "garnish.view.table",
+                json!({ "table": self.table, "view": self.view }),
+            )?;
             let vt = vt["id"].as_str().ok_or("the view's table was not made")?.to_string();
-            let written = app_call(self.runtime.as_ref(), &self.caller, "garnish.table.write", json!({ "table": vt, "path": format!(".garnish/tables/view_{}.parquet", self.view.id) }))?;
+            let written = app_call(
+                self.runtime.as_ref(),
+                &self.caller,
+                "garnish.table.write",
+                json!({ "table": vt, "path": format!(".garnish/tables/view_{}.parquet", self.view.id) }),
+            )?;
             let path = std::path::PathBuf::from(written["path"].as_str().ok_or("the view's table was not written")?);
             let mut node = Node::new(self.view.test_id.clone());
             for (k, v) in self.view.step_params.get(&self.view.test_id).cloned().unwrap_or_default() {
@@ -101,15 +113,22 @@ impl ViewTestJob {
                 node.params.entry("x".into()).or_insert(ParamValue::Text(x.clone()));
             }
             // Keep only the parameters the op takes
-            let spec = garnish_operations::defs().into_iter().find(|d| d.spec.id == self.view.test_id).ok_or_else(|| format!("{} is not an operation", self.view.test_id))?;
+            let spec = garnish_operations::defs()
+                .into_iter()
+                .find(|d| d.spec.id == self.view.test_id)
+                .ok_or_else(|| format!("{} is not an operation", self.view.test_id))?;
             node.params.retain(|k, _| spec.spec.params.iter().any(|p| &p.name == k));
             let mut g = Pipeline::new(garnish_model::APP);
             g.sources.insert("table".into(), PortType::Table.contract());
             g.nodes.insert("test".into(), node);
             g.connect(Endpoint::source("table"), Endpoint::port("test", "table"));
             g.outputs.insert("test".into(), Endpoint::port("test", "result"));
-            let filling = BTreeMap::from([("table".to_string(), Source::Path { path, ty: PortType::Table.contract(), format: Format("parquet".into()) })]);
-            let run = self.runtime.run(&self.caller, Target::Pipeline { pipeline: g }, filling).map_err(|e| e.to_string())?;
+            let filling = BTreeMap::from([(
+                "table".to_string(),
+                Source::Path { path, ty: PortType::Table.contract(), format: Format("parquet".into()) },
+            )]);
+            let run =
+                self.runtime.run(&self.caller, Target::Pipeline { pipeline: g }, filling).map_err(|e| e.to_string())?;
             let record = self.runtime.wait(&self.caller, &run).map_err(|e| e.to_string())?;
             if let RunStatus::Failed { why } = &record.status {
                 return Err(why.clone());
@@ -149,11 +168,21 @@ impl AppViewModel {
         let palette = self.active_palette().colors.clone();
         let mut view = view;
         self.active_palette().apply_background(&mut view.style);
-        let ask = garnish_service::FigureRequest { table: handle, view: view.clone(), palette, theme: self.active_theme, size: (680.0, 440.0) };
+        let ask = garnish_service::FigureRequest {
+            table: handle,
+            view: view.clone(),
+            palette,
+            theme: self.active_theme,
+            size: (680.0, 440.0),
+        };
         let subtitle = format!("{} · {name}", view.steps_label());
         let title = view.title();
         self.status = format!("Making a figure of {title}…");
-        self.call_app("garnish.view.figure", serde_json::to_value(&ask).unwrap_or_default(), Then::ViewFigure { view: id, title, subtitle, doc: view });
+        self.call_app(
+            "garnish.view.figure",
+            serde_json::to_value(&ask).unwrap_or_default(),
+            Then::ViewFigure { view: id, title, subtitle, doc: view },
+        );
         Ok(())
     }
 
@@ -174,19 +203,34 @@ impl AppViewModel {
         let table = loaded.handle.clone();
         let mut jobs = Vec::new();
         let figure = self.pipeline_figure.clone();
-        for mut view in self.session.views.iter().cloned().chain(figure.iter().map(|f| f.view.clone())).collect::<Vec<_>>() {
+        for mut view in
+            self.session.views.iter().cloned().chain(figure.iter().map(|f| f.view.clone())).collect::<Vec<_>>()
+        {
             let pal = self.palette_of(view.id).clone();
             let theme = figure.as_ref().filter(|f| f.view.id == view.id).map(|f| f.theme);
             let own = figure.as_ref().filter(|f| f.view.id == view.id).and_then(|f| f.table.clone());
             let stamp = self.view_stamp(&view, dark);
             pal.apply_background(&mut view.style);
-            let fresh = self.view_stamps.get(&view.id) == Some(&stamp) || self.view_pending.get(&view.id) == Some(&stamp);
+            let fresh =
+                self.view_stamps.get(&view.id) == Some(&stamp) || self.view_pending.get(&view.id) == Some(&stamp);
             if fresh {
                 continue;
             }
             self.view_pending.insert(view.id, stamp);
-            let ask = DrawRequest { table: own.unwrap_or_else(|| table.clone()), view, dark, palette: pal.colors.clone(), theme };
-            jobs.push(ViewJob { id: ask.view.id, stamp, runtime: self.runtime.clone(), caller: self.caller.clone(), ask });
+            let ask = DrawRequest {
+                table: own.unwrap_or_else(|| table.clone()),
+                view,
+                dark,
+                palette: pal.colors.clone(),
+                theme,
+            };
+            jobs.push(ViewJob {
+                id: ask.view.id,
+                stamp,
+                runtime: self.runtime.clone(),
+                caller: self.caller.clone(),
+                ask,
+            });
         }
         jobs
     }
@@ -253,7 +297,13 @@ impl AppViewModel {
         if let Some(v) = figure.into_iter().chain(self.session.views.iter_mut()).find(|v| v.id == id) {
             let before = v.clone();
             f(v);
-            if *v != before && (v.y != before.y || v.groups != before.groups || v.x != before.x || v.test_id != before.test_id || v.transforms != before.transforms) {
+            if *v != before
+                && (v.y != before.y
+                    || v.groups != before.groups
+                    || v.x != before.x
+                    || v.test_id != before.test_id
+                    || v.transforms != before.transforms)
+            {
                 self.view_results.remove(&id);
             }
         }
@@ -296,14 +346,22 @@ impl AppViewModel {
         };
         let m = Mapping {
             y: var(&view.y),
-            x: if view.kind.numeric_x() { var(&view.x) } else if view.kind.uses_groups() { var(&view.groups) } else { None },
+            x: if view.kind.numeric_x() {
+                var(&view.x)
+            } else if view.kind.uses_groups() {
+                var(&view.groups)
+            } else {
+                None
+            },
             pair_by: view.pair_by.clone(),
             ..Default::default()
         };
         let picks = suggest(&m, &Default::default());
         let defs = garnish_operations::defs();
-        let title = |id: &str| defs.iter().find(|d| d.spec.id == id).map(|d| d.spec.title.clone()).unwrap_or_else(|| id.into());
-        let mut out: Vec<(String, String, bool)> = picks.iter().map(|s| (s.op.to_string(), title(s.op), true)).collect();
+        let title =
+            |id: &str| defs.iter().find(|d| d.spec.id == id).map(|d| d.spec.title.clone()).unwrap_or_else(|| id.into());
+        let mut out: Vec<(String, String, bool)> =
+            picks.iter().map(|s| (s.op.to_string(), title(s.op), true)).collect();
         for d in &defs {
             let g = d.kind.group();
             if (g == "Tests" || g == "Models" || g == "Describe") && !out.iter().any(|o| o.0 == d.spec.id) {

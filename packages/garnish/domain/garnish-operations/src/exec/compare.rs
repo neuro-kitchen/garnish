@@ -10,7 +10,19 @@ use crate::OpOutput;
 use crate::params::{bool_param, f64_param, parse_list, str_param};
 
 /// The ops of this file.
-pub(super) const OPS: &[&str] = &["garnish:ttest", "garnish:mann_whitney", "garnish:ks_two", "garnish:ttest_paired", "garnish:wilcoxon", "garnish:ttest_one", "garnish:anova", "garnish:welch_anova", "garnish:kruskal", "garnish:anova_two_way", "garnish:anova_rm"];
+pub(super) const OPS: &[&str] = &[
+    "garnish:ttest",
+    "garnish:mann_whitney",
+    "garnish:ks_two",
+    "garnish:ttest_paired",
+    "garnish:wilcoxon",
+    "garnish:ttest_one",
+    "garnish:anova",
+    "garnish:welch_anova",
+    "garnish:kruskal",
+    "garnish:anova_two_way",
+    "garnish:anova_rm",
+];
 
 pub(super) fn run(op_id: &str, p: &Params, t: &Table) -> Result<OpOutput, String> {
     let value = || str_param(p, "value", "value");

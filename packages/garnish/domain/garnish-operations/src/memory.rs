@@ -6,10 +6,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use garnish_core::Table;
 use kitchen_contract::ParamValue;
 
+use crate::Kind;
 use crate::exec::Params;
 use crate::kind;
 use crate::params::{parse_list, str_param};
-use crate::Kind;
 
 static ANYWAY: AtomicBool = AtomicBool::new(false);
 

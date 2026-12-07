@@ -120,13 +120,15 @@ impl Service {
                 let view: ViewDoc = of(body, "view")?;
                 let t = view_table(&self.table(&id)?, &view, self.target())?;
                 // What makes the view's columns: its steps, their settings and the columns they take
-                let what = serde_json::to_string(&(&view.transforms, &view.step_params, &view.columns)).unwrap_or_default();
+                let what =
+                    serde_json::to_string(&(&view.transforms, &view.step_params, &view.columns)).unwrap_or_default();
                 answer(self.keep(&id, &what, &view.title(), t))
             }
             "garnish.view.figure" => {
                 let ask: FigureRequest = serde_json::from_value(body.clone()).map_err(|e| e.to_string())?;
                 let t = view_table(&self.table(&ask.table)?, &ask.view, self.target())?;
-                let what = serde_json::to_string(&(&ask.view.transforms, &ask.view.step_params, &ask.view.columns)).unwrap_or_default();
+                let what = serde_json::to_string(&(&ask.view.transforms, &ask.view.step_params, &ask.view.columns))
+                    .unwrap_or_default();
                 let mut drawing = ask.view.drawing(&t, false, &ask.palette)?;
                 drawing.set_theme(ask.theme);
                 drawing.set_size(ask.size.0, ask.size.1);
@@ -238,10 +240,15 @@ fn tests(t: &Table, view: &ViewDoc) -> Vec<(String, String, bool)> {
         pair_by: view.pair_by.clone(),
         ..Default::default()
     };
-    let a = view.y.as_deref().map(|y| assess(t, y, &view.groups.as_deref().into_iter().collect::<Vec<_>>())).unwrap_or_default();
+    let a = view
+        .y
+        .as_deref()
+        .map(|y| assess(t, y, &view.groups.as_deref().into_iter().collect::<Vec<_>>()))
+        .unwrap_or_default();
     let picks = suggest(&m, &a);
     let defs = garnish_operations::defs();
-    let title = |id: &str| defs.iter().find(|d| d.spec.id == id).map(|d| d.spec.title.clone()).unwrap_or_else(|| id.into());
+    let title =
+        |id: &str| defs.iter().find(|d| d.spec.id == id).map(|d| d.spec.title.clone()).unwrap_or_else(|| id.into());
     let mut out: Vec<(String, String, bool)> = picks.iter().map(|s| (s.op.to_string(), title(s.op), true)).collect();
     for d in &defs {
         let g = d.kind.group();
@@ -257,7 +264,8 @@ fn tests(t: &Table, view: &ViewDoc) -> Vec<(String, String, bool)> {
 fn samples(t: &Table, column: &str) -> Vec<String> {
     let t = t.slice(0, t.height().min(100_000));
     if t.is_numeric(column) {
-        let mut finite: Vec<f64> = t.values(column).unwrap_or_default().into_iter().flatten().filter(|v| v.is_finite()).collect();
+        let mut finite: Vec<f64> =
+            t.values(column).unwrap_or_default().into_iter().flatten().filter(|v| v.is_finite()).collect();
         if finite.is_empty() {
             return vec!["0".into()];
         }

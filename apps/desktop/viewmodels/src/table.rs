@@ -117,7 +117,11 @@ impl LoadedTable {
                 label: c.label.clone(),
             })
             .collect();
-        let preview = TableGrid { headers: columns.iter().map(|c| c.name.clone()).collect(), rows: Vec::new(), total_rows: info.rows as usize };
+        let preview = TableGrid {
+            headers: columns.iter().map(|c| c.name.clone()).collect(),
+            rows: Vec::new(),
+            total_rows: info.rows as usize,
+        };
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Self {

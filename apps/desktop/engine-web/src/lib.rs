@@ -61,7 +61,13 @@ mod worker {
             if let Some(t) = self.written.lock().unwrap_or_else(|e| e.into_inner()).get(path) {
                 return Ok(t.clone());
             }
-            let bytes = self.picked.lock().unwrap_or_else(|e| e.into_inner()).get(path).ok_or_else(|| format!("{path} was not picked"))?.bytes()?;
+            let bytes = self
+                .picked
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(path)
+                .ok_or_else(|| format!("{path} was not picked"))?
+                .bytes()?;
             garnish_io::from_bytes(path, &bytes).map_err(|e| format!("{path}: {e}"))
         }
 
@@ -107,7 +113,9 @@ mod worker {
         /// kitchen-web's worker asks once, at start: `""` when everything runs here, else what
         /// does not.
         pub fn ready(&self) -> js_sys::Promise {
-            js_sys::Promise::resolve(&JsValue::from_str("ops with Python or the GPU need `garnish serve` or the desktop app"))
+            js_sys::Promise::resolve(&JsValue::from_str(
+                "ops with Python or the GPU need `garnish serve` or the desktop app",
+            ))
         }
 
         /// Files the user picked (`[{path, file}]`), added to the earlier ones.
@@ -115,7 +123,8 @@ mod worker {
             let mut picked = self.files.picked.lock().unwrap_or_else(|e| e.into_inner());
             for entry in files.iter() {
                 let path = js_sys::Reflect::get(&entry, &"path".into()).ok().and_then(|p| p.as_string());
-                let file = js_sys::Reflect::get(&entry, &"file".into()).ok().and_then(|f| f.dyn_into::<web_sys::File>().ok());
+                let file =
+                    js_sys::Reflect::get(&entry, &"file".into()).ok().and_then(|f| f.dyn_into::<web_sys::File>().ok());
                 if let (Some(path), Some(file)) = (path, file) {
                     picked.insert(path, Picked(file));
                 }
@@ -124,7 +133,8 @@ mod worker {
 
         /// Answers a `kitchen.runtime.v1.Request` with an `Answer` (an error is an `Answer` too).
         pub fn answer(&self, request: Vec<u8>) -> js_sys::Promise {
-            let names: Vec<String> = self.files.picked.lock().unwrap_or_else(|e| e.into_inner()).keys().cloned().collect();
+            let names: Vec<String> =
+                self.files.picked.lock().unwrap_or_else(|e| e.into_inner()).keys().cloned().collect();
             let runtime = Answers { service: &self.service, files: &names };
             let bytes = kitchen_web::worker::answer(&runtime, &request);
             js_sys::Promise::resolve(&JsValue::from(js_sys::Uint8Array::from(bytes.as_slice())))
@@ -138,7 +148,11 @@ mod worker {
     }
 
     impl kitchen_client::Runtime for Answers<'_> {
-        fn call(&self, _caller: &kitchen_client::Caller, request: kitchen_client::Request) -> kitchen_client::Reply<kitchen_client::Answer> {
+        fn call(
+            &self,
+            _caller: &kitchen_client::Caller,
+            request: kitchen_client::Request,
+        ) -> kitchen_client::Reply<kitchen_client::Answer> {
             crate::answers::answer(self.service, self.files, request)
         }
     }

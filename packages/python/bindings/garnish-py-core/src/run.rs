@@ -19,7 +19,12 @@ use pyo3_stub_gen::derive::gen_stub_pyfunction;
 #[gen_stub_pyfunction(module = "garnish._native.ops")]
 #[pyfunction]
 #[pyo3(signature = (op, table, params = HashMap::new()))]
-pub fn run<'py>(py: Python<'py>, op: &str, table: &str, params: HashMap<String, String>) -> PyResult<Bound<'py, PyDict>> {
+pub fn run<'py>(
+    py: Python<'py>,
+    op: &str,
+    table: &str,
+    params: HashMap<String, String>,
+) -> PyResult<Bound<'py, PyDict>> {
     let id = if op.contains(':') { op.to_string() } else { format!("garnish:{op}") };
     let pairs: Vec<(String, String)> = params.into_iter().collect();
     let typed = parse_params(&id, &pairs).map_err(PyValueError::new_err)?;
@@ -46,7 +51,12 @@ pub fn run<'py>(py: Python<'py>, op: &str, table: &str, params: HashMap<String, 
 fn columns(d: &Bound<'_, PyDict>, t: &Table) -> PyResult<()> {
     for name in t.names() {
         if t.is_numeric(&name) {
-            let v: Vec<f64> = t.values(&name).map_err(|e| PyValueError::new_err(e.to_string()))?.into_iter().map(|x| x.unwrap_or(f64::NAN)).collect();
+            let v: Vec<f64> = t
+                .values(&name)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?
+                .into_iter()
+                .map(|x| x.unwrap_or(f64::NAN))
+                .collect();
             d.set_item(name, v)?;
         } else {
             d.set_item(&name, t.labels(&name).map_err(|e| PyValueError::new_err(e.to_string()))?)?;

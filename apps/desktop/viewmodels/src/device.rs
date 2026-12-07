@@ -70,10 +70,7 @@ pub fn probe_compute(preferred: Option<&str>) -> ComputeState {
     let env_usable = ComputeTarget::from_env().ok().filter(|t| t.is_usable());
     let first_usable = available.iter().copied().find(|t| t.is_usable());
 
-    let active = chosen_pref
-        .or(env_usable)
-        .or(first_usable)
-        .unwrap_or(ComputeTarget::Cpu);
+    let active = chosen_pref.or(env_usable).or(first_usable).unwrap_or(ComputeTarget::Cpu);
 
     let warning = pref_parsed.filter(|&t| t != active).map(|t| {
         let why = t.unusable_reason().unwrap_or("not usable on this machine");
@@ -90,13 +87,7 @@ pub fn probe_compute(preferred: Option<&str>) -> ComputeState {
         None => target_title(active).to_string(),
     };
 
-    ComputeState {
-        preferred: pref_clean.map(String::from),
-        active,
-        label,
-        options,
-        warning,
-    }
+    ComputeState { preferred: pref_clean.map(String::from), active, label, options, warning }
 }
 
 #[cfg(test)]

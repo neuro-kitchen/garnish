@@ -39,11 +39,19 @@ pub(crate) fn parse_list(s: &str) -> Vec<&str> {
 /// unknown key or a value of the wrong type is an error that names the op's parameters.
 pub fn parse_params(op_id: &str, pairs: &[(String, String)]) -> Result<BTreeMap<String, ParamValue>, String> {
     use kitchen_contract::ParamKind;
-    let def = crate::defs().into_iter().find(|d| d.spec.id == op_id).ok_or_else(|| format!("unknown garnish op `{op_id}`"))?;
+    let def = crate::defs()
+        .into_iter()
+        .find(|d| d.spec.id == op_id)
+        .ok_or_else(|| format!("unknown garnish op `{op_id}`"))?;
     let names = || def.spec.params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(", ");
     let mut out = BTreeMap::new();
     for (key, text) in pairs {
-        let spec = def.spec.params.iter().find(|p| p.name == *key).ok_or_else(|| format!("{op_id} has no parameter `{key}` (it has: {})", names()))?;
+        let spec = def
+            .spec
+            .params
+            .iter()
+            .find(|p| p.name == *key)
+            .ok_or_else(|| format!("{op_id} has no parameter `{key}` (it has: {})", names()))?;
         let bad = |what: &str| format!("{op_id}: `{key}` takes {what}, not `{text}`");
         let value = match &spec.kind {
             ParamKind::Number { .. } => ParamValue::Number(text.trim().parse().map_err(|_| bad("a number"))?),
@@ -72,10 +80,20 @@ mod tests {
 
     #[test]
     fn pairs_are_typed_by_the_op() {
-        let p = parse_params("garnish:ttest", &[("value".into(), "rate".into()), ("equal_var".into(), "true".into()), ("confidence".into(), "0.99".into())]).unwrap();
+        let p = parse_params(
+            "garnish:ttest",
+            &[
+                ("value".into(), "rate".into()),
+                ("equal_var".into(), "true".into()),
+                ("confidence".into(), "0.99".into()),
+            ],
+        )
+        .unwrap();
         assert_eq!(p["equal_var"], ParamValue::Switch(true));
         assert_eq!(p["confidence"], ParamValue::Number(0.99));
-        assert!(parse_params("garnish:ttest", &[("nope".into(), "1".into())]).unwrap_err().contains("has no parameter"));
+        assert!(
+            parse_params("garnish:ttest", &[("nope".into(), "1".into())]).unwrap_err().contains("has no parameter")
+        );
         assert!(parse_params("garnish:ttest", &[("alternative".into(), "sideways".into())]).is_err());
     }
 }

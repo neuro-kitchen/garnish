@@ -14,7 +14,14 @@ use crate::matrix::{matrix, on_device};
 use crate::params::{f64_param, i64_param};
 
 /// The ops of this file.
-pub(super) const OPS: &[&str] = &["garnish:kmeans", "garnish:emeans", "garnish:gmm", "garnish:hdbscan", "garnish:density_peaks", "garnish:kde_merge"];
+pub(super) const OPS: &[&str] = &[
+    "garnish:kmeans",
+    "garnish:emeans",
+    "garnish:gmm",
+    "garnish:hdbscan",
+    "garnish:density_peaks",
+    "garnish:kde_merge",
+];
 
 pub(super) fn run(op_id: &str, p: &Params, t: &Table, target: ComputeTarget) -> Result<OpOutput, String> {
     match op_id {

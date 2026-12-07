@@ -29,12 +29,18 @@ impl PlotSettingsPanel {
             .view_output(id)
             .map(|o| o.columns.clone())
             .filter(|c| !c.is_empty())
-            .or_else(|| vm.active_table.as_ref().map(|t| t.columns.iter().map(|c| (c.name.clone(), c.is_numeric)).collect()))
+            .or_else(|| {
+                vm.active_table.as_ref().map(|t| t.columns.iter().map(|c| (c.name.clone(), c.is_numeric)).collect())
+            })
             .unwrap_or_default();
         let all_names: Vec<String> = all_cols.iter().map(|(n, _)| n.clone()).collect();
         let num_names: Vec<String> = all_cols.iter().filter(|(_, num)| *num).map(|(n, _)| n.clone()).collect();
 
-        let mut card = section_box(!stats_locked).child(card_heading(if stats_locked { "Colour & palette" } else { "Data & aesthetics" }));
+        let mut card = section_box(!stats_locked).child(card_heading(if stats_locked {
+            "Colour & palette"
+        } else {
+            "Data & aesthetics"
+        }));
 
         if !stats_locked {
             for role in kind.inputs() {
@@ -45,20 +51,35 @@ impl PlotSettingsPanel {
                     continue;
                 }
                 // The columns of the kind the input takes (all of them when the table has none)
-                let fits: Vec<String> = all_cols.iter().filter(|(_, num)| role.accepts(*num)).map(|(n, _)| n.clone()).collect();
+                let fits: Vec<String> =
+                    all_cols.iter().filter(|(_, num)| role.accepts(*num)).map(|(n, _)| n.clone()).collect();
                 let pool = if fits.is_empty() { all_names.clone() } else { fits };
                 let none = role.optional.then_some(role.when_empty);
                 let param = role.param;
                 card = card.child(field_row(
                     role.label,
-                    self.column_select(id, param, pool, view.input(param), none, Box::new(move |p, v| v.set_input(param, p))),
+                    self.column_select(
+                        id,
+                        param,
+                        pool,
+                        view.input(param),
+                        none,
+                        Box::new(move |p, v| v.set_input(param, p)),
+                    ),
                 ));
             }
         }
 
         card = card.child(field_row(
             "Colour by",
-            self.column_select(id, "color", all_names, view.color_by.clone(), Some("None"), Box::new(|p, v| v.color_by = p)),
+            self.column_select(
+                id,
+                "color",
+                all_names,
+                view.color_by.clone(),
+                Some("None"),
+                Box::new(|p, v| v.color_by = p),
+            ),
         ));
         card = card.child(self.palette_field(id, cx));
         self.options_fields(view, card).into_any_element()
@@ -81,7 +102,8 @@ impl PlotSettingsPanel {
         }
         labels.extend(pool.iter().cloned().map(SharedString::from));
         let offset = usize::from(none.is_some());
-        let at = current.as_ref().and_then(|c| pool.iter().position(|p| p == c)).map(|i| i + offset).or(none.map(|_| 0));
+        let at =
+            current.as_ref().and_then(|c| pool.iter().position(|p| p == c)).map(|i| i + offset).or(none.map(|_| 0));
         let wb = self.wb.clone();
         MenuSelect::new(SharedString::from(format!("ps-{key}-{id}")), labels, at, move |i, _, cx| {
             let pick = if offset > 0 && i == 0 { None } else { pool.get(i.saturating_sub(offset)).cloned() };

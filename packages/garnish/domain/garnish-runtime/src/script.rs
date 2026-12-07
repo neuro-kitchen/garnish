@@ -38,8 +38,18 @@ impl Scripts {
     }
 
     /// Runs script op `id`; its outputs by port name.
-    pub(crate) fn run(&mut self, id: &str, params: &BTreeMap<String, ParamValue>, inputs: &BTreeMap<String, Table>) -> Result<Outputs, String> {
-        let script = self.found.iter().find(|s| s.id() == id).cloned().ok_or_else(|| format!("{id}: no such script in .garnish/ops"))?;
+    pub(crate) fn run(
+        &mut self,
+        id: &str,
+        params: &BTreeMap<String, ParamValue>,
+        inputs: &BTreeMap<String, Table>,
+    ) -> Result<Outputs, String> {
+        let script = self
+            .found
+            .iter()
+            .find(|s| s.id() == id)
+            .cloned()
+            .ok_or_else(|| format!("{id}: no such script in .garnish/ops"))?;
         if !script.problems.is_empty() {
             return Err(format!("{id}: {}", script.problems.join("; ")));
         }
@@ -66,7 +76,9 @@ impl Scripts {
             meta.push_str(&format!("table\t{}\n", port.name));
             let mut columns = Vec::new();
             for (i, c) in t.names().iter().enumerate() {
-                let f = t.column_file(c, &dir.0.join(format!("{}.{i}.arrow", port.name))).map_err(|e| format!("{id}: {c}: {e}"))?;
+                let f = t
+                    .column_file(c, &dir.0.join(format!("{}.{i}.arrow", port.name)))
+                    .map_err(|e| format!("{id}: {c}: {e}"))?;
                 let f = ColumnFile { file: f.file, values: f.values, offsets: f.offsets };
                 meta.push_str(&f.line(&port.name, c));
                 columns.push(f.json(c));
@@ -77,7 +89,8 @@ impl Scripts {
             files.insert(port.name.clone(), json!({"file": file, "format": "columns"}));
         }
         // Defaults filled: a pipeline keeps only what was changed
-        let mut values: BTreeMap<String, Value> = interface.params.iter().map(|p| (p.name.clone(), p.default.to_json())).collect();
+        let mut values: BTreeMap<String, Value> =
+            interface.params.iter().map(|p| (p.name.clone(), p.default.to_json())).collect();
         for (k, v) in params {
             if values.contains_key(k) {
                 values.insert(k.clone(), v.to_json());
@@ -98,7 +111,9 @@ impl Scripts {
                 });
                 std::fs::write(dir.0.join("request.json"), request.to_string()).map_err(|e| e.to_string())?;
                 let folder = &self.folder;
-                let worker = self.python.get_or_insert_with(|| PythonWorker::new(&Tools::for_project(folder), &script_options()));
+                let worker = self
+                    .python
+                    .get_or_insert_with(|| PythonWorker::new(&Tools::for_project(folder), &script_options()));
                 worker.call(&script.path, &dir.0)?.into_iter().map(|(k, f)| (k, f.file)).collect()
             }
             Language::Rust => {
@@ -106,7 +121,10 @@ impl Scripts {
                 for (name, v) in &values {
                     match v.as_f64().or(v.as_bool().map(f64::from)) {
                         Some(x) => meta.push_str(&format!("param {name} {x}\n")),
-                        None => meta.push_str(&format!("text {name} {}\n", v.as_str().map(String::from).unwrap_or_else(|| v.to_string()))),
+                        None => meta.push_str(&format!(
+                            "text {name} {}\n",
+                            v.as_str().map(String::from).unwrap_or_else(|| v.to_string())
+                        )),
                     }
                 }
                 let file = format!("{output}.out.csv");

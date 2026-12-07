@@ -64,7 +64,10 @@ fn a_table_is_opened_once_and_read_by_rows() {
     assert_eq!(t.names(), ["rate", ROW]);
     assert_eq!(t.values("rate").unwrap()[0], Some(96.0));
     // Past the end: none
-    assert_eq!(Table::from_ipc(&s.rows(&info.id, &[], 2000, 5, &serde_json::Value::Null).unwrap().1).unwrap().height(), 0);
+    assert_eq!(
+        Table::from_ipc(&s.rows(&info.id, &[], 2000, 5, &serde_json::Value::Null).unwrap().1).unwrap().height(),
+        0
+    );
 }
 
 #[test]
@@ -78,11 +81,14 @@ fn curation_steps_make_another_table_and_raw_stays() {
     // A save never writes over raw
     let body = json!({ "table": curated.id, "path": "rates.parquet", "raw": "rates.parquet" });
     assert!(s.call("garnish.table.save", &body).is_err());
-    s.call("garnish.table.save", &json!({ "table": curated.id, "path": "kept.parquet", "raw": "rates.parquet" })).unwrap();
+    s.call("garnish.table.save", &json!({ "table": curated.id, "path": "kept.parquet", "raw": "rates.parquet" }))
+        .unwrap();
     assert_eq!(files.read("rates.parquet").unwrap().height(), 1000);
     // A role changed is the table's description again
-    let info: kitchen_client::TableInfo =
-        serde_json::from_value(s.call("garnish.table.role", &json!({ "table": raw.id, "column": "group", "role": "group" })).unwrap()).unwrap();
+    let info: kitchen_client::TableInfo = serde_json::from_value(
+        s.call("garnish.table.role", &json!({ "table": raw.id, "column": "group", "role": "group" })).unwrap(),
+    )
+    .unwrap();
     assert_eq!(info.columns[1].role, "group");
 }
 
@@ -99,11 +105,13 @@ fn a_view_is_drawn_as_it_was_in_the_app() {
     assert!(!drawn.checks.is_empty());
     assert!(drawn.tests.iter().any(|t| t.2), "a test fits");
     // The same over the wire's JSON
-    let back: Drawn = serde_json::from_value(s.call("garnish.view.draw", &serde_json::to_value(&ask).unwrap()).unwrap()).unwrap();
+    let back: Drawn =
+        serde_json::from_value(s.call("garnish.view.draw", &serde_json::to_value(&ask).unwrap()).unwrap()).unwrap();
     assert_eq!(back.scene, drawn.scene);
     // The view's table is kept open; a figure of it draws and writes SVG
     let vt: kitchen_client::TableInfo =
-        serde_json::from_value(s.call("garnish.view.table", &json!({ "table": info.id, "view": view })).unwrap()).unwrap();
+        serde_json::from_value(s.call("garnish.view.table", &json!({ "table": info.id, "view": view })).unwrap())
+            .unwrap();
     let drawing = view.drawing(&s.table(&vt.id).unwrap(), false, &[]).unwrap();
     let svg = s.call("garnish.figure.svg", &json!({ "table": vt.id, "drawing": drawing })).unwrap();
     assert!(svg["svg"].as_str().unwrap().contains("<svg"));

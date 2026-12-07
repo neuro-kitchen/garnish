@@ -17,9 +17,8 @@ use gpui::base::dock::DockArea;
 use gpui::component::button::{Button, ButtonVariants as _};
 use gpui::component::{Sizable as _, h_flex, v_flex};
 use gpui::{
-    AppContext as _, Context, Entity, FontWeight, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
-    StyledImage as _, Window, div, px,
+    AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    SharedString, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, px,
 };
 use kitchen_shell::container::{self, Arrangement};
 use kitchen_ui::theme::{self, color};
@@ -164,7 +163,9 @@ impl Render for FiguresScreen {
                 let in_dock = self.panels.iter().any(|p| p.read(cx).figure_id == fig.id);
                 let thumb = self.thumb_for(fig);
                 let preview: gpui::AnyElement = match thumb {
-                    Some(img) => gpui::img(img).w_full().h_full().object_fit(gpui::ObjectFit::Contain).into_any_element(),
+                    Some(img) => {
+                        gpui::img(img).w_full().h_full().object_fit(gpui::ObjectFit::Contain).into_any_element()
+                    }
                     None => plot_canvas::mini_canvas(&fig.scene).into_any_element(),
                 };
                 v_flex()
@@ -189,7 +190,14 @@ impl Render for FiguresScreen {
                             .border_color(color::border())
                             .child(preview),
                     )
-                    .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).truncate().child(fig.title.clone()))
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(color::text())
+                            .truncate()
+                            .child(fig.title.clone()),
+                    )
                     .child(div().text_xs().text_color(color::text_muted()).truncate().child(fig.subtitle.clone()))
             })
             .collect();
@@ -211,44 +219,41 @@ impl Render for FiguresScreen {
                 h_flex()
                     .justify_between()
                     .items_center()
-                    .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("FIGURES"))
                     .child(
-                        Button::new("fig-add-snapshot")
-                            .ghost()
-                            .xsmall()
-                            .label("+ New")
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                let last = this.vm.update(cx, |w, cx| {
-                                    w.vm.add_generated_figure();
-                                    cx.notify();
-                                    w.vm.figures.last().cloned()
-                                });
-                                if let Some(fig) = last {
-                                    this.add_figure_to_dock(&fig, window, cx);
-                                }
-                            })),
-                    ),
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(color::text_muted())
+                            .child("FIGURES"),
+                    )
+                    .child(Button::new("fig-add-snapshot").ghost().xsmall().label("+ New").on_click(cx.listener(
+                        |this, _, window, cx| {
+                            let last = this.vm.update(cx, |w, cx| {
+                                w.vm.add_generated_figure();
+                                cx.notify();
+                                w.vm.figures.last().cloned()
+                            });
+                            if let Some(fig) = last {
+                                this.add_figure_to_dock(&fig, window, cx);
+                            }
+                        },
+                    ))),
             )
-            .child(
-                div().flex_1().min_h_0().overflow_hidden().child(
-                    v_flex()
-                        .id("fig-gallery-scroll")
-                        .size_full()
-                        .gap(px(theme::SM))
-                        .overflow_y_scroll()
-                        .children(if gallery_cards.is_empty() {
-                            vec![
-                                div()
-                                    .text_xs()
-                                    .text_color(color::text_muted())
-                                    .child("No figures yet. Open a table and click + New.")
-                                    .into_any_element(),
-                            ]
-                        } else {
-                            gallery_cards.into_iter().map(IntoElement::into_any_element).collect()
-                        }),
+            .child(div().flex_1().min_h_0().overflow_hidden().child(
+                v_flex().id("fig-gallery-scroll").size_full().gap(px(theme::SM)).overflow_y_scroll().children(
+                    if gallery_cards.is_empty() {
+                        vec![
+                            div()
+                                .text_xs()
+                                .text_color(color::text_muted())
+                                .child("No figures yet. Open a table and click + New.")
+                                .into_any_element(),
+                        ]
+                    } else {
+                        gallery_cards.into_iter().map(IntoElement::into_any_element).collect()
+                    },
                 ),
-            );
+            ));
 
         // ---- Center Artboard + Tabbed Bottom Panel ----
         // The figure shown (the last one opened) and the Statistics view it was made from: its
@@ -280,12 +285,24 @@ impl Render for FiguresScreen {
             .bg(color::panel())
             .border_b_1()
             .border_color(color::border())
-            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child(format!("{table_name} · {y_col}")))
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(color::text())
+                    .child(format!("{table_name} · {y_col}")),
+            )
             .child(
                 h_flex()
                     .gap(px(theme::SM))
                     .items_center()
-                    .child(div().text_xs().font_family(theme::fonts::MONO).text_color(color::text_muted()).child(format!("{} · {:?}", self.width.mm(), vm_ref.active_theme)))
+                    .child(
+                        div().text_xs().font_family(theme::fonts::MONO).text_color(color::text_muted()).child(format!(
+                            "{} · {:?}",
+                            self.width.mm(),
+                            vm_ref.active_theme
+                        )),
+                    )
                     .child(
                         div()
                             .id("fig-export-cta")
@@ -324,7 +341,8 @@ impl Render for FiguresScreen {
                 .into_any_element()
         };
 
-        let bottom_panel = self.bottom_panel(Shown { headline, table_name, y_col, grp_col, test_id, latest }, active_theme, cx);
+        let bottom_panel =
+            self.bottom_panel(Shown { headline, table_name, y_col, grp_col, test_id, latest }, active_theme, cx);
 
         let center_col = v_flex()
             .flex_1()
@@ -345,7 +363,10 @@ impl Render for FiguresScreen {
             let active = self.width == w;
             let me_w = cx.entity().downgrade();
             chip(format!("fig-w-{i}"), w.label(), active, move |_, cx| {
-                let _ = me_w.update(cx, |this, cx| { this.width = w; cx.notify(); });
+                let _ = me_w.update(cx, |this, cx| {
+                    this.width = w;
+                    cx.notify();
+                });
             })
         });
         let theme_chips = [
@@ -360,7 +381,10 @@ impl Render for FiguresScreen {
             let active = active_theme == t;
             let wb_t = self.vm.clone();
             chip(format!("fig-th-{i}"), lbl, active, move |_, cx| {
-                wb_t.update(cx, |w, cx| { w.vm.set_figure_theme(t); cx.notify(); });
+                wb_t.update(cx, |w, cx| {
+                    w.vm.set_figure_theme(t);
+                    cx.notify();
+                });
             })
         });
         let arr_chips = Arrangement::ALL.into_iter().enumerate().map(|(i, arr)| {
@@ -389,8 +413,20 @@ impl Render for FiguresScreen {
                         .py(px(10.0))
                         .border_b_1()
                         .border_color(color::border())
-                        .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("SETTINGS"))
-                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Figure & selected plot")),
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(color::text_muted())
+                                .child("SETTINGS"),
+                        )
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(color::text())
+                                .child("Figure & selected plot"),
+                        ),
                 )
                 .child(
                     div().id("fig-right-scroll").flex_1().min_h_0().overflow_y_scroll().p(px(14.0)).child(
@@ -400,10 +436,31 @@ impl Render for FiguresScreen {
                             .child(
                                 v_flex()
                                     .gap(px(10.0))
-                                    .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Journal sheet"))
-                                    .child(v_flex().gap(px(4.0)).child(div().text_xs().text_color(color::text_muted()).child("Width")).child(h_flex().flex_wrap().gap(px(4.0)).children(width_chips)))
-                                    .child(v_flex().gap(px(4.0)).child(div().text_xs().text_color(color::text_muted()).child("Style")).child(h_flex().flex_wrap().gap(px(4.0)).children(theme_chips)))
-                                    .child(v_flex().gap(px(4.0)).child(div().text_xs().text_color(color::text_muted()).child("Arrange")).child(h_flex().flex_wrap().gap(px(4.0)).children(arr_chips))),
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(color::text())
+                                            .child("Journal sheet"),
+                                    )
+                                    .child(
+                                        v_flex()
+                                            .gap(px(4.0))
+                                            .child(div().text_xs().text_color(color::text_muted()).child("Width"))
+                                            .child(h_flex().flex_wrap().gap(px(4.0)).children(width_chips)),
+                                    )
+                                    .child(
+                                        v_flex()
+                                            .gap(px(4.0))
+                                            .child(div().text_xs().text_color(color::text_muted()).child("Style"))
+                                            .child(h_flex().flex_wrap().gap(px(4.0)).children(theme_chips)),
+                                    )
+                                    .child(
+                                        v_flex()
+                                            .gap(px(4.0))
+                                            .child(div().text_xs().text_color(color::text_muted()).child("Arrange"))
+                                            .child(h_flex().flex_wrap().gap(px(4.0)).children(arr_chips)),
+                                    ),
                             )
                             .child(
                                 v_flex()

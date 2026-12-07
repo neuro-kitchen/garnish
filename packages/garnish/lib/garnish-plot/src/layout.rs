@@ -44,7 +44,13 @@ fn segment(a: (f64, f64), b: (f64, f64), stroke: &str, width: f64) -> Shape {
 pub fn layout(built: &Built, figure: &Figure) -> Scene {
     let theme = Theme::named(figure.theme);
     // The figure's own palette (a person's choice) over the theme's
-    let pick = |i: usize| -> String { if figure.palette.is_empty() { theme.color(i).to_string() } else { figure.palette[i % figure.palette.len()].clone() } };
+    let pick = |i: usize| -> String {
+        if figure.palette.is_empty() {
+            theme.color(i).to_string()
+        } else {
+            figure.palette[i % figure.palette.len()].clone()
+        }
+    };
     let st = &figure.style;
     let size = theme.font_size * st.font_scale.unwrap_or(1.0).clamp(0.5, 3.0);
     let fg: String = st.foreground.clone().unwrap_or_else(|| theme.text.to_string());
@@ -75,15 +81,13 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
         }
     }
     let title_band = if figure.labels.title.is_some() { theme.title_size * 2.2 } else { 0.0 };
-    let bracket_band = if figure.brackets.is_empty() {
-        0.0
-    } else {
-        (figure.brackets.len() as f64) * (size * 1.9) + 6.0
-    };
+    let bracket_band =
+        if figure.brackets.is_empty() { 0.0 } else { (figure.brackets.len() as f64) * (size * 1.9) + 6.0 };
     let top = 14.0 + title_band + bracket_band;
     let bottom = figure.height - (size * 2.0 + 10.0 + size * 1.8);
     let y_probe = Continuous::new(ys.iter().copied(), &figure.y, built.y_zero, (bottom, top));
-    let y_ticks: Vec<(f64, String)> = y_probe.ticks(st.ticks.unwrap_or(6).clamp(2, 20)).into_iter().map(|(v, l)| (v, fmt(v, &l))).collect();
+    let y_ticks: Vec<(f64, String)> =
+        y_probe.ticks(st.ticks.unwrap_or(6).clamp(2, 20)).into_iter().map(|(v, l)| (v, fmt(v, &l))).collect();
     let widest = y_ticks.iter().map(|t| text_width(&t.1, size)).fold(0.0, f64::max);
     let left = 10.0 + size * 1.6 + 8.0 + widest + 6.0;
     let legend_width = if built.colors.is_empty() || !legend_on {
@@ -175,14 +179,7 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
         }
     }
     // Axis titles and the title
-    shapes.push(text(
-        (left + right) / 2.0,
-        figure.height - 10.0,
-        &built.x_title,
-        size * 1.05,
-        &fg,
-        Anchor::Middle,
-    ));
+    shapes.push(text((left + right) / 2.0, figure.height - 10.0, &built.x_title, size * 1.05, &fg, Anchor::Middle));
     shapes.push(Shape::Text {
         x: 10.0 + size,
         y: (top + bottom) / 2.0,
@@ -220,7 +217,8 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
         match layer.geom {
             Geom::Point => {
                 for m in &layer.marks {
-                    let r = layer.style.size.unwrap_or(theme.point_radius) * st.point_scale.unwrap_or(1.0).clamp(0.2, 5.0);
+                    let r =
+                        layer.style.size.unwrap_or(theme.point_radius) * st.point_scale.unwrap_or(1.0).clamp(0.2, 5.0);
                     shapes.push(Shape::Circle {
                         cx: x.px(m),
                         cy: y.map(m.y),
@@ -241,10 +239,8 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
                 }
                 for (_, color, mut points) in groups {
                     points.sort_by(|a, b| a.0.total_cmp(&b.0));
-                    let stroke = color
-                        .map(|i| pick(i).to_string())
-                        .or(layer.style.color.clone())
-                        .unwrap_or(pick(0).into());
+                    let stroke =
+                        color.map(|i| pick(i).to_string()).or(layer.style.color.clone()).unwrap_or(pick(0).into());
                     shapes.push(Shape::Line {
                         points,
                         stroke,
@@ -347,10 +343,9 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
         let step = size * 1.9;
         let tick = (size * 0.45).max(4.0);
         for (idx, br) in figure.brackets.iter().enumerate() {
-            let (Some(i0), Some(i1)) = (
-                d.levels.iter().position(|l| l == &br.start),
-                d.levels.iter().position(|l| l == &br.end),
-            ) else {
+            let (Some(i0), Some(i1)) =
+                (d.levels.iter().position(|l| l == &br.start), d.levels.iter().position(|l| l == &br.end))
+            else {
                 continue;
             };
             let x0 = d.center(i0);
@@ -386,14 +381,7 @@ pub fn layout(built: &Built, figure: &Figure) -> Scene {
                 opacity: 0.9,
                 stroke: Some((theme.axis.into(), 0.7)),
             });
-            shapes.push(text(
-                px0 + panel_w / 2.0,
-                py0 + strip_h * 0.72,
-                &panel.label,
-                size * 0.9,
-                &fg,
-                Anchor::Middle,
-            ));
+            shapes.push(text(px0 + panel_w / 2.0, py0 + strip_h * 0.72, &panel.label, size * 0.9, &fg, Anchor::Middle));
         }
     }
 

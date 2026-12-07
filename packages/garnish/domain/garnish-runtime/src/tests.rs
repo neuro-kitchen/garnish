@@ -36,7 +36,8 @@ fn a_rust_script_runs_over_a_table_with_text() {
     let dir = folder("rust");
     let code = "// kitchen: name = Keep big\n// kitchen: input table: table\n// kitchen: param limit = 4.0\n// kitchen: output table: table\n\npub fn run(inputs: &Inputs, params: &Params) -> Result<Table, String> {\n    let t = inputs.table(\"table\")?;\n    let x = t.number(\"x\")?;\n    let limit = params.number(\"limit\")?;\n    Ok(t.filter(|i| x[i] > limit))\n}\n";
     std::fs::write(dir.join(".garnish/ops/keep_big.rs"), code).unwrap();
-    let out = node::run("script:keep_big", &BTreeMap::new(), &sepal(), &mut Scripts::of(&dir), ComputeTarget::Cpu).unwrap();
+    let out =
+        node::run("script:keep_big", &BTreeMap::new(), &sepal(), &mut Scripts::of(&dir), ComputeTarget::Cpu).unwrap();
     let OpOutput::Table(t) = &out[0].1 else { panic!("a table") };
     assert_eq!(t.values("x").unwrap(), [Some(5.0), Some(7.0)]);
     assert_eq!(t.height(), 2);
@@ -46,7 +47,11 @@ fn a_rust_script_runs_over_a_table_with_text() {
 /// Skipped without Python. A list of rows needs no data-frame library.
 #[test]
 fn a_marked_python_function_runs_over_a_table() {
-    if !Command::new(kitchen_scripts::Tools::detect().python).arg("--version").output().is_ok_and(|o| o.status.success()) {
+    if !Command::new(kitchen_scripts::Tools::detect().python)
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success())
+    {
         return;
     }
     let dir = folder("python");
@@ -64,6 +69,8 @@ fn a_figure_node_draws_its_settings() {
     view.y = Some("x".into());
     let settings = FigureSettings { view, palette: builtin_palettes().remove(0), theme: ThemeName::Nature };
     let params = BTreeMap::from([("view".to_string(), ParamValue::Text(serde_json::to_string(&settings).unwrap()))]);
-    let out = node::run("garnish:plot", &params, &sepal(), &mut Scripts::of(std::path::Path::new(".")), ComputeTarget::Cpu).unwrap();
+    let out =
+        node::run("garnish:plot", &params, &sepal(), &mut Scripts::of(std::path::Path::new(".")), ComputeTarget::Cpu)
+            .unwrap();
     assert!(matches!(&out[0].1, OpOutput::Figure { svg, .. } if svg.contains("<svg")));
 }

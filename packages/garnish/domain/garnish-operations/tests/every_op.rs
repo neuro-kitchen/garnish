@@ -88,10 +88,7 @@ fn params(id: &str) -> BTreeMap<String, ParamValue> {
 #[test]
 fn every_op_runs_and_clusters_keep_the_rows() {
     garnish_core::init();
-    let target = ComputeTarget::from_env()
-        .ok()
-        .filter(|t| t.is_usable())
-        .unwrap_or(ComputeTarget::Cpu);
+    let target = ComputeTarget::from_env().ok().filter(|t| t.is_usable()).unwrap_or(ComputeTarget::Cpu);
     let t = table();
     let mut failed = Vec::new();
     for d in defs() {

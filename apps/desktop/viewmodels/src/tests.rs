@@ -85,7 +85,11 @@ fn a_session_reopens_with_its_steps_and_figures() {
     garnish_io::write_table(&ExampleKind::Iris.build_table().unwrap(), &dir.join("iris.csv")).unwrap();
     vm.open_path(dir.join("iris.csv"));
     settle(&mut vm);
-    vm.add_curation_step(CurationOpKind::Filter { column: "species".into(), cmp: FilterCmp::Ne, value: "setosa".into() });
+    vm.add_curation_step(CurationOpKind::Filter {
+        column: "species".into(),
+        cmp: FilterCmp::Ne,
+        value: "setosa".into(),
+    });
     settle(&mut vm);
     let view = vm.session.views[0].id;
     vm.view_figure_for_paper(view).unwrap();
@@ -125,7 +129,11 @@ fn saving_never_touches_raw() {
     let bytes = std::fs::read(&raw).unwrap();
     vm.open_path(raw.clone());
     settle(&mut vm);
-    vm.add_curation_step(CurationOpKind::Filter { column: "species".into(), cmp: FilterCmp::Eq, value: "setosa".into() });
+    vm.add_curation_step(CurationOpKind::Filter {
+        column: "species".into(),
+        cmp: FilterCmp::Eq,
+        value: "setosa".into(),
+    });
     settle(&mut vm);
     assert!(vm.save_table(&raw).is_err());
     assert!(vm.save_session(&raw).is_err());
@@ -164,7 +172,11 @@ fn variables_are_kept_and_a_changed_raw_file_is_told() {
 
     // Steps give other data under the same name; raw is beside it
     let before = vm.console_tables().list()[0].version.clone();
-    vm.add_curation_step(CurationOpKind::Filter { column: "species".into(), cmp: FilterCmp::Eq, value: "setosa".into() });
+    vm.add_curation_step(CurationOpKind::Filter {
+        column: "species".into(),
+        cmp: FilterCmp::Eq,
+        value: "setosa".into(),
+    });
     settle(&mut vm);
     let vars = vm.console_tables().list();
     assert_eq!((vars[0].rows, vars[1].name.as_str(), vars[1].rows), (50, "iris_raw", 150));
@@ -210,7 +222,20 @@ fn a_table_is_a_handle_and_rows_are_asked_for() {
     let t = vm.active_table.clone().unwrap();
     assert_eq!((t.rows(), t.levels("species")), (150, 3));
     assert!(vm.active_scene.is_some(), "the quick plot drawn by the runtime");
-    let rows = match runtime.call(&vm.caller, kitchen_client::Request::TableRange { table: t.handle.clone(), columns: vec![], start: 145, len: 10, view: serde_json::Value::Null, compression: String::new() }).unwrap() {
+    let rows = match runtime
+        .call(
+            &vm.caller,
+            kitchen_client::Request::TableRange {
+                table: t.handle.clone(),
+                columns: vec![],
+                start: 145,
+                len: 10,
+                view: serde_json::Value::Null,
+                compression: String::new(),
+            },
+        )
+        .unwrap()
+    {
         kitchen_client::Answer::Rows { rows } => rows,
         other => panic!("{other:?}"),
     };

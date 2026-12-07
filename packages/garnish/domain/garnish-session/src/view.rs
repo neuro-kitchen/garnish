@@ -110,7 +110,9 @@ impl ViewDoc {
             "z" => self.z = column,
             "group" => self.groups = column,
             "columns" => {
-                self.columns = column.map(|c| c.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default()
+                self.columns = column
+                    .map(|c| c.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect())
+                    .unwrap_or_default()
             }
             _ => {}
         }
@@ -127,7 +129,9 @@ impl ViewDoc {
                 _ => format!("{k} · {y} vs {x}"),
             };
         }
-        if self.kind.takes_columns() && !self.kind.uses_groups() || matches!(self.kind, PlotKind::Radar | PlotKind::Parallel) {
+        if self.kind.takes_columns() && !self.kind.uses_groups()
+            || matches!(self.kind, PlotKind::Radar | PlotKind::Parallel)
+        {
             return format!("{k} · {} cols", self.columns.len().max(1));
         }
         match self.groups.as_deref().filter(|_| self.kind.uses_groups()) {
@@ -139,7 +143,9 @@ impl ViewDoc {
     /// Its steps in words (`PCA → k-means`), from the ops' titles.
     pub fn steps_label(&self) -> String {
         let defs = garnish_operations::defs();
-        let title = |id: &str| defs.iter().find(|d| d.spec.id == id).map(|d| d.spec.title.clone()).unwrap_or_else(|| id.to_string());
+        let title = |id: &str| {
+            defs.iter().find(|d| d.spec.id == id).map(|d| d.spec.title.clone()).unwrap_or_else(|| id.to_string())
+        };
         let mut parts: Vec<String> = self.transforms.iter().map(|t| title(t)).collect();
         if !self.test_id.is_empty() {
             parts.push(title(&self.test_id));

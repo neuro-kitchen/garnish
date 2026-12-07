@@ -206,13 +206,7 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
                 .menus(menus(vec![
                     (
                         "Analysis",
-                        vec![
-                            "stats.welch_anova",
-                            "stats.anova",
-                            "stats.kruskal",
-                            "stats.shapiro",
-                            "stats.tukey",
-                        ],
+                        vec!["stats.welch_anova", "stats.anova", "stats.kruskal", "stats.shapiro", "stats.tukey"],
                     ),
                     ("Table", vec!["file.close", "data.refresh", "data.run_anyway"]),
                 ])),

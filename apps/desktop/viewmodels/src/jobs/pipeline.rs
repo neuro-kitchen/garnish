@@ -72,17 +72,22 @@ impl PipelineJob {
             let format = Format::parse(table_format(&path)).unwrap_or_else(|_| Format("parquet".into()));
             filling.insert(name.clone(), Source::Path { path, ty: ty.clone(), format });
         }
-        let run =
-            match self.runtime.run(&self.caller, Target::Pipeline { pipeline: self.pipeline.clone() }, filling) {
-                Ok(r) => r,
-                Err(e) => return fail(e.to_string()),
-            };
+        let run = match self.runtime.run(&self.caller, Target::Pipeline { pipeline: self.pipeline.clone() }, filling) {
+            Ok(r) => r,
+            Err(e) => return fail(e.to_string()),
+        };
         let record = match self.runtime.wait(&self.caller, &run) {
             Ok(r) => r,
             Err(e) => return fail(e.to_string()),
         };
         if let RunStatus::Failed { why } = &record.status {
-            return PipelineOutcome { outputs: Vec::new(), error: Some(why.clone()), record: Some(record), table_name, opened: None };
+            return PipelineOutcome {
+                outputs: Vec::new(),
+                error: Some(why.clone()),
+                record: Some(record),
+                table_name,
+                opened: None,
+            };
         }
         let outputs: Vec<(String, Result<KeptResult, String>)> = self
             .pipeline
@@ -96,12 +101,10 @@ impl PipelineJob {
                 (name.clone(), t)
             })
             .collect();
-        let opened = self.open_output.as_ref().map(|want| {
-            match outputs.iter().find(|(n, _)| n == want) {
-                Some((_, Ok(r))) => Ok(r.handle.clone()),
-                Some((_, Err(e))) => Err(e.clone()),
-                None => Err(format!("{want}: no result")),
-            }
+        let opened = self.open_output.as_ref().map(|want| match outputs.iter().find(|(n, _)| n == want) {
+            Some((_, Ok(r))) => Ok(r.handle.clone()),
+            Some((_, Err(e))) => Err(e.clone()),
+            None => Err(format!("{want}: no result")),
         });
         PipelineOutcome { outputs, record: Some(record), error: None, table_name, opened }
     }
@@ -126,7 +129,14 @@ impl AppViewModel {
         }
         let table_name = self.active_table.as_ref().map(|t| t.name.clone()).unwrap_or_default();
         self.status = format!("Running the pipeline ({} steps)…", pipeline.nodes.len());
-        Ok(PipelineJob { runtime: self.runtime.clone(), caller: self.caller.clone(), pipeline, tables, table_name, open_output: None })
+        Ok(PipelineJob {
+            runtime: self.runtime.clone(),
+            caller: self.caller.clone(),
+            pipeline,
+            tables,
+            table_name,
+            open_output: None,
+        })
     }
 
     /// Takes a pipeline run: each output table into Analyses, the record into the runs.

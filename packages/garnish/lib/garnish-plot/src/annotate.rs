@@ -99,7 +99,12 @@ mod tests {
     #[test]
     fn brackets_carry_the_pairwise_p_values() {
         let t = Table::from_columns(vec![
-            ("g", ColumnData::Text(["a", "a", "a", "a", "b", "b", "b", "b", "c", "c", "c", "c"].map(String::from).to_vec())),
+            (
+                "g",
+                ColumnData::Text(
+                    ["a", "a", "a", "a", "b", "b", "b", "b", "c", "c", "c", "c"].map(String::from).to_vec(),
+                ),
+            ),
             ("y", ColumnData::F64(vec![1.0, 1.2, 0.9, 1.1, 3.0, 3.2, 2.9, 3.1, 1.05, 1.15, 0.95, 1.0])),
         ])
         .unwrap();

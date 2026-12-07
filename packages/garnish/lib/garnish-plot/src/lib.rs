@@ -39,10 +39,13 @@ pub mod theme;
 pub use annotate::{BracketLabel, significance_brackets};
 pub use build::{Built, build};
 pub use catalog::{Family, PlotKind};
-pub use gallery::{CHART_VERSION, Chart, ChartKind};
 pub use drawing::Drawing;
 pub use error::{PlotError, PlotResult};
-pub use spec::{FIGURE_VERSION, Aes, Bracket, Facet, Figure, Geom, Interval, Layer, LegendPosition, NumberFormat, PlotStyle, Position, Stat, Style, ThemeName, TickDirection};
+pub use gallery::{CHART_VERSION, Chart, ChartKind};
+pub use spec::{
+    Aes, Bracket, FIGURE_VERSION, Facet, Figure, Geom, Interval, Layer, LegendPosition, NumberFormat, PlotStyle,
+    Position, Stat, Style, ThemeName, TickDirection,
+};
 
 /// `figure` drawn from `table` as SVG, its spec kept in the SVG's metadata.
 pub fn render_svg(figure: &Figure, table: &garnish_core::Table) -> PlotResult<String> {

@@ -49,8 +49,19 @@ impl StatisticsWorkspace {
                             cx.notify();
                         });
                     })
-                    .child(Icon::new(if open { IconName::ChevronDown } else { IconName::ChevronRight }).xsmall().text_color(color::text_muted()))
-                    .child(div().flex_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(if has_sel || open { color::text() } else { color::text_muted() }).child(group))
+                    .child(
+                        Icon::new(if open { IconName::ChevronDown } else { IconName::ChevronRight })
+                            .xsmall()
+                            .text_color(color::text_muted()),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(if has_sel || open { color::text() } else { color::text_muted() })
+                            .child(group),
+                    )
                     .when(picks > 0, |d| {
                         d.child(
                             div()
@@ -86,15 +97,28 @@ impl StatisticsWorkspace {
                         .bg(if on { color::selection() } else { gpui::transparent_black() })
                         .hover(|d| d.bg(color::hover()))
                         .cursor_pointer()
-                        .when_some(why.clone(), |d, why| d.tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx)))
+                        .when_some(why.clone(), |d, why| {
+                            d.tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
+                        })
                         .on_click(move |_, _, cx| {
                             wb.update(cx, |w, cx| {
                                 w.vm.edit_analysis(id, |a| a.op = op.to_string());
                                 cx.notify();
                             });
                         })
-                        .child(div().flex_1().min_w_0().truncate().text_xs().font_weight(if on { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }).text_color(if on { color::text() } else { color::text_muted() }).child(analysis_op_title(op)))
-                        .when(why.is_some(), |d| d.child(div().flex_none().size(px(6.0)).rounded_full().bg(color::accent_mark()))),
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_xs()
+                                .font_weight(if on { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+                                .text_color(if on { color::text() } else { color::text_muted() })
+                                .child(analysis_op_title(op)),
+                        )
+                        .when(why.is_some(), |d| {
+                            d.child(div().flex_none().size(px(6.0)).rounded_full().bg(color::accent_mark()))
+                        }),
                 );
             }
         }
@@ -111,7 +135,8 @@ impl StatisticsWorkspace {
             let cur = a.inputs.get(role.param).cloned().unwrap_or_default();
             let param = role.param;
             let control: AnyElement = if role.kind == ColumnKind::NumericList {
-                let chosen: Vec<String> = cur.split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect();
+                let chosen: Vec<String> =
+                    cur.split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect();
                 div()
                     .flex()
                     .flex_wrap()
@@ -123,7 +148,16 @@ impl StatisticsWorkspace {
                             let c2 = c2.clone();
                             wb.update(cx, |w, cx| {
                                 w.vm.edit_analysis(id, move |a| {
-                                    let mut cols: Vec<String> = a.inputs.get(param).map(|s| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
+                                    let mut cols: Vec<String> = a
+                                        .inputs
+                                        .get(param)
+                                        .map(|s| {
+                                            s.split(',')
+                                                .map(|x| x.trim().to_string())
+                                                .filter(|x| !x.is_empty())
+                                                .collect()
+                                        })
+                                        .unwrap_or_default();
                                     if let Some(i) = cols.iter().position(|x| *x == c2) {
                                         cols.remove(i);
                                     } else {
@@ -152,10 +186,18 @@ impl StatisticsWorkspace {
                     labels.push("none".into());
                 }
                 labels.extend(pool.iter().cloned().map(SharedString::from));
-                let at = pool.iter().position(|c| *c == cur).map(|i| i + usize::from(role.optional)).or(role.optional.then_some(0));
+                let at = pool
+                    .iter()
+                    .position(|c| *c == cur)
+                    .map(|i| i + usize::from(role.optional))
+                    .or(role.optional.then_some(0));
                 let (wb, opt) = (self.wb.clone(), role.optional);
                 MenuSelect::new(SharedString::from(format!("st-in-{id}-{param}")), labels, at, move |i, _, cx| {
-                    let pick = if opt && i == 0 { String::new() } else { pool.get(i - usize::from(opt)).cloned().unwrap_or_default() };
+                    let pick = if opt && i == 0 {
+                        String::new()
+                    } else {
+                        pool.get(i - usize::from(opt)).cloned().unwrap_or_default()
+                    };
                     wb.update(cx, |w, cx| {
                         w.vm.edit_analysis(id, move |a| {
                             a.inputs.insert(param.to_string(), pick);
@@ -202,17 +244,27 @@ impl StatisticsWorkspace {
                     };
                     let opts = options.clone();
                     Some(
-                        MenuSelect::new(SharedString::from(format!("st-opt-{id}-{name}")), options.iter().cloned().map(SharedString::from).collect(), at, move |i, _, cx| {
-                            if let Some(o) = opts.get(i).cloned() {
-                                set(name.clone(), ParamValue::Text(o), cx);
-                            }
-                        })
+                        MenuSelect::new(
+                            SharedString::from(format!("st-opt-{id}-{name}")),
+                            options.iter().cloned().map(SharedString::from).collect(),
+                            at,
+                            move |i, _, cx| {
+                                if let Some(o) = opts.get(i).cloned() {
+                                    set(name.clone(), ParamValue::Text(o), cx);
+                                }
+                            },
+                        )
                         .into_any_element(),
                     )
                 }
                 (ParamKind::Switch, ParamValue::Switch(on)) => {
                     let on = *on;
-                    Some(Checkbox::new(SharedString::from(format!("st-opt-{id}-{name}"))).checked(on).on_click(move |v: &bool, _, cx| set(name.clone(), ParamValue::Switch(*v), cx)).into_any_element())
+                    Some(
+                        Checkbox::new(SharedString::from(format!("st-opt-{id}-{name}")))
+                            .checked(on)
+                            .on_click(move |v: &bool, _, cx| set(name.clone(), ParamValue::Switch(*v), cx))
+                            .into_any_element(),
+                    )
                 }
                 (ParamKind::Integer { min, max }, ParamValue::Integer(v)) => {
                     let (v, lo, hi) = (*v, min.unwrap_or(i64::MIN), max.unwrap_or(i64::MAX));
@@ -221,9 +273,33 @@ impl StatisticsWorkspace {
                         h_flex()
                             .gap(px(4.0))
                             .items_center()
-                            .child(Button::new(SharedString::from(format!("st-opt-{id}-{name}-dn"))).ghost().xsmall().icon(Icon::new(IconName::Minus)).on_click(move |_, _, cx| s1(n1.clone(), ParamValue::Integer((v - 1).clamp(lo, hi)), cx)))
-                            .child(div().w(px(40.0)).text_center().text_xs().font_family(theme::fonts::MONO).text_color(color::text()).child(v.to_string()))
-                            .child(Button::new(SharedString::from(format!("st-opt-{id}-{name}-up"))).ghost().xsmall().icon(Icon::new(IconName::Plus)).on_click(move |_, _, cx| set(name.clone(), ParamValue::Integer((v + 1).clamp(lo, hi)), cx)))
+                            .child(
+                                Button::new(SharedString::from(format!("st-opt-{id}-{name}-dn")))
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(Icon::new(IconName::Minus))
+                                    .on_click(move |_, _, cx| {
+                                        s1(n1.clone(), ParamValue::Integer((v - 1).clamp(lo, hi)), cx)
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .w(px(40.0))
+                                    .text_center()
+                                    .text_xs()
+                                    .font_family(theme::fonts::MONO)
+                                    .text_color(color::text())
+                                    .child(v.to_string()),
+                            )
+                            .child(
+                                Button::new(SharedString::from(format!("st-opt-{id}-{name}-up")))
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(Icon::new(IconName::Plus))
+                                    .on_click(move |_, _, cx| {
+                                        set(name.clone(), ParamValue::Integer((v + 1).clamp(lo, hi)), cx)
+                                    }),
+                            )
                             .into_any_element(),
                     )
                 }
@@ -236,9 +312,41 @@ impl StatisticsWorkspace {
                         h_flex()
                             .gap(px(4.0))
                             .items_center()
-                            .child(Button::new(SharedString::from(format!("st-opt-{id}-{name}-dn"))).ghost().xsmall().icon(Icon::new(IconName::Minus)).on_click(move |_, _, cx| s1(n1.clone(), ParamValue::Number((((v - step) * 1e6).round() / 1e6).clamp(lo, hi)), cx)))
-                            .child(div().w(px(48.0)).text_center().text_xs().font_family(theme::fonts::MONO).text_color(color::text()).child(format!("{v}")))
-                            .child(Button::new(SharedString::from(format!("st-opt-{id}-{name}-up"))).ghost().xsmall().icon(Icon::new(IconName::Plus)).on_click(move |_, _, cx| set(name.clone(), ParamValue::Number((((v + step) * 1e6).round() / 1e6).clamp(lo, hi)), cx)))
+                            .child(
+                                Button::new(SharedString::from(format!("st-opt-{id}-{name}-dn")))
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(Icon::new(IconName::Minus))
+                                    .on_click(move |_, _, cx| {
+                                        s1(
+                                            n1.clone(),
+                                            ParamValue::Number((((v - step) * 1e6).round() / 1e6).clamp(lo, hi)),
+                                            cx,
+                                        )
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .w(px(48.0))
+                                    .text_center()
+                                    .text_xs()
+                                    .font_family(theme::fonts::MONO)
+                                    .text_color(color::text())
+                                    .child(format!("{v}")),
+                            )
+                            .child(
+                                Button::new(SharedString::from(format!("st-opt-{id}-{name}-up")))
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(Icon::new(IconName::Plus))
+                                    .on_click(move |_, _, cx| {
+                                        set(
+                                            name.clone(),
+                                            ParamValue::Number((((v + step) * 1e6).round() / 1e6).clamp(lo, hi)),
+                                            cx,
+                                        )
+                                    }),
+                            )
                             .into_any_element(),
                     )
                 }
@@ -250,7 +358,11 @@ impl StatisticsWorkspace {
                     row.into_any_element()
                 } else {
                     let hint = spec.hint.clone();
-                    div().id(SharedString::from(format!("st-opt-row-{id}-{}", spec.name))).tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx)).child(row).into_any_element()
+                    div()
+                        .id(SharedString::from(format!("st-opt-row-{id}-{}", spec.name)))
+                        .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+                        .child(row)
+                        .into_any_element()
                 });
             }
         }
@@ -272,22 +384,35 @@ impl StatisticsWorkspace {
                 match ids.get(i) {
                     Some(id) => w.vm.selected_analysis_id = *id,
                     None => {
-                        let op = w.vm.selected_analysis().map(|a| a.op.clone()).unwrap_or_else(|| "garnish:welch_anova".into());
+                        let op =
+                            w.vm.selected_analysis()
+                                .map(|a| a.op.clone())
+                                .unwrap_or_else(|| "garnish:welch_anova".into());
                         w.vm.new_analysis(&op);
                     }
                 }
                 cx.notify();
             });
         });
-        let head = h_flex().gap(px(4.0)).items_center().child(div().flex_1().min_w_0().child(which)).when_some(selected.as_ref().filter(|_| analyses.len() > 1).map(|a| a.id), |d, id| {
-            let wb = self.wb.clone();
-            d.child(Button::new("st-analysis-rm").ghost().xsmall().icon(Icon::new(IconName::Delete)).tooltip("Remove this analysis and its plots").on_click(move |_, _, cx| {
-                wb.update(cx, |w, cx| {
-                    w.vm.remove_analysis(id);
-                    cx.notify();
-                });
-            }))
-        });
+        let head = h_flex().gap(px(4.0)).items_center().child(div().flex_1().min_w_0().child(which)).when_some(
+            selected.as_ref().filter(|_| analyses.len() > 1).map(|a| a.id),
+            |d, id| {
+                let wb = self.wb.clone();
+                d.child(
+                    Button::new("st-analysis-rm")
+                        .ghost()
+                        .xsmall()
+                        .icon(Icon::new(IconName::Delete))
+                        .tooltip("Remove this analysis and its plots")
+                        .on_click(move |_, _, cx| {
+                            wb.update(cx, |w, cx| {
+                                w.vm.remove_analysis(id);
+                                cx.notify();
+                            });
+                        }),
+                )
+            },
+        );
         let Some(a) = selected else {
             return v_flex()
                 .w(px(286.0))
@@ -318,55 +443,79 @@ impl StatisticsWorkspace {
         let me_chk = cx.entity().downgrade();
 
         let checks_section = {
-            let mut sec = v_flex()
-                .w_full()
-                .pt(px(12.0))
-                .gap(px(8.0))
-                .border_t_1()
-                .border_color(color::border())
-                .child(
-                    h_flex()
-                        .id("st-checks-hdr")
-                        .w_full()
-                        .gap(px(6.0))
-                        .items_center()
-                        .cursor_pointer()
-                        .on_click(move |_, _, cx| {
-                            let _ = me_chk.update(cx, |this, cx| {
-                                this.checks_open = !this.checks_open;
-                                cx.notify();
-                            });
-                        })
-                        .child(Icon::new(if checks_open { IconName::ChevronDown } else { IconName::ChevronRight }).xsmall().text_color(color::text_muted()))
-                        .child(div().flex_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Checked on this data"))
-                        .when(total_checks > 0, |d| {
-                            d.child(
-                                div()
-                                    .text_xs()
-                                    .font_family(theme::fonts::MONO)
-                                    .text_color(if pass_count == total_checks { color::success() } else { color::warning() })
-                                    .child(format!("{pass_count}/{total_checks}")),
-                            )
-                        }),
-                );
+            let mut sec = v_flex().w_full().pt(px(12.0)).gap(px(8.0)).border_t_1().border_color(color::border()).child(
+                h_flex()
+                    .id("st-checks-hdr")
+                    .w_full()
+                    .gap(px(6.0))
+                    .items_center()
+                    .cursor_pointer()
+                    .on_click(move |_, _, cx| {
+                        let _ = me_chk.update(cx, |this, cx| {
+                            this.checks_open = !this.checks_open;
+                            cx.notify();
+                        });
+                    })
+                    .child(
+                        Icon::new(if checks_open { IconName::ChevronDown } else { IconName::ChevronRight })
+                            .xsmall()
+                            .text_color(color::text_muted()),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(color::text())
+                            .child("Checked on this data"),
+                    )
+                    .when(total_checks > 0, |d| {
+                        d.child(
+                            div()
+                                .text_xs()
+                                .font_family(theme::fonts::MONO)
+                                .text_color(if pass_count == total_checks {
+                                    color::success()
+                                } else {
+                                    color::warning()
+                                })
+                                .child(format!("{pass_count}/{total_checks}")),
+                        )
+                    }),
+            );
             if checks_open {
                 for c in check_list {
                     sec = sec.child(
                         h_flex()
                             .gap(px(theme::SM))
                             .items_start()
-                            .child(div().mt(px(5.0)).flex_none().size(px(7.0)).rounded_full().bg(if c.pass { color::success() } else { color::warning() }))
+                            .child(div().mt(px(5.0)).flex_none().size(px(7.0)).rounded_full().bg(if c.pass {
+                                color::success()
+                            } else {
+                                color::warning()
+                            }))
                             .child(
                                 v_flex()
                                     .flex_1()
                                     .min_w_0()
-                                    .child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(color::text()).child(format!("{} · {}", c.name, c.value)))
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(color::text())
+                                            .child(format!("{} · {}", c.name, c.value)),
+                                    )
                                     .child(div().text_xs().text_color(color::text_muted()).child(c.note)),
                             ),
                     );
                 }
                 if !ready {
-                    sec = sec.child(div().text_xs().text_color(color::text_muted()).child("Choose variables on the right to check this data."));
+                    sec = sec.child(
+                        div()
+                            .text_xs()
+                            .text_color(color::text_muted())
+                            .child("Choose variables on the right to check this data."),
+                    );
                 }
             }
             sec
@@ -386,14 +535,31 @@ impl StatisticsWorkspace {
                 div().id("st-left").flex_1().min_h_0().overflow_y_scroll().p(px(14.0)).child(
                     v_flex()
                         .gap(px(12.0))
-                        .child(v_flex().gap(px(6.0)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Analysis")).child(head))
+                        .child(
+                            v_flex()
+                                .gap(px(6.0))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(color::text())
+                                        .child("Analysis"),
+                                )
+                                .child(head),
+                        )
                         .child(
                             v_flex()
                                 .pt(px(12.0))
                                 .gap(px(6.0))
                                 .border_t_1()
                                 .border_color(color::border())
-                                .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Test or model"))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(color::text())
+                                        .child("Test or model"),
+                                )
                                 .child(ops),
                         )
                         .child(checks_section),
@@ -427,16 +593,25 @@ impl StatisticsWorkspace {
                             .child(Icon::new(IconName::Play).xsmall())
                             .child(if busy { "Running…" } else { "Run" }),
                     )
-                    .child(Button::new("st-fig").outline().small().icon(Icon::new(kitchen_ui::icons::standard::FILE_IMAGE)).label("Make figure").disabled(plot_id.is_none()).tooltip("A figure of the selected plot, with this result").on_click(move |_, _, cx| {
-                        let Some(pid) = plot_id else { return };
-                        wb_fig.update(cx, |w, cx| {
-                            match w.vm.view_figure_for_paper(pid) {
-                                Ok(()) => cx.emit(WorkbenchEvent::ShowFigures),
-                                Err(e) => w.vm.error = Some(e),
-                            }
-                            cx.notify();
-                        });
-                    })),
+                    .child(
+                        Button::new("st-fig")
+                            .outline()
+                            .small()
+                            .icon(Icon::new(kitchen_ui::icons::standard::FILE_IMAGE))
+                            .label("Make figure")
+                            .disabled(plot_id.is_none())
+                            .tooltip("A figure of the selected plot, with this result")
+                            .on_click(move |_, _, cx| {
+                                let Some(pid) = plot_id else { return };
+                                wb_fig.update(cx, |w, cx| {
+                                    match w.vm.view_figure_for_paper(pid) {
+                                        Ok(()) => cx.emit(WorkbenchEvent::ShowFigures),
+                                        Err(e) => w.vm.error = Some(e),
+                                    }
+                                    cx.notify();
+                                });
+                            }),
+                    ),
             )
             .into_any_element()
     }

@@ -300,7 +300,8 @@ pub(crate) fn save_session(wb: &SharedVm, cx: &mut App) {
 
 /// File → Open session…: one chosen file, read and drawn off the UI thread.
 pub(crate) fn open_session(wb: &SharedVm, cx: &mut App) {
-    let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
+    let rx =
+        cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
     let wb = wb.clone();
     cx.spawn(async move |cx| {
         let Ok(Ok(Some(paths))) = rx.await else { return };

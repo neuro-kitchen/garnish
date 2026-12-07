@@ -1,6 +1,6 @@
 //! Curating the active table: its steps, the columns' roles, the chosen value and groups.
 
-use garnish_core::{Role, CurationOpKind, CurationStep};
+use garnish_core::{CurationOpKind, CurationStep, Role};
 
 use kitchen_client::Request;
 use serde_json::json;
@@ -66,7 +66,10 @@ impl AppViewModel {
         let steps = serde_json::to_value(&self.curation_steps).unwrap_or_default();
         let opened = raw.opened.clone();
         self.status = format!("{}: running the steps…", raw.name);
-        self.call(Request::TableOpen { path: opened.clone(), steps }, Then::Open { opened, what: Opened::Curated { generation } });
+        self.call(
+            Request::TableOpen { path: opened.clone(), steps },
+            Then::Open { opened, what: Opened::Curated { generation } },
+        );
     }
 
     /// The next role of column `col_name` (Measure → Group → Id → Other), shown at once and kept

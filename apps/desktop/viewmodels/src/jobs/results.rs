@@ -29,7 +29,11 @@ impl KeptResult {
     /// The grid without the columns a test does not report (empty in every row). A longer
     /// result keeps them all: rows not shown may have values.
     pub fn trimmed_grid(&self) -> TableGrid {
-        if self.total > SHOWN_ROWS { self.grid.clone() } else { TableGrid::from_table(&without_empty_columns(&self.shown), SHOWN_ROWS) }
+        if self.total > SHOWN_ROWS {
+            self.grid.clone()
+        } else {
+            TableGrid::from_table(&without_empty_columns(&self.shown), SHOWN_ROWS)
+        }
     }
 }
 
@@ -80,5 +84,6 @@ fn without_empty_columns(table: &Table) -> Table {
             }
         }
     }
-    Table::from_columns(columns.iter().map(|(n, d)| (n.as_str(), d.clone())).collect()).unwrap_or_else(|_| table.clone())
+    Table::from_columns(columns.iter().map(|(n, d)| (n.as_str(), d.clone())).collect())
+        .unwrap_or_else(|_| table.clone())
 }

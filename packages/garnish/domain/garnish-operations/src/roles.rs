@@ -18,19 +18,43 @@ use ColumnKind::*;
 /// The inputs of op `id`, in the order they are asked.
 pub fn inputs(id: &str) -> Vec<InputRole> {
     match id.trim_start_matches("garnish:") {
-        "describe" | "shapiro_wilk" => vec![role("value", "Measure", Numeric), optional("by", "Grouped by", Categorical)],
+        "describe" | "shapiro_wilk" => {
+            vec![role("value", "Measure", Numeric), optional("by", "Grouped by", Categorical)]
+        }
         "ks_normal" | "ttest_one" => vec![role("value", "Measure", Numeric)],
-        "ttest" | "mann_whitney" | "ks_two" => vec![role("value", "Dependent variable", Numeric), role("by", "Groups (2)", TwoLevels)],
-        "ttest_paired" | "wilcoxon" => vec![role("x", "First measurement", Numeric), role("y", "Second measurement", Numeric)],
+        "ttest" | "mann_whitney" | "ks_two" => {
+            vec![role("value", "Dependent variable", Numeric), role("by", "Groups (2)", TwoLevels)]
+        }
+        "ttest_paired" | "wilcoxon" => {
+            vec![role("x", "First measurement", Numeric), role("y", "Second measurement", Numeric)]
+        }
         "anova" | "welch_anova" | "kruskal" | "pairwise" | "tukey_hsd" | "dunn" => {
             vec![role("value", "Dependent variable", Numeric), role("by", "Factor (groups)", Categorical)]
         }
-        "anova_two_way" => vec![role("value", "Dependent variable", Numeric), role("a", "Factor A", Categorical), role("b", "Factor B", Categorical)],
-        "anova_rm" => vec![role("value", "Dependent variable", Numeric), role("subject", "Subject", Any), role("condition", "Condition", Categorical)],
+        "anova_two_way" => vec![
+            role("value", "Dependent variable", Numeric),
+            role("a", "Factor A", Categorical),
+            role("b", "Factor B", Categorical),
+        ],
+        "anova_rm" => vec![
+            role("value", "Dependent variable", Numeric),
+            role("subject", "Subject", Any),
+            role("condition", "Condition", Categorical),
+        ],
         "correlation" => vec![role("x", "Variable X", Numeric), role("y", "Variable Y", Numeric)],
-        "linear_regression" | "poly_fit" | "curve_fit" => vec![role("x", "Predictor (x)", Numeric), role("y", "Outcome (y)", Numeric)],
-        "kaplan_meier" => vec![role("time", "Time", Numeric), role("event", "Event (1 = happened)", Any), optional("by", "Groups", Categorical)],
-        "log_rank" => vec![role("time", "Time", Numeric), role("event", "Event (1 = happened)", Any), role("by", "Groups (2)", TwoLevels)],
+        "linear_regression" | "poly_fit" | "curve_fit" => {
+            vec![role("x", "Predictor (x)", Numeric), role("y", "Outcome (y)", Numeric)]
+        }
+        "kaplan_meier" => vec![
+            role("time", "Time", Numeric),
+            role("event", "Event (1 = happened)", Any),
+            optional("by", "Groups", Categorical),
+        ],
+        "log_rank" => vec![
+            role("time", "Time", Numeric),
+            role("event", "Event (1 = happened)", Any),
+            role("by", "Groups (2)", TwoLevels),
+        ],
         "kmeans" | "emeans" | "gmm" | "hdbscan" | "density_peaks" | "kde_merge" | "pca" | "ppca" | "ica" => {
             vec![role("columns", "Measures", NumericList)]
         }
@@ -43,11 +67,15 @@ pub fn inputs(id: &str) -> Vec<InputRole> {
 pub fn plots(id: &str) -> Vec<PlotKind> {
     use PlotKind::*;
     match id.trim_start_matches("garnish:") {
-        "ttest" | "mann_whitney" | "ks_two" | "anova" | "welch_anova" | "kruskal" | "pairwise" | "tukey_hsd" | "dunn" | "anova_two_way"
-        | "anova_rm" => vec![Box, Violin, Beeswarm, Bar],
+        "ttest" | "mann_whitney" | "ks_two" | "anova" | "welch_anova" | "kruskal" | "pairwise" | "tukey_hsd"
+        | "dunn" | "anova_two_way" | "anova_rm" => vec![Box, Violin, Beeswarm, Bar],
         "describe" | "shapiro_wilk" | "ks_normal" | "ttest_one" => vec![Histogram, Box, Violin, Beeswarm],
-        "ttest_paired" | "wilcoxon" | "correlation" | "linear_regression" | "poly_fit" | "curve_fit" => vec![Scatter, Line],
-        "kmeans" | "emeans" | "gmm" | "hdbscan" | "density_peaks" | "kde_merge" | "pca" | "ppca" | "ica" => vec![Scatter],
+        "ttest_paired" | "wilcoxon" | "correlation" | "linear_regression" | "poly_fit" | "curve_fit" => {
+            vec![Scatter, Line]
+        }
+        "kmeans" | "emeans" | "gmm" | "hdbscan" | "density_peaks" | "kde_merge" | "pca" | "ppca" | "ica" => {
+            vec![Scatter]
+        }
         _ => Vec::new(),
     }
 }
@@ -55,13 +83,40 @@ pub fn plots(id: &str) -> Vec<PlotKind> {
 /// The groups the Statistics workspace lists ops under, in order, with the ops of each.
 pub fn groups() -> Vec<(&'static str, Vec<&'static str>)> {
     vec![
-        ("Compare groups", vec!["garnish:ttest", "garnish:mann_whitney", "garnish:anova", "garnish:welch_anova", "garnish:kruskal", "garnish:anova_two_way", "garnish:ks_two"]),
+        (
+            "Compare groups",
+            vec![
+                "garnish:ttest",
+                "garnish:mann_whitney",
+                "garnish:anova",
+                "garnish:welch_anova",
+                "garnish:kruskal",
+                "garnish:anova_two_way",
+                "garnish:ks_two",
+            ],
+        ),
         ("Pairs (post hoc)", vec!["garnish:tukey_hsd", "garnish:pairwise", "garnish:dunn"]),
         ("Paired / repeated", vec!["garnish:ttest_paired", "garnish:wilcoxon", "garnish:anova_rm"]),
-        ("Relationship", vec!["garnish:correlation", "garnish:linear_regression", "garnish:poly_fit", "garnish:curve_fit"]),
+        (
+            "Relationship",
+            vec!["garnish:correlation", "garnish:linear_regression", "garnish:poly_fit", "garnish:curve_fit"],
+        ),
         ("Distribution", vec!["garnish:describe", "garnish:shapiro_wilk", "garnish:ks_normal", "garnish:ttest_one"]),
         ("Survival", vec!["garnish:kaplan_meier", "garnish:log_rank"]),
-        ("Multivariate", vec!["garnish:pca", "garnish:ppca", "garnish:ica", "garnish:kmeans", "garnish:emeans", "garnish:gmm", "garnish:hdbscan", "garnish:density_peaks", "garnish:kde_merge"]),
+        (
+            "Multivariate",
+            vec![
+                "garnish:pca",
+                "garnish:ppca",
+                "garnish:ica",
+                "garnish:kmeans",
+                "garnish:emeans",
+                "garnish:gmm",
+                "garnish:hdbscan",
+                "garnish:density_peaks",
+                "garnish:kde_merge",
+            ],
+        ),
     ]
 }
 

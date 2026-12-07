@@ -8,9 +8,9 @@ use garnish_core::Table;
 use crate::error::{PlotError, PlotResult};
 use crate::scene::{Anchor, Scene, Shape, text_width};
 
+use super::Chart;
 use super::data::{self, Total};
 use super::frame::Frame;
-use super::Chart;
 
 /// Each group's mean of the measure (or its count), largest first, as stems from zero along a
 /// value axis.
@@ -57,7 +57,13 @@ pub fn circular_bar(chart: &Chart, table: &Table) -> PlotResult<Scene> {
         f.push(Shape::Polygon { points: pts, fill, opacity: 0.85, stroke: None });
         let am = (a0 + a1) / 2.0;
         let lr = r + f.size;
-        let anchor = if am.cos() > 0.2 { Anchor::Start } else if am.cos() < -0.2 { Anchor::End } else { Anchor::Middle };
+        let anchor = if am.cos() > 0.2 {
+            Anchor::Start
+        } else if am.cos() < -0.2 {
+            Anchor::End
+        } else {
+            Anchor::Middle
+        };
         f.label(cx + am.cos() * lr, cy + am.sin() * lr + f.size * 0.35, label.clone(), anchor);
     }
     Ok(f.finish())
@@ -76,7 +82,8 @@ pub fn radar(chart: &Chart, table: &Table) -> PlotResult<Scene> {
     let angle = |i: usize| -PI / 2.0 + 2.0 * PI * i as f64 / k as f64;
     let grid = f.grid.clone();
     for ring in [0.25, 0.5, 0.75, 1.0] {
-        let pts: Vec<(f64, f64)> = (0..=k).map(|i| (cx + angle(i % k).cos() * rad * ring, cy + angle(i % k).sin() * rad * ring)).collect();
+        let pts: Vec<(f64, f64)> =
+            (0..=k).map(|i| (cx + angle(i % k).cos() * rad * ring, cy + angle(i % k).sin() * rad * ring)).collect();
         f.line(pts, &grid, 1.0, 1.0);
     }
     // Per measure: each group's mean, scaled by the measure's range
@@ -86,7 +93,13 @@ pub fn radar(chart: &Chart, table: &Table) -> PlotResult<Scene> {
         let (lo, hi) = data::range(data::finite(table, c)?);
         let a = angle(i);
         f.line(vec![(cx, cy), (cx + a.cos() * rad, cy + a.sin() * rad)], &grid, 1.0, 1.0);
-        let anchor = if a.cos() > 0.2 { Anchor::Start } else if a.cos() < -0.2 { Anchor::End } else { Anchor::Middle };
+        let anchor = if a.cos() > 0.2 {
+            Anchor::Start
+        } else if a.cos() < -0.2 {
+            Anchor::End
+        } else {
+            Anchor::Middle
+        };
         f.label(cx + a.cos() * (rad + 8.0), cy + a.sin() * (rad + 8.0) + f.size * 0.35, c.clone(), anchor);
         for (level, v) in data::groups(table, c, group)? {
             let mean = v.iter().sum::<f64>() / v.len() as f64;
@@ -102,7 +115,12 @@ pub fn radar(chart: &Chart, table: &Table) -> PlotResult<Scene> {
         }
     }
     for (gi, p) in profile.iter().enumerate() {
-        let pts: Vec<(f64, f64)> = p.iter().enumerate().filter(|(_, r)| r.is_finite()).map(|(i, r)| (cx + angle(i).cos() * rad * r, cy + angle(i).sin() * rad * r)).collect();
+        let pts: Vec<(f64, f64)> = p
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.is_finite())
+            .map(|(i, r)| (cx + angle(i).cos() * rad * r, cy + angle(i).sin() * rad * r))
+            .collect();
         let col = f.color(gi);
         let lw = f.line_width;
         f.push(Shape::Polygon { points: pts, fill: col.clone(), opacity: 0.22, stroke: Some((col, lw)) });
@@ -223,7 +241,15 @@ pub fn grouped_bars(chart: &Chart, table: &Table) -> PlotResult<Scene> {
                 let w = slot * 0.8 / cols.len() as f64;
                 (x0 + slot * 0.1 + c as f64 * w, w * 0.92, y.map(v.max(0.0)), y.map(v.min(0.0)))
             };
-            f.push(Shape::Rect { x, y: top, width: w, height: (bottom - top).max(0.0), fill, opacity: 0.88, stroke: None });
+            f.push(Shape::Rect {
+                x,
+                y: top,
+                width: w,
+                height: (bottom - top).max(0.0),
+                fill,
+                opacity: 0.88,
+                stroke: None,
+            });
         }
         f.label(x0 + slot / 2.0, area.bottom + f.size + 6.0, level.clone(), Anchor::Middle);
     }
@@ -245,7 +271,9 @@ pub fn wordcloud(chart: &Chart, table: &Table) -> PlotResult<Scene> {
     let area = f.area(chart, 8.0, 8.0, 8.0, 8.0);
     let (cx, cy) = area.center();
     let mut placed: Vec<(f64, f64, f64, f64)> = Vec::new(); // left, top, right, bottom
-    let overlaps = |b: &(f64, f64, f64, f64), placed: &[(f64, f64, f64, f64)]| placed.iter().any(|p| b.0 < p.2 && b.2 > p.0 && b.1 < p.3 && b.3 > p.1);
+    let overlaps = |b: &(f64, f64, f64, f64), placed: &[(f64, f64, f64, f64)]| {
+        placed.iter().any(|p| b.0 < p.2 && b.2 > p.0 && b.1 < p.3 && b.3 > p.1)
+    };
     for (i, (word, v)) in t.iter().enumerate() {
         // Font size by the square root of the weight: area follows the value
         let size = f.size * (1.0 + 3.0 * (v / max).sqrt());
@@ -275,7 +303,10 @@ pub fn wordcloud(chart: &Chart, table: &Table) -> PlotResult<Scene> {
 
 /// Points along a circular arc from angle `a0` to `a1`.
 pub(crate) fn arc(cx: f64, cy: f64, r: f64, a0: f64, a1: f64, segments: usize) -> Vec<(f64, f64)> {
-    (0..=segments).map(|s| a0 + (a1 - a0) * s as f64 / segments as f64).map(|a| (cx + a.cos() * r, cy + a.sin() * r)).collect()
+    (0..=segments)
+        .map(|s| a0 + (a1 - a0) * s as f64 / segments as f64)
+        .map(|a| (cx + a.cos() * r, cy + a.sin() * r))
+        .collect()
 }
 
 /// The value axis' title: the statistic of the measure, or `count`.

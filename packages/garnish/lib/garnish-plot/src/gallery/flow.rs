@@ -49,8 +49,13 @@ impl Graph {
 }
 
 /// The chart's edge list as (sources, targets, flows): `None` when it has no source and target.
-pub fn edge_list(chart: &Chart, table: &Table) -> PlotResult<Option<(Vec<String>, Vec<String>, Vec<(usize, usize, f64)>)>> {
-    let (Some(src), Some(dst)) = (chart.x.as_deref().filter(|c| table.has(c)), chart.group.as_deref().filter(|c| table.has(c))) else {
+pub fn edge_list(
+    chart: &Chart,
+    table: &Table,
+) -> PlotResult<Option<(Vec<String>, Vec<String>, Vec<(usize, usize, f64)>)>> {
+    let (Some(src), Some(dst)) =
+        (chart.x.as_deref().filter(|c| table.has(c)), chart.group.as_deref().filter(|c| table.has(c)))
+    else {
         return Ok(None);
     };
     let (a, b) = (table.labels(src)?, table.labels(dst)?);
@@ -91,8 +96,9 @@ pub fn edge_list(chart: &Chart, table: &Table) -> PlotResult<Option<(Vec<String>
 /// Sources on the left and targets on the right, each as tall as its total flow, joined by ribbons
 /// as wide as each flow.
 pub fn sankey(chart: &Chart, table: &Table) -> PlotResult<Scene> {
-    let (sources, targets, flows) = edge_list(chart, table)?
-        .ok_or_else(|| PlotError::Figure("a sankey needs a source (x) and a target (groups); its weight is y or the row count".into()))?;
+    let (sources, targets, flows) = edge_list(chart, table)?.ok_or_else(|| {
+        PlotError::Figure("a sankey needs a source (x) and a target (groups); its weight is y or the row count".into())
+    })?;
     let total: f64 = flows.iter().map(|f| f.2).sum();
     let out_of = |i: usize| flows.iter().filter(|f| f.0 == i).map(|f| f.2).sum::<f64>();
     let into = |j: usize| flows.iter().filter(|f| f.1 == j).map(|f| f.2).sum::<f64>();
@@ -140,13 +146,36 @@ pub fn sankey(chart: &Chart, table: &Table) -> PlotResult<Scene> {
     }
     for (i, name) in sources.iter().enumerate() {
         let fill = f.color(i);
-        f.push(Shape::Rect { x: xl, y: s_tops[i], width: node_w, height: s_sizes[i] * scale, fill, opacity: 0.95, stroke: None });
+        f.push(Shape::Rect {
+            x: xl,
+            y: s_tops[i],
+            width: node_w,
+            height: s_sizes[i] * scale,
+            fill,
+            opacity: 0.95,
+            stroke: None,
+        });
         f.text(xl - 6.0, s_tops[i] + s_sizes[i] * scale / 2.0 + f.size * 0.35, name.clone(), 1.0, Anchor::End, false);
     }
     for (j, name) in targets.iter().enumerate() {
         let fg = f.fg.clone();
-        f.push(Shape::Rect { x: xr, y: t_tops[j], width: node_w, height: t_sizes[j] * scale, fill: fg, opacity: 0.8, stroke: None });
-        f.text(xr + node_w + 6.0, t_tops[j] + t_sizes[j] * scale / 2.0 + f.size * 0.35, name.clone(), 1.0, Anchor::Start, false);
+        f.push(Shape::Rect {
+            x: xr,
+            y: t_tops[j],
+            width: node_w,
+            height: t_sizes[j] * scale,
+            fill: fg,
+            opacity: 0.8,
+            stroke: None,
+        });
+        f.text(
+            xr + node_w + 6.0,
+            t_tops[j] + t_sizes[j] * scale / 2.0 + f.size * 0.35,
+            name.clone(),
+            1.0,
+            Anchor::Start,
+            false,
+        );
     }
     Ok(f.finish())
 }
@@ -183,16 +212,29 @@ pub fn graph(chart: &Chart, table: &Table) -> PlotResult<Scene> {
     let (cx, cy) = area.center();
     let n = g.nodes.len();
     let rad = area.width().min(area.height()) / 2.0 - 3.0 * f.size;
-    let on_circle: Vec<(f64, f64)> = (0..n).map(|i| {
-        let a = -PI / 2.0 + 2.0 * PI * i as f64 / n as f64;
-        (cx + a.cos() * rad, cy + a.sin() * rad)
-    }).collect();
+    let on_circle: Vec<(f64, f64)> = (0..n)
+        .map(|i| {
+            let a = -PI / 2.0 + 2.0 * PI * i as f64 / n as f64;
+            (cx + a.cos() * rad, cy + a.sin() * rad)
+        })
+        .collect();
     let pos: Vec<(f64, f64)> = match chart.kind {
-        ChartKind::Arc => (0..n).map(|i| (area.left + (i as f64 + 0.5) * area.width() / n as f64, area.bottom - 3.0 * f.size)).collect(),
-        ChartKind::Network => force_layout(n, &g.edges, area.left + 3.0 * f.size, area.top + f.size, area.right - 3.0 * f.size, area.bottom - 2.0 * f.size),
+        ChartKind::Arc => (0..n)
+            .map(|i| (area.left + (i as f64 + 0.5) * area.width() / n as f64, area.bottom - 3.0 * f.size))
+            .collect(),
+        ChartKind::Network => force_layout(
+            n,
+            &g.edges,
+            area.left + 3.0 * f.size,
+            area.top + f.size,
+            area.right - 3.0 * f.size,
+            area.bottom - 2.0 * f.size,
+        ),
         _ => on_circle.clone(),
     };
-    let edge_colour = |f: &Frame, e: &Edge| if caption.is_some() { f.color(if e.sign >= 0.0 { 0 } else { 1 }) } else { f.color(e.from) };
+    let edge_colour = |f: &Frame, e: &Edge| {
+        if caption.is_some() { f.color(if e.sign >= 0.0 { 0 } else { 1 }) } else { f.color(e.from) }
+    };
     for e in &g.edges {
         let (a, b) = (pos[e.from], pos[e.to]);
         let width = 0.8 + 4.0 * e.weight / max_w;
@@ -200,10 +242,12 @@ pub fn graph(chart: &Chart, table: &Table) -> PlotResult<Scene> {
         let pts = match chart.kind {
             ChartKind::Arc => {
                 let (mx, r) = ((a.0 + b.0) / 2.0, (b.0 - a.0).abs() / 2.0);
-                (0..=24).map(|s| {
-                    let t = PI * s as f64 / 24.0;
-                    (mx - t.cos() * r * (b.0 - a.0).signum(), a.1 - t.sin() * r.min(area.height() * 0.9))
-                }).collect()
+                (0..=24)
+                    .map(|s| {
+                        let t = PI * s as f64 / 24.0;
+                        (mx - t.cos() * r * (b.0 - a.0).signum(), a.1 - t.sin() * r.min(area.height() * 0.9))
+                    })
+                    .collect()
             }
             ChartKind::Network => vec![a, b],
             // Chord: through the centre; edge bundling: pulled most of the way to it
@@ -226,7 +270,13 @@ pub fn graph(chart: &Chart, table: &Table) -> PlotResult<Scene> {
             ChartKind::Network => (x, y - r - 4.0, Anchor::Middle),
             _ => {
                 let (dx, dy) = ((x - cx) / rad, (y - cy) / rad);
-                let anchor = if dx > 0.2 { Anchor::Start } else if dx < -0.2 { Anchor::End } else { Anchor::Middle };
+                let anchor = if dx > 0.2 {
+                    Anchor::Start
+                } else if dx < -0.2 {
+                    Anchor::End
+                } else {
+                    Anchor::Middle
+                };
                 (x + dx * (r + 6.0), y + dy * (r + 6.0) + f.size * 0.35, anchor)
             }
         };
@@ -271,10 +321,12 @@ pub fn force_layout(n: usize, edges: &[Edge], left: f64, top: f64, right: f64, b
         return Vec::new();
     }
     let k = (1.0 / n as f64).sqrt();
-    let mut p: Vec<(f64, f64)> = (0..n).map(|i| {
-        let a = 2.0 * PI * i as f64 / n as f64;
-        (0.5 + 0.4 * a.cos(), 0.5 + 0.4 * a.sin())
-    }).collect();
+    let mut p: Vec<(f64, f64)> = (0..n)
+        .map(|i| {
+            let a = 2.0 * PI * i as f64 / n as f64;
+            (0.5 + 0.4 * a.cos(), 0.5 + 0.4 * a.sin())
+        })
+        .collect();
     let max_w = edges.iter().map(|e| e.weight).fold(0.0_f64, f64::max).max(1e-300);
     let rounds = 300;
     for round in 0..rounds {
@@ -310,5 +362,7 @@ pub fn force_layout(n: usize, edges: &[Edge], left: f64, top: f64, right: f64, b
     }
     let (x0, x1) = data::range(p.iter().map(|q| q.0));
     let (y0, y1) = data::range(p.iter().map(|q| q.1));
-    p.into_iter().map(|(x, y)| (left + (x - x0) / (x1 - x0) * (right - left), top + (y - y0) / (y1 - y0) * (bottom - top))).collect()
+    p.into_iter()
+        .map(|(x, y)| (left + (x - x0) / (x1 - x0) * (right - left), top + (y - y0) / (y1 - y0) * (bottom - top)))
+        .collect()
 }

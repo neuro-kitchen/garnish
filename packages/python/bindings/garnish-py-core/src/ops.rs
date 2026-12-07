@@ -291,7 +291,9 @@ pub fn dunn<'py>(
         "sidak" => Correction::Sidak,
         "fdr_bh" => Correction::BenjaminiHochberg,
         "none" => Correction::None,
-        other => return Err(PyValueError::new_err(format!("method {other:?}: holm, bonferroni, sidak, fdr_bh or none"))),
+        other => {
+            return Err(PyValueError::new_err(format!("method {other:?}: holm, bonferroni, sidak, fdr_bh or none")));
+        }
     };
     let cleaned: Vec<(String, Vec<f64>)> = groups.into_iter().map(|(n, v)| (n, finite(v))).collect();
     let refs: Vec<(&str, &[f64])> = cleaned.iter().map(|(n, v)| (n.as_str(), v.as_slice())).collect();
@@ -440,13 +442,7 @@ pub fn hdbscan(rows: Vec<Vec<f64>>, min_cluster_size: usize) -> PyResult<Vec<i32
     let target = ComputeTarget::from_env().map_err(error)?;
     let labels = target
         .run(PyDeviceTask(move |client| {
-            cluster_hdbscan(
-                &client,
-                &data,
-                n_rows,
-                n_cols,
-                &HdbscanOptions { min_cluster_size, ..Default::default() },
-            )
+            cluster_hdbscan(&client, &data, n_rows, n_cols, &HdbscanOptions { min_cluster_size, ..Default::default() })
         }))
         .map_err(error)?;
     Ok(labels)

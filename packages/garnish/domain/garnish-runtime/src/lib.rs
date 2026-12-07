@@ -92,7 +92,12 @@ impl GarnishRunner {
     }
 
     fn over(folder: &Path, target: ComputeTarget, files: garnish_service::Disk, anywhere: bool) -> Self {
-        Self { target, folder: folder.to_path_buf(), service: garnish_service::Service::new(Arc::new(files), target), anywhere }
+        Self {
+            target,
+            folder: folder.to_path_buf(),
+            service: garnish_service::Service::new(Arc::new(files), target),
+            anywhere,
+        }
     }
 
     /// The screens' work this runner answers (`table.*`, `app.call`).
@@ -139,7 +144,12 @@ impl Runner for GarnishRunner {
         kitchen_client::for_clients(folder, APP, p)
     }
 
-    fn table_open(&self, _folder: &Path, path: &Path, steps: serde_json::Value) -> Result<kitchen_client::TableInfo, RuntimeError> {
+    fn table_open(
+        &self,
+        _folder: &Path,
+        path: &Path,
+        steps: serde_json::Value,
+    ) -> Result<kitchen_client::TableInfo, RuntimeError> {
         self.service.open(&path.to_string_lossy(), &steps).map_err(RuntimeError::NotFound)
     }
 
@@ -159,7 +169,12 @@ impl Runner for GarnishRunner {
         Ok(())
     }
 
-    fn app_call(&self, _folder: &Path, method: &str, body: serde_json::Value) -> Result<serde_json::Value, RuntimeError> {
+    fn app_call(
+        &self,
+        _folder: &Path,
+        method: &str,
+        body: serde_json::Value,
+    ) -> Result<serde_json::Value, RuntimeError> {
         self.service.call(method, &body).map_err(RuntimeError::Invalid)
     }
 
@@ -201,7 +216,8 @@ impl Runner for GarnishRunner {
                     let node = pipeline.nodes.get(node_id).ok_or_else(|| format!("missing node `{node_id}`"))?;
                     let mut inputs = BTreeMap::new();
                     for e in pipeline.edges.iter().filter(|e| e.1.node == *node_id) {
-                        let t = table_at(&done, &e.0).ok_or_else(|| format!("node `{node_id}`: `{}` is not a table", e.0.node))?;
+                        let t = table_at(&done, &e.0)
+                            .ok_or_else(|| format!("node `{node_id}`: `{}` is not a table", e.0.node))?;
                         inputs.insert(e.1.port.clone().unwrap_or_else(|| "table".into()), t);
                     }
                     // A node with no connection reads the first source

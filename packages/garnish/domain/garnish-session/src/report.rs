@@ -7,13 +7,7 @@ pub struct PaperReport {
     pub cli_command: String,
 }
 
-pub fn build_paper_report(
-    table_name: &str,
-    op_id: &str,
-    headline: &str,
-    y: &str,
-    by: Option<&str>,
-) -> PaperReport {
+pub fn build_paper_report(table_name: &str, op_id: &str, headline: &str, y: &str, by: Option<&str>) -> PaperReport {
     let short = op_id.strip_prefix("garnish:").unwrap_or(op_id);
     let results_text = match by {
         Some(g) => format!("Analysis of {y} across {g} ({short}) yielded: {headline}."),

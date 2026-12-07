@@ -56,21 +56,11 @@ pub(crate) fn pane(title: impl Into<SharedString>) -> gpui::Div {
         .p(px(theme::LG))
         .bg(color::panel())
         .rounded(px(theme::RADIUS_LG))
-        .child(
-            div()
-                .text_base()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(color::text())
-                .child(title.into()),
-        )
+        .child(div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child(title.into()))
 }
 
 pub(crate) fn section_label(label: &'static str) -> gpui::Div {
-    div()
-        .text_xs()
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(color::text_muted())
-        .child(label)
+    div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child(label)
 }
 
 pub(crate) fn muted(text: impl Into<SharedString>) -> gpui::Div {
@@ -84,12 +74,8 @@ pub(crate) fn status_dot(dot_color: gpui::Hsla) -> gpui::Div {
 /// Renders a formatted [`TableGrid`] as a clean scrollable data table on `color::canvas()`.
 pub(crate) fn render_table_grid(id: &'static str, grid: &TableGrid) -> impl IntoElement {
     let col_w = px(136.0);
-    let header_row = h_flex()
-        .flex_none()
-        .bg(color::raised())
-        .border_b_1()
-        .border_color(color::border())
-        .children(grid.headers.iter().map(|h| {
+    let header_row = h_flex().flex_none().bg(color::raised()).border_b_1().border_color(color::border()).children(
+        grid.headers.iter().map(|h| {
             div()
                 .w(col_w)
                 .flex_none()
@@ -100,27 +86,23 @@ pub(crate) fn render_table_grid(id: &'static str, grid: &TableGrid) -> impl Into
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(color::text())
                 .child(h.clone())
-        }));
+        }),
+    );
 
     let body_rows = grid.rows.iter().enumerate().map(|(idx, row)| {
         let row_bg = if idx % 2 == 1 { color::panel() } else { color::canvas() };
-        h_flex()
-            .flex_none()
-            .bg(row_bg)
-            .border_b_1()
-            .border_color(color::grid())
-            .children(row.iter().map(|cell| {
-                div()
-                    .w(col_w)
-                    .flex_none()
-                    .px(px(theme::SM))
-                    .py(px(5.0))
-                    .truncate()
-                    .text_xs()
-                    .font_family(theme::fonts::MONO)
-                    .text_color(color::text())
-                    .child(cell.clone())
-            }))
+        h_flex().flex_none().bg(row_bg).border_b_1().border_color(color::grid()).children(row.iter().map(|cell| {
+            div()
+                .w(col_w)
+                .flex_none()
+                .px(px(theme::SM))
+                .py(px(5.0))
+                .truncate()
+                .text_xs()
+                .font_family(theme::fonts::MONO)
+                .text_color(color::text())
+                .child(cell.clone())
+        }))
     });
 
     let footer = div()
@@ -132,12 +114,7 @@ pub(crate) fn render_table_grid(id: &'static str, grid: &TableGrid) -> impl Into
         .border_color(color::border())
         .text_xs()
         .text_color(color::text_muted())
-        .child(format!(
-            "Showing {} of {} rows · {} columns",
-            grid.rows.len(),
-            grid.total_rows,
-            grid.headers.len()
-        ));
+        .child(format!("Showing {} of {} rows · {} columns", grid.rows.len(), grid.total_rows, grid.headers.len()));
 
     v_flex()
         .flex_1()

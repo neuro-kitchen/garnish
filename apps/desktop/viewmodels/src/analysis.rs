@@ -17,13 +17,21 @@ use crate::{AnalysisEntry, AppViewModel};
 
 /// Op `op`'s title.
 pub fn op_title(op: &str) -> String {
-    garnish_operations::defs().into_iter().find(|d| d.spec.id == op).map(|d| d.spec.title).unwrap_or_else(|| op.to_string())
+    garnish_operations::defs()
+        .into_iter()
+        .find(|d| d.spec.id == op)
+        .map(|d| d.spec.title)
+        .unwrap_or_else(|| op.to_string())
 }
 
 /// Op `op`'s options: its parameters that are not inputs.
 pub fn op_options(op: &str) -> Vec<kitchen_contract::ParamSpec> {
     let ins: Vec<&str> = roles::inputs(op).iter().map(|r| r.param).collect();
-    garnish_operations::defs().into_iter().find(|d| d.spec.id == op).map(|d| d.spec.params.into_iter().filter(|p| !ins.contains(&p.name.as_str())).collect()).unwrap_or_default()
+    garnish_operations::defs()
+        .into_iter()
+        .find(|d| d.spec.id == op)
+        .map(|d| d.spec.params.into_iter().filter(|p| !ins.contains(&p.name.as_str())).collect())
+        .unwrap_or_default()
 }
 
 /// The plots op `op` can be drawn with.
@@ -34,7 +42,11 @@ pub fn plot_kinds(op: &str) -> Vec<PlotKind> {
 /// A plot's mapping from its analysis: what it compares becomes what it draws.
 fn map_plot(a: &AnalysisDoc, v: &mut ViewDoc) {
     let get = |k: &str| a.inputs.get(k).filter(|s| !s.is_empty()).cloned();
-    let list = |k: &str| get(k).map(|s| s.split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect::<Vec<_>>()).unwrap_or_default();
+    let list = |k: &str| {
+        get(k)
+            .map(|s| s.split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect::<Vec<_>>())
+            .unwrap_or_default()
+    };
     let id = a.op.trim_start_matches("garnish:");
     v.test_id = String::new();
     v.transforms.clear();
@@ -100,8 +112,18 @@ impl AppViewModel {
         let free = |c: &&String| !taken.contains(c);
         match kind {
             ColumnKind::NumericList => pool.join(", "),
-            ColumnKind::Numeric => self.selected_value_col.clone().filter(|c| pool.contains(c) && !taken.contains(c)).or_else(|| pool.iter().find(free).cloned()).unwrap_or_default(),
-            ColumnKind::Categorical | ColumnKind::TwoLevels => self.selected_group_col.clone().filter(|c| pool.contains(c) && !taken.contains(c)).or_else(|| pool.iter().find(free).cloned()).unwrap_or_default(),
+            ColumnKind::Numeric => self
+                .selected_value_col
+                .clone()
+                .filter(|c| pool.contains(c) && !taken.contains(c))
+                .or_else(|| pool.iter().find(free).cloned())
+                .unwrap_or_default(),
+            ColumnKind::Categorical | ColumnKind::TwoLevels => self
+                .selected_group_col
+                .clone()
+                .filter(|c| pool.contains(c) && !taken.contains(c))
+                .or_else(|| pool.iter().find(free).cloned())
+                .unwrap_or_default(),
             ColumnKind::Any => pool.iter().find(free).cloned().unwrap_or_default(),
         }
     }
@@ -126,7 +148,13 @@ impl AppViewModel {
     pub fn new_analysis(&mut self, op: &str) -> usize {
         let id = self.next_analysis_id.max(1);
         self.next_analysis_id = id + 1;
-        let mut a = AnalysisDoc { id, op: op.to_string(), inputs: BTreeMap::new(), options: BTreeMap::new(), provider: "garnish".into() };
+        let mut a = AnalysisDoc {
+            id,
+            op: op.to_string(),
+            inputs: BTreeMap::new(),
+            options: BTreeMap::new(),
+            provider: "garnish".into(),
+        };
         self.fill_inputs(&mut a);
         self.session.analyses.push(a);
         self.selected_analysis_id = id;
@@ -136,7 +164,11 @@ impl AppViewModel {
 
     /// The selected analysis.
     pub fn selected_analysis(&self) -> Option<&AnalysisDoc> {
-        self.session.analyses.iter().find(|a| a.id == self.selected_analysis_id).or_else(|| self.session.analyses.first())
+        self.session
+            .analyses
+            .iter()
+            .find(|a| a.id == self.selected_analysis_id)
+            .or_else(|| self.session.analyses.first())
     }
 
     /// Changes analysis `id` (its plots follow; its old result no longer matches).
@@ -248,7 +280,11 @@ impl AppViewModel {
 
     /// The checks on analysis `id`'s data (from its first plot's drawing).
     pub fn analysis_checks(&self, id: usize) -> Vec<garnish_operations::guide::DataCheckItem> {
-        self.analysis_plots(id).first().and_then(|v| self.view_output(v.id)).map(|o| o.checks.clone()).unwrap_or_default()
+        self.analysis_plots(id)
+            .first()
+            .and_then(|v| self.view_output(v.id))
+            .map(|o| o.checks.clone())
+            .unwrap_or_default()
     }
 
     /// Analysis `id`'s last result.
@@ -260,7 +296,11 @@ impl AppViewModel {
     pub fn analysis_job(&mut self, id: usize) -> Result<AnalysisJob, String> {
         let a = self.session.analyses.iter().find(|a| a.id == id).cloned().ok_or("no such analysis")?;
         if !a.ready() {
-            let missing: Vec<&str> = roles::inputs(&a.op).iter().filter(|r| !r.optional && a.inputs.get(r.param).is_none_or(|v| v.is_empty())).map(|r| r.label).collect();
+            let missing: Vec<&str> = roles::inputs(&a.op)
+                .iter()
+                .filter(|r| !r.optional && a.inputs.get(r.param).is_none_or(|v| v.is_empty()))
+                .map(|r| r.label)
+                .collect();
             return Err(format!("Choose {} first.", missing.join(", ")));
         }
         let table = self.table_ref().map_err(|_| "Open a table first.".to_string())?;
@@ -303,7 +343,10 @@ impl AnalysisJob {
         let go = || -> Result<(AnalysisEntry, RunRecord), String> {
             let path = self.table.file(self.runtime.as_ref(), &self.caller)?;
             let format = Format::parse(crate::jobs::table_format(&path)).unwrap_or_else(|_| Format("parquet".into()));
-            let def = garnish_operations::defs().into_iter().find(|d| d.spec.id == self.analysis.op).ok_or_else(|| format!("{} is not an operation", self.analysis.op))?;
+            let def = garnish_operations::defs()
+                .into_iter()
+                .find(|d| d.spec.id == self.analysis.op)
+                .ok_or_else(|| format!("{} is not an operation", self.analysis.op))?;
             let mut node = Node::new(self.analysis.op.clone());
             for (k, v) in self.analysis.params() {
                 if def.spec.params.iter().any(|p| p.name == k) {
@@ -315,8 +358,10 @@ impl AnalysisJob {
             g.nodes.insert("analysis".into(), node);
             g.connect(Endpoint::source("table"), Endpoint::port("analysis", "table"));
             g.outputs.insert("analysis".into(), Endpoint::port("analysis", "result"));
-            let filling = BTreeMap::from([("table".to_string(), Source::Path { path, ty: PortType::Table.contract(), format })]);
-            let run = self.runtime.run(&self.caller, Target::Pipeline { pipeline: g }, filling).map_err(|e| e.to_string())?;
+            let filling =
+                BTreeMap::from([("table".to_string(), Source::Path { path, ty: PortType::Table.contract(), format })]);
+            let run =
+                self.runtime.run(&self.caller, Target::Pipeline { pipeline: g }, filling).map_err(|e| e.to_string())?;
             let record = self.runtime.wait(&self.caller, &run).map_err(|e| e.to_string())?;
             if let RunStatus::Failed { why } = &record.status {
                 return Err(why.clone());

@@ -52,8 +52,15 @@ mod tests {
         for d in crate::defs() {
             let id = d.spec.id.as_str();
             let found = [
-                super::describe::OPS, super::compare::OPS, super::post_hoc::OPS, super::models::OPS,
-                super::survival::OPS, super::clusters::OPS, super::reduce::OPS, super::figures::OPS, super::tables::OPS,
+                super::describe::OPS,
+                super::compare::OPS,
+                super::post_hoc::OPS,
+                super::models::OPS,
+                super::survival::OPS,
+                super::clusters::OPS,
+                super::reduce::OPS,
+                super::figures::OPS,
+                super::tables::OPS,
             ]
             .iter()
             .filter(|ops| ops.contains(&id))

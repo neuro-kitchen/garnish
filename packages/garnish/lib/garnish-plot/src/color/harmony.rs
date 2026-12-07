@@ -15,14 +15,8 @@ pub enum HarmonyRule {
 }
 
 impl HarmonyRule {
-    pub const ALL: [Self; 6] = [
-        Self::Triad,
-        Self::Analogous,
-        Self::Complementary,
-        Self::Split,
-        Self::Square,
-        Self::Custom,
-    ];
+    pub const ALL: [Self; 6] =
+        [Self::Triad, Self::Analogous, Self::Complementary, Self::Split, Self::Square, Self::Custom];
 
     pub fn label(self) -> &'static str {
         match self {

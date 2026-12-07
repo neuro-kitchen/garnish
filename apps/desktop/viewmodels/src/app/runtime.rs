@@ -35,7 +35,9 @@ impl AppViewModel {
     pub fn toggle_run_anyway(&mut self) {
         let on = !garnish_operations::memory::runs_anyway();
         garnish_operations::memory::run_anyway(on);
-        self.status = if on { "Work that may not fit in memory runs too" } else { "Work that may not fit in memory is refused" }.into();
+        self.status =
+            if on { "Work that may not fit in memory runs too" } else { "Work that may not fit in memory is refused" }
+                .into();
     }
 
     /// Reads the script ops again (one was saved): the runtime and its operations.

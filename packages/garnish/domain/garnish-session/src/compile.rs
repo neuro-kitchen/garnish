@@ -22,7 +22,9 @@ impl SessionDoc {
             table = Endpoint::port("curate", "result");
         }
         let defs = garnish_operations::defs();
-        let takes = |op: &str, k: &str| defs.iter().find(|d| d.spec.id == op).is_some_and(|d| d.spec.params.iter().any(|p| p.name == k));
+        let takes = |op: &str, k: &str| {
+            defs.iter().find(|d| d.spec.id == op).is_some_and(|d| d.spec.params.iter().any(|p| p.name == k))
+        };
         for a in &self.analyses {
             let id = format!("a{}", a.id);
             let mut node = Node::new(a.op.clone());
@@ -57,7 +59,8 @@ impl SessionDoc {
         }
         for figure in &self.figures {
             let id = format!("f{}", figure.id);
-            let mut node = Node::new("garnish:plot").with("spec", ParamValue::Text(figure.drawing.to_json().unwrap_or_default()));
+            let mut node =
+                Node::new("garnish:plot").with("spec", ParamValue::Text(figure.drawing.to_json().unwrap_or_default()));
             if let Some(view) = figure.view.as_ref().filter(|v| !v.transforms.is_empty()) {
                 let steps = serde_json::to_string(&view.column_steps()).unwrap_or_default();
                 node = node.with("steps", ParamValue::Text(steps));

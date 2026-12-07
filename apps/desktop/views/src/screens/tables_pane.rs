@@ -3,8 +3,8 @@
 use gpui::{Context, FontWeight, IntoElement, ParentElement as _, Render, Styled as _, Window, div, px};
 use kitchen_ui::theme::{self, color};
 
-use crate::ui::{pane, section_label};
 use crate::SharedVm;
+use crate::ui::{pane, section_label};
 
 /// Side pane listing workspace tables and opened files (folds into the Panels drawer when narrow).
 pub struct TablesSidePane {

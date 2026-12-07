@@ -11,7 +11,7 @@ use kitchen_contract::Type;
 use serde_json::{Value, json};
 
 use crate::calls::{Opened, Then};
-use crate::{ExampleKind, QuickPlot, LoadedTable, AppViewModel};
+use crate::{AppViewModel, ExampleKind, LoadedTable, QuickPlot};
 
 /// Looking whether the raw file is still the one read.
 #[derive(Clone)]
@@ -27,7 +27,13 @@ impl RawCheck {
     /// The file as it is now (blocking: the runtime looks; a Zarr folder is walked). Null when it
     /// is gone or the runtime cannot say.
     pub fn run(&self) -> Value {
-        crate::calls::app_call(self.runtime.as_ref(), &self.caller, "garnish.source.state", json!({ "path": self.path })).unwrap_or(Value::Null)
+        crate::calls::app_call(
+            self.runtime.as_ref(),
+            &self.caller,
+            "garnish.source.state",
+            json!({ "path": self.path }),
+        )
+        .unwrap_or(Value::Null)
     }
 }
 
@@ -109,7 +115,8 @@ impl AppViewModel {
 
     /// Opens a table file or Zarr folder (the runtime reads it; Data shows it when it is open).
     pub fn open_path(&mut self, path: PathBuf) {
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+        let name =
+            path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
         self.status = format!("Opening {name}…");
         self.call_open(path.display().to_string(), Opened::Raw { path: Some(path), example: None });
     }
@@ -156,7 +163,13 @@ impl AppViewModel {
         if raw.source.is_null() {
             return None;
         }
-        Some(RawCheck { id: raw.id, path: raw.opened.clone(), read: raw.source.clone(), runtime: self.runtime.clone(), caller: self.caller.clone() })
+        Some(RawCheck {
+            id: raw.id,
+            path: raw.opened.clone(),
+            read: raw.source.clone(),
+            runtime: self.runtime.clone(),
+            caller: self.caller.clone(),
+        })
     }
 
     /// Tells that the raw file changed outside the app, once for each change; whether it did.
@@ -172,7 +185,10 @@ impl AppViewModel {
             return false;
         }
         let what = if !gone { "changed outside garnish" } else { "is no longer there" };
-        self.error = Some(format!("{} {what}. What you see is the table as it was read; open it again to use the file as it is now.", raw.name));
+        self.error = Some(format!(
+            "{} {what}. What you see is the table as it was read; open it again to use the file as it is now.",
+            raw.name
+        ));
         self.raw_changed = told;
         true
     }

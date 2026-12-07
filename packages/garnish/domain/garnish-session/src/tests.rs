@@ -19,7 +19,8 @@ fn scatter_with_steps() -> ViewDoc {
 
 #[test]
 fn session_compiles_valid_pipeline() {
-    let mut doc = SessionDoc { source: Some("iris.parquet".into()), views: vec![scatter_with_steps()], ..Default::default() };
+    let mut doc =
+        SessionDoc { source: Some("iris.parquet".into()), views: vec![scatter_with_steps()], ..Default::default() };
     doc.analyses.push(AnalysisDoc {
         id: 1,
         op: "garnish:welch_anova".into(),
@@ -59,7 +60,8 @@ fn a_version_1_session_reads() {
 
 #[test]
 fn a_newer_session_is_refused() {
-    let err = SessionDoc::from_json(r#"{"schema_version": 99, "source": null, "palette": "x", "views": []}"#).unwrap_err();
+    let err =
+        SessionDoc::from_json(r#"{"schema_version": 99, "source": null, "palette": "x", "views": []}"#).unwrap_err();
     assert!(err.contains("newer"), "{err}");
 }
 
@@ -92,7 +94,9 @@ fn views_draw_as_figures_or_charts() {
 fn report_reproduces_with_the_same_op() {
     let r = build_paper_report("rates.csv", "garnish:welch_anova", "F = 3.1", "rate", Some("condition"));
     assert_eq!(r.cli_command, "garnish run welch_anova \"rates.csv\" value=rate by=condition");
-    assert!(r.python_code.contains("garnish.run(\"garnish:welch_anova\", \"rates.csv\", value=\"rate\", by=\"condition\")"));
+    assert!(
+        r.python_code.contains("garnish.run(\"garnish:welch_anova\", \"rates.csv\", value=\"rate\", by=\"condition\")")
+    );
 }
 
 /// The committed JSON Schemas (`docs/public/schemas/`) are the types'; `GARNISH_BLESS=1` rewrites
@@ -117,7 +121,10 @@ fn json_schemas_are_current() {
             stale.push(name);
         }
     }
-    assert!(stale.is_empty(), "stale JSON Schemas {stale:?}: run the test with GARNISH_BLESS=1 and commit docs/public/schemas");
+    assert!(
+        stale.is_empty(),
+        "stale JSON Schemas {stale:?}: run the test with GARNISH_BLESS=1 and commit docs/public/schemas"
+    );
 }
 
 #[test]
@@ -138,7 +145,12 @@ fn curation_and_figures_are_kept_and_compiled() {
     assert!(matches!(g.nodes["f4"].params.get("steps"), Some(ParamValue::Text(s)) if s.contains("garnish:pca")));
     // The curate node gives what the session's own curation gives
     let t = Table::from_columns(vec![("x", ColumnData::F64(vec![1.0, f64::NAN]))]).unwrap();
-    let out = garnish_operations::execute("garnish:curate", &g.nodes["curate"].params, &t, garnish_core::compute::ComputeTarget::Cpu);
+    let out = garnish_operations::execute(
+        "garnish:curate",
+        &g.nodes["curate"].params,
+        &t,
+        garnish_core::compute::ComputeTarget::Cpu,
+    );
     assert!(matches!(out, Ok(garnish_operations::OpOutput::Table(t)) if t.height() == 1));
     assert_eq!(doc.curated(&t).unwrap().height(), 1);
 }

@@ -39,7 +39,8 @@ pub fn average_linkage(dist: &[Vec<f64>]) -> Vec<Merge> {
         let (ib, sb) = active[bj];
         merges.push(Merge { a: ia, b: ib, height: best });
         // The new cluster's distance to each other: the size-weighted mean (UPGMA)
-        let row: Vec<f64> = (0..active.len()).map(|k| (d[bi][k] * sa as f64 + d[bj][k] * sb as f64) / (sa + sb) as f64).collect();
+        let row: Vec<f64> =
+            (0..active.len()).map(|k| (d[bi][k] * sa as f64 + d[bj][k] * sb as f64) / (sa + sb) as f64).collect();
         let id = n + merges.len() - 1;
         active[bi] = (id, sa + sb);
         for k in 0..active.len() {

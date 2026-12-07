@@ -97,4 +97,3 @@ fn survival_rows(t: &Table, p: &Params) -> Result<Vec<(f64, bool, String)>, Stri
         })
         .collect())
 }
-

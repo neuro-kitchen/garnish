@@ -46,7 +46,9 @@ impl PlotKind {
             ConnectedScatter | Line | TimeSeries | Density2d => &[X, Y],
             Heatmap | Correlogram | Dendrogram => &[COLUMNS],
             Radar | Parallel => &[COLUMNS, GROUPS],
-            Lollipop | CircularBar | Wordcloud | Pie | Doughnut | Treemap | Waffle | CircularPacking => &[SIZES, CATEGORIES],
+            Lollipop | CircularBar | Wordcloud | Pie | Doughnut | Treemap | Waffle | CircularPacking => {
+                &[SIZES, CATEGORIES]
+            }
             GroupedStackedBar => &[COLUMNS, CATEGORIES],
             Area => &[ALONG, VALUES],
             StackedArea | Streamchart => &[ALONG, COLUMNS],

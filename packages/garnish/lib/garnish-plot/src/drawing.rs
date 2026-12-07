@@ -28,16 +28,21 @@ impl<'de> Deserialize<'de> for Drawing {
 impl Drawing {
     /// A figure's or a chart's spec. A chart names its `kind`; a figure has layers.
     pub fn from_json(text: &str) -> PlotResult<Self> {
-        let value: serde_json::Value = serde_json::from_str(text).map_err(|e| PlotError::Figure(format!("not JSON: {e}")))?;
+        let value: serde_json::Value =
+            serde_json::from_str(text).map_err(|e| PlotError::Figure(format!("not JSON: {e}")))?;
         Self::from_value(value)
     }
 
     /// [`Drawing::from_json`], of JSON already read.
     fn from_value(value: serde_json::Value) -> PlotResult<Self> {
         if value.get("kind").is_some() {
-            serde_json::from_value(value).map(Self::Chart).map_err(|e| PlotError::Figure(format!("not a garnish chart: {e}")))
+            serde_json::from_value(value)
+                .map(Self::Chart)
+                .map_err(|e| PlotError::Figure(format!("not a garnish chart: {e}")))
         } else {
-            serde_json::from_value(value).map(Self::Figure).map_err(|e| PlotError::Figure(format!("not a garnish figure: {e}")))
+            serde_json::from_value(value)
+                .map(Self::Figure)
+                .map_err(|e| PlotError::Figure(format!("not a garnish figure: {e}")))
         }
     }
 

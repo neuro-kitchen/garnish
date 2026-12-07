@@ -42,7 +42,11 @@ pub fn target() -> ComputeTarget {
 fn pairs(params: &[String]) -> anyhow::Result<Vec<(String, String)>> {
     params
         .iter()
-        .map(|p| p.split_once('=').map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).ok_or_else(|| anyhow!("`{p}` is not key=value")))
+        .map(|p| {
+            p.split_once('=')
+                .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+                .ok_or_else(|| anyhow!("`{p}` is not key=value"))
+        })
         .collect()
 }
 

@@ -4,7 +4,10 @@ use garnish_viewmodels::session::ViewDoc;
 use gpui::assets::IconName;
 use gpui::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui::prelude::FluentBuilder as _;
-use gpui::{AnyElement, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, div, px};
+use gpui::{
+    AnyElement, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, div, px,
+};
 use kitchen_ui::theme::{self, color};
 use kitchen_ui::widgets::MenuSelect;
 
@@ -15,11 +18,8 @@ impl PlotSettingsPanel {
     /// not chosen yet.
     pub(super) fn columns_field(&self, view: &ViewDoc, num_names: &[String]) -> AnyElement {
         let id = view.id;
-        let active_cols: Vec<String> = if !view.columns.is_empty() {
-            view.columns.clone()
-        } else {
-            view.y.clone().into_iter().collect()
-        };
+        let active_cols: Vec<String> =
+            if !view.columns.is_empty() { view.columns.clone() } else { view.y.clone().into_iter().collect() };
         let remaining: Vec<String> = num_names.iter().filter(|c| !active_cols.contains(c)).cloned().collect();
 
         let chips = h_flex().flex_wrap().gap(px(5.0)).children(active_cols.iter().enumerate().map(|(idx, col)| {

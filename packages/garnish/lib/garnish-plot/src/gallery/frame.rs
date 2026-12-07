@@ -91,7 +91,16 @@ impl Frame {
         if let Some(t) = chart.title.as_deref().filter(|t| !t.is_empty()) {
             let x = chart.width / 2.0;
             let size = f.title_size;
-            f.push(Shape::Text { x, y: 8.0 + size, text: t.into(), size, color: f.fg.clone(), anchor: Anchor::Middle, rotate: 0.0, bold: true });
+            f.push(Shape::Text {
+                x,
+                y: 8.0 + size,
+                text: t.into(),
+                size,
+                color: f.fg.clone(),
+                anchor: Anchor::Middle,
+                rotate: 0.0,
+                bold: true,
+            });
         }
         f
     }
@@ -159,7 +168,16 @@ impl Frame {
         if !title.is_empty() {
             let (size, color) = (self.size, self.muted.clone());
             let (x, yy) = (area.left - 44.0, (area.top + area.bottom) / 2.0);
-            self.push(Shape::Text { x, y: yy, text: title.into(), size, color, anchor: Anchor::Middle, rotate: -90.0, bold: false });
+            self.push(Shape::Text {
+                x,
+                y: yy,
+                text: title.into(),
+                size,
+                color,
+                anchor: Anchor::Middle,
+                rotate: -90.0,
+                bold: false,
+            });
         }
     }
 
@@ -187,7 +205,15 @@ impl Frame {
             let ly = y + i as f64 * step;
             let side = self.size;
             let fill = self.color(i);
-            self.push(Shape::Rect { x, y: ly - side * 0.8, width: side, height: side, fill, opacity: 0.9, stroke: None });
+            self.push(Shape::Rect {
+                x,
+                y: ly - side * 0.8,
+                width: side,
+                height: side,
+                fill,
+                opacity: 0.9,
+                stroke: None,
+            });
             self.text(x + side + 6.0, ly, l.clone(), 1.0, Anchor::Start, false);
         }
     }

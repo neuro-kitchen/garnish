@@ -7,8 +7,8 @@ use gpui::{
 };
 use kitchen_ui::theme::{self, color};
 
-use crate::ui::{muted, pane};
 use crate::SharedVm;
+use crate::ui::{muted, pane};
 
 /// Analyses workspace: full session log of every completed statistical analysis and run.
 pub struct AnalysesScreen {

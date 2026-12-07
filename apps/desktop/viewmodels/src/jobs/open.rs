@@ -135,7 +135,11 @@ impl AppViewModel {
     /// The table before Explore's steps, as a run reads it.
     pub(crate) fn raw_table_ref(&self) -> Result<TableRef, String> {
         let raw = self.raw_table.as_ref().ok_or("no table open")?;
-        Ok(TableRef { handle: raw.handle.clone(), file: raw.path.clone().filter(|_| !raw.is_example), name: format!("raw_{}", raw.id) })
+        Ok(TableRef {
+            handle: raw.handle.clone(),
+            file: raw.path.clone().filter(|_| !raw.is_example),
+            name: format!("raw_{}", raw.id),
+        })
     }
 
     /// Loads one of the bundled datasets (the runtime opens it by name).

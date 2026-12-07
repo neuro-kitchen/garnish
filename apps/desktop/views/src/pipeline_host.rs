@@ -177,11 +177,17 @@ impl PipelineHost for GarnishPipeline {
 
 /// Adds the script at `path` to the pipeline: a node reading the last step that gives a table
 /// (else the open table), its first result kept.
-pub(crate) fn add_script(doc: &mut PipelineDoc, path: &std::path::Path, cx: &mut gpui_kit::Context<PipelineDoc>) -> Result<(), String> {
+pub(crate) fn add_script(
+    doc: &mut PipelineDoc,
+    path: &std::path::Path,
+    cx: &mut gpui_kit::Context<PipelineDoc>,
+) -> Result<(), String> {
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("script");
     let id = format!("script:{stem}");
     let Some(op) = doc.catalog().get(&id).cloned() else {
-        return Err(format!("{stem} is not a pipeline step: mark its function with @garnish.op and fix what the Code workspace shows"));
+        return Err(format!(
+            "{stem} is not a pipeline step: mark its function with @garnish.op and fix what the Code workspace shows"
+        ));
     };
     doc.edit(cx, |g, catalog| {
         let x = g.pipeline.nodes.len() as f32;
@@ -196,7 +202,13 @@ pub(crate) fn add_script(doc: &mut PipelineDoc, path: &std::path::Path, cx: &mut
                 Some(kitchen_contract::Endpoint::port(n.clone(), out.name.clone()))
             })
             .next_back()
-            .or_else(|| g.pipeline.sources.iter().find(|(_, t)| t.as_str() == TABLE).map(|(n, _)| kitchen_contract::Endpoint::source(n.clone())));
+            .or_else(|| {
+                g.pipeline
+                    .sources
+                    .iter()
+                    .find(|(_, t)| t.as_str() == TABLE)
+                    .map(|(n, _)| kitchen_contract::Endpoint::source(n.clone()))
+            });
         let node = g.add_node(&op, (80.0 + 240.0 * x, 120.0));
         if let (Some(from), Some(input)) = (from, op.inputs.iter().find(|p| p.ty.as_str() == TABLE)) {
             g.pipeline.connect(from, kitchen_contract::Endpoint::port(node.clone(), input.name.clone()));

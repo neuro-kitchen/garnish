@@ -3,7 +3,10 @@
 use garnish_viewmodels::SavedFigure;
 use gpui::base::dock::{Panel as BasePanel, PanelEvent};
 use gpui::component::dock::Panel;
-use gpui::{App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, ParentElement as _, Render, Styled as _, Window, div, px};
+use gpui::{
+    App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, ParentElement as _, Render, Styled as _, Window,
+    div, px,
+};
 
 use kitchen_ui::theme::{self, color};
 

@@ -80,7 +80,12 @@ pub(crate) fn app_call(runtime: &dyn Runtime, caller: &Caller, method: &str, bod
 }
 
 /// Opens `path` with `steps` in the runtime, waited for.
-pub(crate) fn open_table(runtime: &dyn Runtime, caller: &Caller, path: &str, steps: Value) -> Result<TableInfo, String> {
+pub(crate) fn open_table(
+    runtime: &dyn Runtime,
+    caller: &Caller,
+    path: &str,
+    steps: Value,
+) -> Result<TableInfo, String> {
     match runtime.call(caller, Request::TableOpen { path: path.into(), steps }).map_err(|e| e.to_string())? {
         Answer::Table { info } => Ok(info),
         other => Err(format!("unexpected answer to table.open: {other:?}")),
@@ -131,31 +136,39 @@ impl AppViewModel {
                     self.error = Some(format!("{opened}: {e}"));
                 }
             },
-            Then::Role => match body(answer).and_then(|b| serde_json::from_value::<TableInfo>(b).map_err(|e| e.to_string())) {
-                Ok(info) => {
-                    for t in self.active_table.iter_mut().chain(self.raw_table.iter_mut()) {
-                        t.refresh_columns(&info);
+            Then::Role => {
+                match body(answer).and_then(|b| serde_json::from_value::<TableInfo>(b).map_err(|e| e.to_string())) {
+                    Ok(info) => {
+                        for t in self.active_table.iter_mut().chain(self.raw_table.iter_mut()) {
+                            t.refresh_columns(&info);
+                        }
                     }
+                    Err(e) => self.error = Some(format!("The role was not changed: {e}")),
                 }
-                Err(e) => self.error = Some(format!("The role was not changed: {e}")),
-            },
-            Then::Samples { column } => match body(answer).and_then(|b| serde_json::from_value::<Vec<String>>(b).map_err(|e| e.to_string())) {
-                Ok(values) => {
-                    self.samples.insert(column, values);
+            }
+            Then::Samples { column } => {
+                match body(answer).and_then(|b| serde_json::from_value::<Vec<String>>(b).map_err(|e| e.to_string())) {
+                    Ok(values) => {
+                        self.samples.insert(column, values);
+                    }
+                    Err(e) => self.error = Some(e),
                 }
-                Err(e) => self.error = Some(e),
-            },
+            }
             Then::QuickScene { stamp } => {
                 if stamp != self.quick_stamp {
                     return;
                 }
-                match body(answer).and_then(|b| serde_json::from_value::<Scene>(b["scene"].clone()).map_err(|e| e.to_string())) {
+                match body(answer)
+                    .and_then(|b| serde_json::from_value::<Scene>(b["scene"].clone()).map_err(|e| e.to_string()))
+                {
                     Ok(scene) => self.take_quick_scene(scene),
                     Err(e) => self.error = Some(format!("The plot was not drawn: {e}")),
                 }
             }
             Then::Redrawn { figure, theme, drawing } => {
-                match body(answer).and_then(|b| serde_json::from_value::<Scene>(b["scene"].clone()).map_err(|e| e.to_string())) {
+                match body(answer)
+                    .and_then(|b| serde_json::from_value::<Scene>(b["scene"].clone()).map_err(|e| e.to_string()))
+                {
                     Ok(scene) => {
                         if let Some(f) = self.figures.iter_mut().find(|f| f.id == figure) {
                             f.drawing = drawing;
@@ -167,7 +180,9 @@ impl AppViewModel {
                 }
             }
             Then::ViewFigure { view, title, subtitle, doc } => {
-                match body(answer).and_then(|b| serde_json::from_value::<garnish_service::MadeFigure>(b).map_err(|e| e.to_string())) {
+                match body(answer)
+                    .and_then(|b| serde_json::from_value::<garnish_service::MadeFigure>(b).map_err(|e| e.to_string()))
+                {
                     Ok(made) => {
                         let id = self.next_figure_id_bump();
                         self.figures.push(SavedFigure {
@@ -193,7 +208,9 @@ impl AppViewModel {
                 if stamp != self.quick_stamp {
                     return;
                 }
-                match body(answer).and_then(|b| serde_json::from_value::<Vec<DataCheckItem>>(b).map_err(|e| e.to_string())) {
+                match body(answer)
+                    .and_then(|b| serde_json::from_value::<Vec<DataCheckItem>>(b).map_err(|e| e.to_string()))
+                {
                     Ok(checks) => self.data_checks = checks,
                     Err(e) => self.error = Some(format!("The checks failed: {e}")),
                 }
@@ -246,7 +263,13 @@ impl AppViewModel {
                 self.status = if active == 0 {
                     format!("{} ({} rows · raw source)", curated.name, curated.rows())
                 } else {
-                    format!("{}: {} → {} rows ({active} active step{})", curated.name, raw.rows(), curated.rows(), if active == 1 { "" } else { "s" })
+                    format!(
+                        "{}: {} → {} rows ({active} active step{})",
+                        curated.name,
+                        raw.rows(),
+                        curated.rows(),
+                        if active == 1 { "" } else { "s" }
+                    )
                 };
                 let ex = self.active_example;
                 self.apply_active_table(curated, ex);
@@ -342,7 +365,8 @@ pub fn table_rows(
         other => return Err(format!("unexpected answer to table.range: {other:?}")),
     };
     let table = garnish_core::Table::from_ipc(&rows.ipc).map_err(|e| e.to_string())?;
-    let numbers: Vec<usize> = table.values(ROW).map(|v| v.into_iter().map(|r| r.unwrap_or(0.0) as usize).collect()).unwrap_or_default();
+    let numbers: Vec<usize> =
+        table.values(ROW).map(|v| v.into_iter().map(|r| r.unwrap_or(0.0) as usize).collect()).unwrap_or_default();
     let names: Vec<String> = table.names().into_iter().filter(|n| n != ROW).collect();
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let table = table.select(&refs).map_err(|e| e.to_string())?;

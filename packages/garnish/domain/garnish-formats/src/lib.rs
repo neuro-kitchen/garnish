@@ -10,9 +10,8 @@ use kitchen_contract::Format;
 use serde_json::{Value, json};
 
 /// File/folder extensions garnish recognizes as input tables.
-pub const TABLE_EXTENSIONS: [&str; 11] = [
-    "csv", "tsv", "tab", "parquet", "pq", "ipc", "arrow", "feather", "json", "ndjson", "zarr",
-];
+pub const TABLE_EXTENSIONS: [&str; 11] =
+    ["csv", "tsv", "tab", "parquet", "pq", "ipc", "arrow", "feather", "json", "ndjson", "zarr"];
 
 /// Whether `path` is a table file or `.zarr` table folder garnish reads.
 pub fn is_table_path(path: &Path) -> bool {

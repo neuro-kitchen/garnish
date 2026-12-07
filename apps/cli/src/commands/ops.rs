@@ -47,7 +47,8 @@ pub fn run(args: OpsArgs) -> anyhow::Result<()> {
         return Ok(());
     };
     let id = op_id(&op);
-    let d = defs.iter().find(|d| d.spec.id == id).ok_or_else(|| anyhow!("unknown op `{op}`: `garnish ops` lists them"))?;
+    let d =
+        defs.iter().find(|d| d.spec.id == id).ok_or_else(|| anyhow!("unknown op `{op}`: `garnish ops` lists them"))?;
     println!("{} ({id})\n", d.spec.title);
     println!("Parameters:");
     for p in &d.spec.params {

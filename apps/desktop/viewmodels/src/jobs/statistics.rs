@@ -76,10 +76,8 @@ impl RunJob {
             Err(e) => return fail(e, n),
         };
         let format = Format::parse(table_format(&path)).unwrap_or_else(|_| Format("parquet".into()));
-        let filling = BTreeMap::from([(
-            "table".to_string(),
-            Source::Path { path, ty: PortType::Table.contract(), format },
-        )]);
+        let filling =
+            BTreeMap::from([("table".to_string(), Source::Path { path, ty: PortType::Table.contract(), format })]);
         let run = match self.runtime.run(&self.caller, Target::Pipeline { pipeline: self.pipeline() }, filling) {
             Ok(run) => run,
             Err(e) => return fail(e.to_string(), n),

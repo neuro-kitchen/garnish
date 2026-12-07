@@ -10,7 +10,8 @@ use crate::OpOutput;
 use crate::params::{i64_param, str_param};
 
 /// The ops of this file.
-pub(super) const OPS: &[&str] = &["garnish:correlation", "garnish:linear_regression", "garnish:poly_fit", "garnish:curve_fit"];
+pub(super) const OPS: &[&str] =
+    &["garnish:correlation", "garnish:linear_regression", "garnish:poly_fit", "garnish:curve_fit"];
 
 pub(super) fn run(op_id: &str, p: &Params, t: &Table) -> Result<OpOutput, String> {
     match op_id {

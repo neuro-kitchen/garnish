@@ -79,7 +79,8 @@ pub enum Family {
 }
 
 impl Family {
-    pub const ALL: [Self; 6] = [Self::Distribution, Self::Correlation, Self::Ranking, Self::PartOfWhole, Self::Evolution, Self::Flow];
+    pub const ALL: [Self; 6] =
+        [Self::Distribution, Self::Correlation, Self::Ranking, Self::PartOfWhole, Self::Evolution, Self::Flow];
 
     pub fn label(self) -> &'static str {
         match self {

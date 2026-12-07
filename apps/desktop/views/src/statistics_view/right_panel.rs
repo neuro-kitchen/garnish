@@ -17,7 +17,14 @@ use crate::render_table_grid;
 
 impl StatisticsWorkspace {
     /// A block of text for the paper, with its copy button shown on hover.
-    fn copy_block(&self, key: &'static str, title: &'static str, text: String, mono: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn copy_block(
+        &self,
+        key: &'static str,
+        title: &'static str,
+        text: String,
+        mono: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let group: SharedString = format!("st-copy-{key}").into();
         let copied = self.copied == Some(key);
         let t = text.clone();
@@ -95,7 +102,13 @@ impl StatisticsWorkspace {
                     .child(
                         v_flex()
                             .gap(px(8.0))
-                            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Connected variables"))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(color::text())
+                                    .child("Connected variables"),
+                            )
                             .child(inputs),
                     )
                     .children(options.map(|o| {
@@ -104,7 +117,13 @@ impl StatisticsWorkspace {
                             .gap(px(8.0))
                             .border_t_1()
                             .border_color(color::border())
-                            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Test parameters"))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(color::text())
+                                    .child("Test parameters"),
+                            )
                             .child(o)
                     }))
                     .child(
@@ -124,11 +143,23 @@ impl StatisticsWorkspace {
                 let res: AnyElement = match vm.analysis_result(a.id).cloned() {
                     Some(Ok(e)) => v_flex()
                         .gap(px(theme::SM))
-                        .child(div().text_sm().font_family(theme::fonts::MONO).text_color(color::accent_mark()).child(e.headline.clone()))
-                        .children(e.grid.as_ref().map(|g| div().h(px(260.0)).child(render_table_grid("st-res-grid", g))))
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_family(theme::fonts::MONO)
+                                .text_color(color::accent_mark())
+                                .child(e.headline.clone()),
+                        )
+                        .children(
+                            e.grid.as_ref().map(|g| div().h(px(260.0)).child(render_table_grid("st-res-grid", g))),
+                        )
                         .into_any_element(),
                     Some(Err(e)) => div().text_xs().text_color(color::danger()).child(e).into_any_element(),
-                    None => div().text_xs().text_color(color::text_muted()).child("Run the analysis to see its result here.").into_any_element(),
+                    None => div()
+                        .text_xs()
+                        .text_color(color::text_muted())
+                        .child("Run the analysis to see its result here.")
+                        .into_any_element(),
                 };
                 (a.title(), res)
             }
@@ -186,10 +217,27 @@ impl StatisticsWorkspace {
                                 .border_1()
                                 .border_color(color::border())
                                 .rounded(px(theme::RADIUS))
-                                .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).truncate().child(e.title.clone()))
-                                .child(div().text_xs().font_family(theme::fonts::MONO).text_color(color::accent_mark()).child(e.headline.clone()))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(color::text())
+                                        .truncate()
+                                        .child(e.title.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_family(theme::fonts::MONO)
+                                        .text_color(color::accent_mark())
+                                        .child(e.headline.clone()),
+                                )
                         }))
-                        .child(div().text_xs().text_color(color::text_muted()).child("Every run is kept in .garnish/runs with its inputs; the same run again is reused."))
+                        .child(
+                            div().text_xs().text_color(color::text_muted()).child(
+                                "Every run is kept in .garnish/runs with its inputs; the same run again is reused.",
+                            ),
+                        )
                         .into_any_element(),
                 )
             }
@@ -220,7 +268,14 @@ impl StatisticsWorkspace {
                         .border_b_1()
                         .border_color(color::border())
                         .child(caps(label))
-                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).truncate().child(title)),
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(color::text())
+                                .truncate()
+                                .child(title),
+                        ),
                 )
                 .child(div().id("st-right").flex_1().min_h_0().overflow_y_scroll().p(px(14.0)).child(body))
                 .into_any_element(),

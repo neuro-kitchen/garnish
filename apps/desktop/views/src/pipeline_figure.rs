@@ -4,7 +4,10 @@
 use garnish_plot::ThemeName;
 use gpui::component::v_flex;
 use gpui::prelude::FluentBuilder as _;
-use gpui::{AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Subscription, Window, div, px};
+use gpui::{
+    AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Subscription,
+    Window, div, px,
+};
 use kitchen_contract::ParamValue;
 use kitchen_pipeline::PipelineDoc;
 use kitchen_ui::theme::{self, color};
@@ -63,7 +66,10 @@ impl FigureEditor {
 
     /// Writes the settings into the node, when a person changed them.
     fn write(&mut self, cx: &mut Context<Self>) {
-        let Some(f) = self.wb.read(cx).vm.pipeline_figure().filter(|f| f.node == self.node && f.view.id == self.view) else { return };
+        let Some(f) = self.wb.read(cx).vm.pipeline_figure().filter(|f| f.node == self.node && f.view.id == self.view)
+        else {
+            return;
+        };
         let Ok(text) = serde_json::to_string(&f.settings()) else { return };
         if self.written.as_ref() == Some(&text) {
             return;
@@ -137,11 +143,21 @@ impl Render for FigureEditor {
             .w_full()
             .gap(px(theme::SM))
             .when(spec_only, |d| {
-                d.child(div().text_xs().text_color(color::text_muted()).child("This figure was saved as it is. Changing a setting below replaces it."))
+                d.child(
+                    div()
+                        .text_xs()
+                        .text_color(color::text_muted())
+                        .child("This figure was saved as it is. Changing a setting below replaces it."),
+                )
             })
             .when_some(scene, |d, s| d.child(div().w_full().h(px(200.0)).child(crate::plot_canvas::scene_canvas(&s))))
             .when_some(error, |d, e| d.child(div().text_xs().text_color(color::danger()).child(e)))
-            .child(v_flex().gap(px(2.0)).child(div().text_xs().text_color(color::text_muted()).child("Theme")).child(theme_menu))
+            .child(
+                v_flex()
+                    .gap(px(2.0))
+                    .child(div().text_xs().text_color(color::text_muted()).child("Theme"))
+                    .child(theme_menu),
+            )
             .child(self.settings.clone())
     }
 }

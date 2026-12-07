@@ -96,30 +96,17 @@ impl PlotSettingsPanel {
 /// Calm borderless section separated by a subtle top hairline (when `divider` is true).
 pub(super) fn section_box(divider: bool) -> gpui::Div {
     let d = v_flex().w_full().gap(px(8.0));
-    if divider {
-        d.pt(px(12.0)).border_t_1().border_color(color::border())
-    } else {
-        d
-    }
+    if divider { d.pt(px(12.0)).border_t_1().border_color(color::border()) } else { d }
 }
 
 /// Section heading with subtle weight separation.
 pub(super) fn card_heading(title: &'static str) -> gpui::Div {
-    div()
-        .text_xs()
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(color::text())
-        .child(title)
+    div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child(title)
 }
 
 /// Quiet M3 Expressive segmented control track (`surface` track + elevated active pill).
 pub(super) fn seg_track() -> gpui::Div {
-    h_flex()
-        .w_full()
-        .p(px(2.0))
-        .gap(px(2.0))
-        .bg(color::canvas())
-        .rounded(px(theme::RADIUS_SM))
+    h_flex().w_full().p(px(2.0)).gap(px(2.0)).bg(color::canvas()).rounded(px(theme::RADIUS_SM))
 }
 
 /// One segment inside `seg_track()`.
@@ -152,15 +139,7 @@ pub(super) fn field_row(label: &'static str, control: AnyElement) -> gpui::Div {
         .w_full()
         .gap(px(theme::SM))
         .items_center()
-        .child(
-            div()
-                .flex_none()
-                .w(px(78.0))
-                .truncate()
-                .text_xs()
-                .text_color(color::text_muted())
-                .child(label),
-        )
+        .child(div().flex_none().w(px(78.0)).truncate().text_xs().text_color(color::text_muted()).child(label))
         .child(div().flex_1().min_w_0().child(control))
 }
 
@@ -186,14 +165,7 @@ pub(super) fn collapsible_header(
         )
         .child(card_heading(title))
         .when_some(subtitle, |d, sub| {
-            d.child(
-                div()
-                    .flex_1()
-                    .text_right()
-                    .text_xs()
-                    .text_color(color::text_muted())
-                    .child(sub),
-            )
+            d.child(div().flex_1().text_right().text_xs().text_color(color::text_muted()).child(sub))
         })
 }
 

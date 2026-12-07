@@ -34,7 +34,15 @@ impl PlotSettingsPanel {
                                 });
                             }),
                     )
-                    .child(div().w(px(44.0)).text_center().text_xs().font_family(theme::fonts::MONO).text_color(color::text()).child(bins.to_string()))
+                    .child(
+                        div()
+                            .w(px(44.0))
+                            .text_center()
+                            .text_xs()
+                            .font_family(theme::fonts::MONO)
+                            .text_color(color::text())
+                            .child(bins.to_string()),
+                    )
                     .child(
                         Button::new(SharedString::from(format!("ps-bins-up-{id}")))
                             .ghost()

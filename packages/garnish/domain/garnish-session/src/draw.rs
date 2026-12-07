@@ -6,7 +6,9 @@ use garnish_core::Table;
 use garnish_core::compute::ComputeTarget;
 use garnish_operations::{ColumnStep, ColumnSteps};
 use garnish_plot::annotate::Pairwise;
-use garnish_plot::builder::{aes, figure, geom_boxplot, geom_histogram, geom_line, geom_point, geom_violin, jitter, stat_summary};
+use garnish_plot::builder::{
+    aes, figure, geom_boxplot, geom_histogram, geom_line, geom_point, geom_violin, jitter, stat_summary,
+};
 use garnish_plot::{Chart, ChartKind, Drawing, Figure, Geom, Interval, PlotKind, ThemeName};
 
 use crate::ViewDoc;
@@ -20,7 +22,8 @@ pub fn view_table(table: &Table, view: &ViewDoc, target: ComputeTarget) -> Resul
 impl ViewDoc {
     /// The steps that add its columns, with their parameters.
     pub fn column_steps(&self) -> ColumnSteps {
-        let step = |op: &String| ColumnStep { op: op.clone(), params: self.step_params.get(op).cloned().unwrap_or_default() };
+        let step =
+            |op: &String| ColumnStep { op: op.clone(), params: self.step_params.get(op).cloned().unwrap_or_default() };
         ColumnSteps { columns: self.columns.clone(), steps: self.transforms.iter().map(step).collect() }
     }
 
@@ -40,7 +43,11 @@ impl ViewDoc {
         c.y = self.y.clone();
         c.z = self.z.clone();
         // The 3-D scatter colours by the colour column, the rest group by the groups
-        c.group = if kind == ChartKind::Scatter3d { self.color_by.clone().or_else(|| self.groups.clone()) } else { self.groups.clone() };
+        c.group = if kind == ChartKind::Scatter3d {
+            self.color_by.clone().or_else(|| self.groups.clone())
+        } else {
+            self.groups.clone()
+        };
         c.columns = self.columns.clone();
         c.bins = self.bins;
         c.stacked = self.stacked;
@@ -80,7 +87,9 @@ impl ViewDoc {
                 }
                 base = base.aes(a);
                 base = match kind {
-                    PlotKind::Line | PlotKind::TimeSeries | PlotKind::ConnectedScatter => base + geom_line().size(2.0) + geom_point().size(3.0),
+                    PlotKind::Line | PlotKind::TimeSeries | PlotKind::ConnectedScatter => {
+                        base + geom_line().size(2.0) + geom_point().size(3.0)
+                    }
                     PlotKind::Bubble => base + geom_point().size(5.5).alpha(0.68),
                     _ => base + geom_point().size(3.2).alpha(0.8),
                 };
@@ -96,7 +105,11 @@ impl ViewDoc {
                     _ => base,
                 };
                 if self.show_points || kind == PlotKind::Beeswarm {
-                    base = base + geom_point().position(jitter(if kind == PlotKind::Beeswarm { 0.25 } else { 0.1 })).size(2.6).alpha(0.7);
+                    base = base
+                        + geom_point()
+                            .position(jitter(if kind == PlotKind::Beeswarm { 0.25 } else { 0.1 }))
+                            .size(2.6)
+                            .alpha(0.7);
                 }
                 if self.show_ci {
                     base = base + stat_summary(Geom::ErrorBar, Interval::MeanCi);
@@ -111,7 +124,8 @@ impl ViewDoc {
             && let Some(g) = &groups
         {
             // `garnish_ops::pairwise` (Welch, Holm): the p-values the Statistics tests report; up to six groups
-            fig.brackets = garnish_plot::significance_brackets(t, &y, g, Pairwise::default(), self.bracket_style, 6).unwrap_or_default();
+            fig.brackets = garnish_plot::significance_brackets(t, &y, g, Pairwise::default(), self.bracket_style, 6)
+                .unwrap_or_default();
         }
         Ok(fig)
     }

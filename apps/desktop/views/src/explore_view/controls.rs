@@ -2,7 +2,10 @@
 
 use gpui::assets::IconName;
 use gpui::component::{Icon, Sizable as _};
-use gpui::{App, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window, div, px};
+use gpui::{
+    App, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, StatefulInteractiveElement as _,
+    Styled as _, Window, div, px,
+};
 use kitchen_ui::theme::{self, color};
 
 pub(super) fn seg_btn(

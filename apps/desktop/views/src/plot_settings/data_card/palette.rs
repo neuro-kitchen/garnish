@@ -2,7 +2,10 @@
 
 use gpui::assets::IconName;
 use gpui::component::{Icon, Sizable as _, h_flex, v_flex};
-use gpui::{AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, div, px};
+use gpui::{
+    AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, div, px,
+};
 use kitchen_ui::theme::{self, color};
 
 use super::super::{PlotSettingsPanel, field_row};
@@ -43,9 +46,15 @@ impl PlotSettingsPanel {
                     cx.notify();
                 });
             })
-            .child(div().flex_1().min_w_0().truncate().text_xs().text_color(color::text()).child(active_pal.name.clone()))
+            .child(
+                div().flex_1().min_w_0().truncate().text_xs().text_color(color::text()).child(active_pal.name.clone()),
+            )
             .child(swatch_strip(&active_pal.colors))
-            .child(Icon::new(if pal_open { IconName::ChevronUp } else { IconName::ChevronDown }).xsmall().text_color(color::text_muted()));
+            .child(
+                Icon::new(if pal_open { IconName::ChevronUp } else { IconName::ChevronDown })
+                    .xsmall()
+                    .text_color(color::text_muted()),
+            );
 
         let mut pal_box = v_flex().w_full().gap(px(4.0)).child(trigger);
         if pal_open {
@@ -86,7 +95,15 @@ impl PlotSettingsPanel {
                                 cx.notify();
                             });
                         })
-                        .child(div().flex_1().min_w_0().truncate().text_xs().text_color(if is_act { color::accent_mark() } else { color::text() }).child(p.name.clone()))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_xs()
+                                .text_color(if is_act { color::accent_mark() } else { color::text() })
+                                .child(p.name.clone()),
+                        )
                         .child(swatch_strip(&p.colors)),
                 );
             }
@@ -127,4 +144,3 @@ fn parse_hex_color(hex: &str) -> gpui::Hsla {
     }
     color::accent()
 }
-

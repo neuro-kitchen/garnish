@@ -60,14 +60,22 @@ fn the_style_and_palette_are_used() {
     c.palette = vec!["#ff0000".into(), "#00ff00".into(), "#0000ff".into()];
     let s = render(&c, &data()).unwrap();
     assert_eq!((s.background.as_str(), s.font_family.as_str()), ("#123456", "Georgia"));
-    let fills: Vec<&str> = s.shapes.iter().filter_map(|sh| if let Shape::Polygon { fill, .. } = sh { Some(fill.as_str()) } else { None }).collect();
+    let fills: Vec<&str> = s
+        .shapes
+        .iter()
+        .filter_map(|sh| if let Shape::Polygon { fill, .. } = sh { Some(fill.as_str()) } else { None })
+        .collect();
     assert_eq!(fills, ["#ff0000", "#00ff00", "#0000ff"]);
 }
 
 #[test]
 fn missing_values_are_left_out_not_zero() {
     // r of the complete rows is exactly 1; reading the gap as 0 would lower it
-    let t = Table::from_columns(vec![("p", ColumnData::F64(vec![1.0, 2.0, 3.0, 4.0, f64::NAN])), ("q", ColumnData::F64(vec![2.0, 4.0, 6.0, 8.0, 5.0]))]).unwrap();
+    let t = Table::from_columns(vec![
+        ("p", ColumnData::F64(vec![1.0, 2.0, 3.0, 4.0, f64::NAN])),
+        ("q", ColumnData::F64(vec![2.0, 4.0, 6.0, 8.0, 5.0])),
+    ])
+    .unwrap();
     let m = data::correlation_matrix(&t, &["p".into(), "q".into()]).unwrap();
     assert!((m[0][1].unwrap() - 1.0).abs() < 1e-12);
 }
@@ -117,7 +125,8 @@ fn qq_points_match_r_qqnorm() {
     let mut c = Chart::new(ChartKind::Qq);
     c.y = Some("v".into());
     let s = distribution::qq(&c, &t).unwrap();
-    let xs: Vec<f64> = s.shapes.iter().filter_map(|sh| if let Shape::Circle { cx, .. } = sh { Some(*cx) } else { None }).collect();
+    let xs: Vec<f64> =
+        s.shapes.iter().filter_map(|sh| if let Shape::Circle { cx, .. } = sh { Some(*cx) } else { None }).collect();
     assert_eq!(xs.len(), 3);
     // Symmetric about the middle point
     assert!(((xs[1] - xs[0]) - (xs[2] - xs[1])).abs() < 1e-9);

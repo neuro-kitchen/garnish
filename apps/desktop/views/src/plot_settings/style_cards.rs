@@ -82,18 +82,28 @@ impl PlotSettingsPanel {
                 let wb_s1 = self.wb.clone();
                 let wb_s2 = self.wb.clone();
                 let fmt_track = seg_track()
-                    .child(seg_item(format!("ps-bs-st-{id}"), "Stars (*)", view.bracket_style == BracketLabel::Stars, move |_, cx| {
-                        wb_s1.update(cx, |w, cx| {
-                            w.vm.edit_view(id, |d| d.bracket_style = BracketLabel::Stars);
-                            cx.notify();
-                        });
-                    }))
-                    .child(seg_item(format!("ps-bs-ex-{id}"), "Exact p", view.bracket_style == BracketLabel::ExactP, move |_, cx| {
-                        wb_s2.update(cx, |w, cx| {
-                            w.vm.edit_view(id, |d| d.bracket_style = BracketLabel::ExactP);
-                            cx.notify();
-                        });
-                    }));
+                    .child(seg_item(
+                        format!("ps-bs-st-{id}"),
+                        "Stars (*)",
+                        view.bracket_style == BracketLabel::Stars,
+                        move |_, cx| {
+                            wb_s1.update(cx, |w, cx| {
+                                w.vm.edit_view(id, |d| d.bracket_style = BracketLabel::Stars);
+                                cx.notify();
+                            });
+                        },
+                    ))
+                    .child(seg_item(
+                        format!("ps-bs-ex-{id}"),
+                        "Exact p",
+                        view.bracket_style == BracketLabel::ExactP,
+                        move |_, cx| {
+                            wb_s2.update(cx, |w, cx| {
+                                w.vm.edit_view(id, |d| d.bracket_style = BracketLabel::ExactP);
+                                cx.notify();
+                            });
+                        },
+                    ));
                 card = card.child(field_row("Bracket text", fmt_track.into_any_element()));
             }
         }
@@ -106,12 +116,13 @@ impl PlotSettingsPanel {
         let open = self.appearance_open;
         let me = cx.entity().downgrade();
 
-        let header = collapsible_header("ps-app-hdr", "Typography & appearance", Some("Global style"), open, move |_, cx| {
-            let _ = me.update(cx, |this, cx| {
-                this.appearance_open = !this.appearance_open;
-                cx.notify();
+        let header =
+            collapsible_header("ps-app-hdr", "Typography & appearance", Some("Global style"), open, move |_, cx| {
+                let _ = me.update(cx, |this, cx| {
+                    this.appearance_open = !this.appearance_open;
+                    cx.notify();
+                });
             });
-        });
 
         let mut card = section_box(true).child(header);
         if !open {
@@ -137,27 +148,21 @@ impl PlotSettingsPanel {
             ("Black", Some("#000000")),
         ];
         let bg_labels: Vec<SharedString> = backgrounds.iter().map(|(l, _)| SharedString::from(*l)).collect();
-        let bg_at = backgrounds
-            .iter()
-            .position(|(_, hex)| s0.background.as_deref() == *hex)
-            .or(Some(0));
+        let bg_at = backgrounds.iter().position(|(_, hex)| s0.background.as_deref() == *hex).or(Some(0));
         let wb_bg = self.wb.clone();
-        let bg_select = MenuSelect::new(SharedString::from(format!("ps-bg-sel-{id}")), bg_labels, bg_at, move |i, _, cx| {
-            let hex = backgrounds.get(i).and_then(|(_, h)| *h).map(String::from);
-            wb_bg.update(cx, |w, cx| {
-                w.vm.edit_view(id, move |d| {
-                    d.style.background = hex.clone();
-                    d.style.foreground = hex.as_deref().map(|h| {
-                        if h == "#1d1f23" || h == "#000000" {
-                            "#e8eaed".to_string()
-                        } else {
-                            "#222222".to_string()
-                        }
+        let bg_select =
+            MenuSelect::new(SharedString::from(format!("ps-bg-sel-{id}")), bg_labels, bg_at, move |i, _, cx| {
+                let hex = backgrounds.get(i).and_then(|(_, h)| *h).map(String::from);
+                wb_bg.update(cx, |w, cx| {
+                    w.vm.edit_view(id, move |d| {
+                        d.style.background = hex.clone();
+                        d.style.foreground = hex.as_deref().map(|h| {
+                            if h == "#1d1f23" || h == "#000000" { "#e8eaed".to_string() } else { "#222222".to_string() }
+                        });
                     });
+                    cx.notify();
                 });
-                cx.notify();
             });
-        });
 
         // 2. Font family dropdown
         let fonts: [(&'static str, Option<&'static str>); 5] = [
@@ -168,18 +173,16 @@ impl PlotSettingsPanel {
             ("JetBrains Mono", Some("JetBrains Mono")),
         ];
         let font_labels: Vec<SharedString> = fonts.iter().map(|(l, _)| SharedString::from(*l)).collect();
-        let font_at = fonts
-            .iter()
-            .position(|(_, f)| s0.font_family.as_deref() == *f)
-            .or(Some(0));
+        let font_at = fonts.iter().position(|(_, f)| s0.font_family.as_deref() == *f).or(Some(0));
         let wb_font = self.wb.clone();
-        let font_select = MenuSelect::new(SharedString::from(format!("ps-font-sel-{id}")), font_labels, font_at, move |i, _, cx| {
-            let fam = fonts.get(i).and_then(|(_, f)| *f).map(String::from);
-            wb_font.update(cx, |w, cx| {
-                w.vm.edit_view(id, move |d| d.style.font_family = fam.clone());
-                cx.notify();
+        let font_select =
+            MenuSelect::new(SharedString::from(format!("ps-font-sel-{id}")), font_labels, font_at, move |i, _, cx| {
+                let fam = fonts.get(i).and_then(|(_, f)| *f).map(String::from);
+                wb_font.update(cx, |w, cx| {
+                    w.vm.edit_view(id, move |d| d.style.font_family = fam.clone());
+                    cx.notify();
+                });
             });
-        });
 
         // 3. Tick angle segmented track (0°, 30°, 45°, 90°)
         let tick_angles = seg_track().children([0u16, 30, 45, 90].into_iter().map(|ang| {
@@ -194,21 +197,17 @@ impl PlotSettingsPanel {
 
         // 4. Tick marks direction segmented track (Out, In, None)
         let tick_dirs = seg_track().children(
-            [
-                ("Out", TickDirection::Out),
-                ("In", TickDirection::In),
-                ("None", TickDirection::None),
-            ]
-            .into_iter()
-            .map(|(lbl, dir)| {
-                let wb = self.wb.clone();
-                seg_item(format!("ps-tdir-{id}-{lbl}"), lbl, s0.tick_direction == dir, move |_, cx| {
-                    wb.update(cx, |w, cx| {
-                        w.vm.edit_view(id, move |d| d.style.tick_direction = dir);
-                        cx.notify();
-                    });
-                })
-            }),
+            [("Out", TickDirection::Out), ("In", TickDirection::In), ("None", TickDirection::None)].into_iter().map(
+                |(lbl, dir)| {
+                    let wb = self.wb.clone();
+                    seg_item(format!("ps-tdir-{id}-{lbl}"), lbl, s0.tick_direction == dir, move |_, cx| {
+                        wb.update(cx, |w, cx| {
+                            w.vm.edit_view(id, move |d| d.style.tick_direction = dir);
+                            cx.notify();
+                        });
+                    })
+                },
+            ),
         );
 
         // 5. Number format segmented track (Auto, Plain, Sci)
@@ -232,50 +231,58 @@ impl PlotSettingsPanel {
 
         let toggle = |key: &'static str, label: &'static str, on: bool, f: fn(&mut garnish_plot::PlotStyle, i8)| {
             let wb = self.wb.clone();
-            Checkbox::new(SharedString::from(format!("ps-{key}-{id}")))
-                .checked(on)
-                .label(label)
-                .on_click(move |v: &bool, _, cx| {
+            Checkbox::new(SharedString::from(format!("ps-{key}-{id}"))).checked(on).label(label).on_click(
+                move |v: &bool, _, cx| {
                     let v = i8::from(*v);
                     wb.update(cx, |w, cx| {
                         w.vm.edit_view(id, move |d| f(&mut d.style, v));
                         cx.notify();
                     });
-                })
-        };
-
-        let stepper = |key: &'static str, label: &'static str, value: String, f: fn(&mut garnish_plot::PlotStyle, i8)| {
-            let (a, b) = (set(self.wb.clone(), f, -1), set(self.wb.clone(), f, 1));
-            field_row(
-                label,
-                h_flex()
-                    .justify_end()
-                    .child(
-                        h_flex()
-                            .p(px(2.0))
-                            .gap(px(2.0))
-                            .items_center()
-                            .bg(color::canvas())
-                            .rounded(px(theme::RADIUS_SM))
-                            .child(
-                                Button::new(SharedString::from(format!("ps-{key}-dn-{id}")))
-                                    .ghost()
-                                    .xsmall()
-                                    .icon(Icon::new(IconName::Minus))
-                                    .on_click(move |_, w, cx| a(w, cx)),
-                            )
-                            .child(div().w(px(44.0)).text_center().text_xs().font_family(theme::fonts::MONO).text_color(color::text()).child(value))
-                            .child(
-                                Button::new(SharedString::from(format!("ps-{key}-up-{id}")))
-                                    .ghost()
-                                    .xsmall()
-                                    .icon(Icon::new(IconName::Plus))
-                                    .on_click(move |_, w, cx| b(w, cx)),
-                            ),
-                    )
-                    .into_any_element(),
+                },
             )
         };
+
+        let stepper =
+            |key: &'static str, label: &'static str, value: String, f: fn(&mut garnish_plot::PlotStyle, i8)| {
+                let (a, b) = (set(self.wb.clone(), f, -1), set(self.wb.clone(), f, 1));
+                field_row(
+                    label,
+                    h_flex()
+                        .justify_end()
+                        .child(
+                            h_flex()
+                                .p(px(2.0))
+                                .gap(px(2.0))
+                                .items_center()
+                                .bg(color::canvas())
+                                .rounded(px(theme::RADIUS_SM))
+                                .child(
+                                    Button::new(SharedString::from(format!("ps-{key}-dn-{id}")))
+                                        .ghost()
+                                        .xsmall()
+                                        .icon(Icon::new(IconName::Minus))
+                                        .on_click(move |_, w, cx| a(w, cx)),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(44.0))
+                                        .text_center()
+                                        .text_xs()
+                                        .font_family(theme::fonts::MONO)
+                                        .text_color(color::text())
+                                        .child(value),
+                                )
+                                .child(
+                                    Button::new(SharedString::from(format!("ps-{key}-up-{id}")))
+                                        .ghost()
+                                        .xsmall()
+                                        .icon(Icon::new(IconName::Plus))
+                                        .on_click(move |_, w, cx| b(w, cx)),
+                                ),
+                        )
+                        .into_any_element(),
+                )
+            };
 
         let legend_on = s0.legend != garnish_plot::LegendPosition::None;
 

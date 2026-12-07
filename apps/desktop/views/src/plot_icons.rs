@@ -48,10 +48,9 @@ pub fn glyph(kind: PlotKind, side: f32, color: Hsla) -> impl IntoElement {
                     }
                 }
                 PlotKind::Box => {
-                    for (cx, lo, q1, med, q3, hi) in [
-                        (5.0, 2.0, 6.0, 8.5, 11.0, 15.0),
-                        (13.0, 4.0, 7.0, 10.0, 12.5, 16.0),
-                    ] {
+                    for (cx, lo, q1, med, q3, hi) in
+                        [(5.0, 2.0, 6.0, 8.5, 11.0, 15.0), (13.0, 4.0, 7.0, 10.0, 12.5, 16.0)]
+                    {
                         if let Some(p) = line(&[(cx, lo), (cx, q1)], 1.2) {
                             window.paint_path(p, color);
                         }
@@ -59,7 +58,9 @@ pub fn glyph(kind: PlotKind, side: f32, color: Hsla) -> impl IntoElement {
                             window.paint_path(p, color);
                         }
                         window.paint_quad(rect(cx - 3.0, q1, 6.0, q3 - q1, soft));
-                        if let Some(p) = line(&[(cx - 3.0, q1), (cx + 3.0, q1), (cx + 3.0, q3), (cx - 3.0, q3), (cx - 3.0, q1)], 1.1) {
+                        if let Some(p) =
+                            line(&[(cx - 3.0, q1), (cx + 3.0, q1), (cx + 3.0, q3), (cx - 3.0, q3), (cx - 3.0, q1)], 1.1)
+                        {
                             window.paint_path(p, color);
                         }
                         if let Some(p) = line(&[(cx - 3.0, med), (cx + 3.0, med)], 1.6) {
@@ -80,7 +81,8 @@ pub fn glyph(kind: PlotKind, side: f32, color: Hsla) -> impl IntoElement {
                     }
                 }
                 PlotKind::Density => {
-                    let pts = [(1.5, 15.0), (4.0, 13.5), (6.5, 6.0), (9.0, 3.5), (11.5, 7.0), (14.0, 13.0), (16.5, 15.0)];
+                    let pts =
+                        [(1.5, 15.0), (4.0, 13.5), (6.5, 6.0), (9.0, 3.5), (11.5, 7.0), (14.0, 13.0), (16.5, 15.0)];
                     if let Some(p) = line(&pts, 1.4) {
                         window.paint_path(p, color);
                     }
@@ -104,8 +106,16 @@ pub fn glyph(kind: PlotKind, side: f32, color: Hsla) -> impl IntoElement {
                 }
                 PlotKind::Beeswarm => {
                     for (x, y) in [
-                        (4.2, 4.5), (5.6, 8.5), (3.8, 9.2), (6.4, 9.8), (4.8, 13.5),
-                        (12.2, 3.5), (13.6, 6.8), (11.8, 7.4), (14.4, 8.0), (13.0, 11.8),
+                        (4.2, 4.5),
+                        (5.6, 8.5),
+                        (3.8, 9.2),
+                        (6.4, 9.8),
+                        (4.8, 13.5),
+                        (12.2, 3.5),
+                        (13.6, 6.8),
+                        (11.8, 7.4),
+                        (14.4, 8.0),
+                        (13.0, 11.8),
                     ] {
                         window.paint_quad(dot(x, y, 1.1, color));
                     }
@@ -121,7 +131,16 @@ pub fn glyph(kind: PlotKind, side: f32, color: Hsla) -> impl IntoElement {
 
                 // ── Correlation ───────────────────────────────────────────────
                 PlotKind::Scatter => {
-                    for (x, y) in [(3.0, 14.0), (5.5, 11.5), (7.0, 12.5), (9.0, 8.5), (11.0, 9.5), (12.5, 6.0), (14.5, 4.0), (15.5, 5.5)] {
+                    for (x, y) in [
+                        (3.0, 14.0),
+                        (5.5, 11.5),
+                        (7.0, 12.5),
+                        (9.0, 8.5),
+                        (11.0, 9.5),
+                        (12.5, 6.0),
+                        (14.5, 4.0),
+                        (15.5, 5.5),
+                    ] {
                         window.paint_quad(dot(x, y, 1.1, color));
                     }
                 }
@@ -151,7 +170,9 @@ pub fn glyph(kind: PlotKind, side: f32, color: Hsla) -> impl IntoElement {
                     }
                 }
                 PlotKind::Bubble => {
-                    for (x, y, r, op) in [(4.5, 13.0, 1.8, 0.65), (9.0, 8.5, 3.0, 0.45), (13.5, 5.0, 2.2, 0.85), (13.0, 12.5, 1.3, 0.75)] {
+                    for (x, y, r, op) in
+                        [(4.5, 13.0, 1.8, 0.65), (9.0, 8.5, 3.0, 0.45), (13.5, 5.0, 2.2, 0.85), (13.0, 12.5, 1.3, 0.75)]
+                    {
                         window.paint_quad(dot(x, y, r, color.opacity(op)));
                     }
                 }
@@ -222,7 +243,10 @@ pub fn glyph(kind: PlotKind, side: f32, color: Hsla) -> impl IntoElement {
                         let a = std::f32::consts::TAU * i as f32 / 8.0;
                         let r1 = 3.2;
                         let r2 = 5.0 + (i % 3) as f32 * 1.4;
-                        if let Some(p) = line(&[(9.0 + r1 * a.cos(), 9.0 + r1 * a.sin()), (9.0 + r2 * a.cos(), 9.0 + r2 * a.sin())], 1.6) {
+                        if let Some(p) = line(
+                            &[(9.0 + r1 * a.cos(), 9.0 + r1 * a.sin()), (9.0 + r2 * a.cos(), 9.0 + r2 * a.sin())],
+                            1.6,
+                        ) {
                             window.paint_path(p, color);
                         }
                     }
@@ -277,7 +301,13 @@ pub fn glyph(kind: PlotKind, side: f32, color: Hsla) -> impl IntoElement {
                     for r in 0..3 {
                         for c in 0..3 {
                             let op = if r * 3 + c < 6 { 0.9 } else { 0.25 };
-                            window.paint_quad(rect(2.5 + c as f32 * 4.6, 2.5 + r as f32 * 4.6, 3.6, 3.6, color.opacity(op)));
+                            window.paint_quad(rect(
+                                2.5 + c as f32 * 4.6,
+                                2.5 + r as f32 * 4.6,
+                                3.6,
+                                3.6,
+                                color.opacity(op),
+                            ));
                         }
                     }
                 }

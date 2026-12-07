@@ -38,9 +38,9 @@ pub use bytes::from_bytes;
 pub use error::{IoError, IoResult};
 #[cfg(not(target_family = "wasm"))]
 pub use open::{open_table, variables, variables_dir};
-pub use raw::RawF32;
 #[cfg(not(target_family = "wasm"))]
 pub use protect::{protect_raw, save_new_table};
+pub use raw::RawF32;
 #[cfg(not(target_family = "wasm"))]
 pub use tables::{TableFormat, columns_path, read_table, write_table};
 

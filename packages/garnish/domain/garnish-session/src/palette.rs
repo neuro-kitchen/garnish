@@ -61,8 +61,13 @@ pub fn builtin_palettes() -> Vec<PaletteSpec> {
             kind: PaletteKind::Categorical,
             background: None,
             colors: vec![
-                "#0072b2".into(), "#e69f00".into(), "#009e73".into(), "#cc79a7".into(),
-                "#56b4e9".into(), "#d55e00".into(), "#f0e442".into(),
+                "#0072b2".into(),
+                "#e69f00".into(),
+                "#009e73".into(),
+                "#cc79a7".into(),
+                "#56b4e9".into(),
+                "#d55e00".into(),
+                "#f0e442".into(),
             ],
         },
         PaletteSpec {
@@ -70,8 +75,12 @@ pub fn builtin_palettes() -> Vec<PaletteSpec> {
             kind: PaletteKind::Categorical,
             background: None,
             colors: vec![
-                "#4477aa".into(), "#ee6677".into(), "#228833".into(),
-                "#ccbb44".into(), "#66ccee".into(), "#aa3377".into(),
+                "#4477aa".into(),
+                "#ee6677".into(),
+                "#228833".into(),
+                "#ccbb44".into(),
+                "#66ccee".into(),
+                "#aa3377".into(),
             ],
         },
         PaletteSpec {
@@ -79,25 +88,31 @@ pub fn builtin_palettes() -> Vec<PaletteSpec> {
             kind: PaletteKind::Categorical,
             background: None,
             colors: vec![
-                "#e64b35".into(), "#4dbbd5".into(), "#00a087".into(),
-                "#3c5488".into(), "#f39b7f".into(), "#8491b4".into(),
+                "#e64b35".into(),
+                "#4dbbd5".into(),
+                "#00a087".into(),
+                "#3c5488".into(),
+                "#f39b7f".into(),
+                "#8491b4".into(),
             ],
         },
         PaletteSpec {
             name: "Viridis".into(),
             kind: PaletteKind::Sequential,
             background: None,
-            colors: vec![
-                "#440154".into(), "#3b528b".into(), "#21918c".into(), "#5ec962".into(), "#fde725".into(),
-            ],
+            colors: vec!["#440154".into(), "#3b528b".into(), "#21918c".into(), "#5ec962".into(), "#fde725".into()],
         },
         PaletteSpec {
             name: "RdBu".into(),
             kind: PaletteKind::Diverging,
             background: None,
             colors: vec![
-                "#2166ac".into(), "#67a9cf".into(), "#d1e5f0".into(),
-                "#fddbc7".into(), "#ef8a62".into(), "#b2182b".into(),
+                "#2166ac".into(),
+                "#67a9cf".into(),
+                "#d1e5f0".into(),
+                "#fddbc7".into(),
+                "#ef8a62".into(),
+                "#b2182b".into(),
             ],
         },
     ]
@@ -107,11 +122,8 @@ pub fn builtin_palettes() -> Vec<PaletteSpec> {
 pub fn save_custom_palette(workspace: &Path, palette: &PaletteSpec) -> Result<(), String> {
     let dir = workspace.join(".garnish").join("palettes");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let slug: String = palette
-        .name
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
-        .collect();
+    let slug: String =
+        palette.name.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
     let path = dir.join(format!("{}.json", slug.trim_matches('_')));
     let json = serde_json::to_string_pretty(palette).map_err(|e| e.to_string())?;
     std::fs::write(path, json).map_err(|e| e.to_string())

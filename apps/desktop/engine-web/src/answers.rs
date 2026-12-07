@@ -37,7 +37,9 @@ pub fn answer(service: &Service, files: &[String], request: Request) -> Result<A
                 })
                 .collect(),
         },
-        Request::TableOpen { path, steps } => Answer::Table { info: service.open(&path, &steps).map_err(RuntimeError::NotFound)? },
+        Request::TableOpen { path, steps } => {
+            Answer::Table { info: service.open(&path, &steps).map_err(RuntimeError::NotFound)? }
+        }
         Request::TableRange { table, columns, start, len, view, compression } => {
             let (total, ipc) = service.rows(&table, &columns, start, len, &view).map_err(fail)?;
             Answer::Rows { rows: TableRows { start, total, ipc, compression } }
@@ -47,7 +49,11 @@ pub fn answer(service: &Service, files: &[String], request: Request) -> Result<A
             Answer::Done
         }
         Request::AppCall { method, body } => Answer::AppAnswer { body: service.call(&method, &body).map_err(fail)? },
-        _ => return Err(RuntimeError::Unsupported("a page alone does not answer this: it needs `garnish serve` or the desktop app".into())),
+        _ => {
+            return Err(RuntimeError::Unsupported(
+                "a page alone does not answer this: it needs `garnish serve` or the desktop app".into(),
+            ));
+        }
     })
 }
 
@@ -93,11 +99,21 @@ mod tests {
             Answer::Sources { sources } => assert_eq!(sources.len(), 1),
             other => panic!("{other:?}"),
         }
-        let info = match answer(&service, &listed, Request::TableOpen { path: "picked/x.csv".into(), steps: Value::Null }).unwrap() {
-            Answer::Table { info } => info,
-            other => panic!("{other:?}"),
+        let info =
+            match answer(&service, &listed, Request::TableOpen { path: "picked/x.csv".into(), steps: Value::Null })
+                .unwrap()
+            {
+                Answer::Table { info } => info,
+                other => panic!("{other:?}"),
+            };
+        let range = Request::TableRange {
+            table: info.id.clone(),
+            columns: vec![],
+            start: 40,
+            len: 20,
+            view: Value::Null,
+            compression: String::new(),
         };
-        let range = Request::TableRange { table: info.id.clone(), columns: vec![], start: 40, len: 20, view: Value::Null, compression: String::new() };
         match answer(&service, &listed, range).unwrap() {
             Answer::Rows { rows } => {
                 assert_eq!(rows.total, 50);
@@ -105,7 +121,10 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
-        let samples = Request::AppCall { method: "garnish.column.samples".into(), body: json!({ "table": info.id, "column": "x" }) };
+        let samples = Request::AppCall {
+            method: "garnish.column.samples".into(),
+            body: json!({ "table": info.id, "column": "x" }),
+        };
         assert!(matches!(answer(&service, &listed, samples).unwrap(), Answer::AppAnswer { .. }));
         assert!(answer(&service, &listed, Request::TableClose { table: info.id }).is_ok());
     }

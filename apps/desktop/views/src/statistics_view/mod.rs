@@ -15,9 +15,8 @@ use gpui::assets::IconName;
 use gpui::component::button::{Button, ButtonVariants as _};
 use gpui::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui::{
-    AnyElement, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
-    div, px,
+    AnyElement, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px,
 };
 use kitchen_ui::theme::{self, color};
 use kitchen_ui::widgets::TextView;
@@ -112,11 +111,7 @@ impl StatisticsWorkspace {
 }
 
 pub(super) fn caps(label: &'static str) -> gpui::Div {
-    div()
-        .text_xs()
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(color::text_muted())
-        .child(label)
+    div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child(label)
 }
 
 /// A selectable quiet neutral pill.
@@ -169,15 +164,7 @@ pub(super) fn field(label: &'static str, control: AnyElement) -> gpui::Div {
         .w_full()
         .gap(px(theme::SM))
         .items_center()
-        .child(
-            div()
-                .flex_none()
-                .w(px(64.0))
-                .truncate()
-                .text_xs()
-                .text_color(color::text_muted())
-                .child(label),
-        )
+        .child(div().flex_none().w(px(64.0)).truncate().text_xs().text_color(color::text_muted()).child(label))
         .child(div().flex_1().min_w_0().child(control))
 }
 
@@ -189,11 +176,7 @@ impl Render for StatisticsWorkspace {
                 .selected_analysis()
                 .map(|a| vm.analysis_plots(a.id).into_iter().cloned().collect())
                 .unwrap_or_default();
-            let sel = plots
-                .iter()
-                .find(|v| v.id == vm.selected_view_id)
-                .or_else(|| plots.first())
-                .cloned();
+            let sel = plots.iter().find(|v| v.id == vm.selected_view_id).or_else(|| plots.first()).cloned();
             (vm.active_table.is_some(), sel)
         };
         if !has_table {
@@ -236,23 +219,42 @@ impl Render for StatisticsWorkspace {
         // ---- Floating Kitchen Rails (no duplicate second top bar!) ----
         let dock_add = self.dock.clone();
         let me_json = cx.entity().downgrade();
-        let tab_button = |id: &'static str, icon: IconName, tip: &'static str, tab: LeftTab, this: &Self, cx: &mut Context<Self>| {
-            let me = cx.entity().downgrade();
-            rail(id, icon, tip, this.left == Some(tab), move |_, cx| {
-                let _ = me.update(cx, |this, cx| {
-                    this.left = if this.left == Some(tab) { None } else { Some(tab) };
-                    cx.notify();
-                });
-            })
-        };
+        let tab_button =
+            |id: &'static str, icon: IconName, tip: &'static str, tab: LeftTab, this: &Self, cx: &mut Context<Self>| {
+                let me = cx.entity().downgrade();
+                rail(id, icon, tip, this.left == Some(tab), move |_, cx| {
+                    let _ = me.update(cx, |this, cx| {
+                        this.left = if this.left == Some(tab) { None } else { Some(tab) };
+                        cx.notify();
+                    });
+                })
+            };
         let left_rail = crate::ui::kitchen_rail()
-            .child(tab_button("st-l-analysis", IconName::SlidersHorizontal, "Tests & diagnostics", LeftTab::Analysis, self, cx))
+            .child(tab_button(
+                "st-l-analysis",
+                IconName::SlidersHorizontal,
+                "Tests & diagnostics",
+                LeftTab::Analysis,
+                self,
+                cx,
+            ))
             .child(tab_button("st-l-src", IconName::Table, "The table's columns", LeftTab::Source, self, cx))
             .child(div().w(px(22.0)).h(px(1.0)).my(px(2.0)).bg(color::border()))
-            .child(rail("st-add-plot-rail", IconName::Plus, "Add plot or arrange views…", false, move |window, cx| {
-                dock_add.update(cx, |d, cx| d.open_dialog(window, cx));
-            }));
-        let right_button = |id: &'static str, icon: IconName, tip: &'static str, tab: RightTab, this: &Self, cx: &mut Context<Self>| {
+            .child(rail(
+                "st-add-plot-rail",
+                IconName::Plus,
+                "Add plot or arrange views…",
+                false,
+                move |window, cx| {
+                    dock_add.update(cx, |d, cx| d.open_dialog(window, cx));
+                },
+            ));
+        let right_button = |id: &'static str,
+                            icon: IconName,
+                            tip: &'static str,
+                            tab: RightTab,
+                            this: &Self,
+                            cx: &mut Context<Self>| {
             let me = cx.entity().downgrade();
             rail(id, icon, tip, this.right == Some(tab), move |_, cx| {
                 let _ = me.update(cx, |this, cx| {
@@ -262,7 +264,14 @@ impl Render for StatisticsWorkspace {
             })
         };
         let right_rail = crate::ui::kitchen_rail()
-            .child(right_button("st-r-vars", IconName::SlidersHorizontal, "Analysis variables & options", RightTab::Variables, self, cx))
+            .child(right_button(
+                "st-r-vars",
+                IconName::SlidersHorizontal,
+                "Analysis variables & options",
+                RightTab::Variables,
+                self,
+                cx,
+            ))
             .child(right_button("st-r-plot", IconName::Palette, "View settings & palette", RightTab::Plot, self, cx))
             .child(div().w(px(22.0)).h(px(1.0)).my(px(2.0)).bg(color::border()))
             .child(right_button("st-r-res", IconName::FileText, "Results", RightTab::Results, self, cx))
@@ -270,12 +279,18 @@ impl Render for StatisticsWorkspace {
             .child(right_button("st-r-exp", IconName::Info, "Explain the test", RightTab::Explain, self, cx))
             .child(right_button("st-r-ses", IconName::Clock, "This session's runs", RightTab::Session, self, cx))
             .child(div().flex_1())
-            .child(rail("st-json-rail", IconName::CodeXml, "Toggle Session & pipeline JSON", self.json_open, move |_, cx| {
-                let _ = me_json.update(cx, |this, cx| {
-                    this.json_open = !this.json_open;
-                    cx.notify();
-                });
-            }));
+            .child(rail(
+                "st-json-rail",
+                IconName::CodeXml,
+                "Toggle Session & pipeline JSON",
+                self.json_open,
+                move |_, cx| {
+                    let _ = me_json.update(cx, |this, cx| {
+                        this.json_open = !this.json_open;
+                        cx.notify();
+                    });
+                },
+            ));
 
         let left = match (self.left, selected.as_ref()) {
             (Some(LeftTab::Analysis), plot) => Some(self.analysis_panel(plot, cx)),
@@ -294,8 +309,19 @@ impl Render for StatisticsWorkspace {
                         .border_color(color::border())
                         .rounded(px(theme::RADIUS_LG))
                         .child(caps("TABLE"))
-                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).truncate().child(loaded.name.clone()))
-                        .child(div().text_xs().text_color(color::text_muted()).child(format!("{} rows · {} columns", loaded.preview.total_rows, loaded.columns.len())))
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(color::text())
+                                .truncate()
+                                .child(loaded.name.clone()),
+                        )
+                        .child(div().text_xs().text_color(color::text_muted()).child(format!(
+                            "{} rows · {} columns",
+                            loaded.preview.total_rows,
+                            loaded.columns.len()
+                        )))
                         .children(loaded.columns.iter().map(|c| {
                             h_flex()
                                 .gap(px(theme::SM))
@@ -303,8 +329,23 @@ impl Render for StatisticsWorkspace {
                                 .py(px(4.0))
                                 .bg(color::raised())
                                 .rounded(px(theme::RADIUS_SM))
-                                .child(div().flex_1().min_w_0().truncate().text_xs().font_family(theme::fonts::MONO).text_color(color::text()).child(c.name.clone()))
-                                .child(div().flex_none().text_xs().text_color(color::text_muted()).child(garnish_viewmodels::role_label(c.role)))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_xs()
+                                        .font_family(theme::fonts::MONO)
+                                        .text_color(color::text())
+                                        .child(c.name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .text_xs()
+                                        .text_color(color::text_muted())
+                                        .child(garnish_viewmodels::role_label(c.role)),
+                                )
                         }))
                         .into_any_element(),
                 )
@@ -358,14 +399,32 @@ impl Render for StatisticsWorkspace {
                             });
                         }))
                         .child(div().flex_1())
-                        .child(Button::new("st-j-close").ghost().xsmall().icon(Icon::new(IconName::Close)).tooltip("Hide").on_click(move |_, _, cx| {
-                            let _ = mc.update(cx, |t, cx| {
-                                t.json_open = false;
-                                cx.notify();
-                            });
-                        })),
+                        .child(
+                            Button::new("st-j-close")
+                                .ghost()
+                                .xsmall()
+                                .icon(Icon::new(IconName::Close))
+                                .tooltip("Hide")
+                                .on_click(move |_, _, cx| {
+                                    let _ = mc.update(cx, |t, cx| {
+                                        t.json_open = false;
+                                        cx.notify();
+                                    });
+                                }),
+                        ),
                 )
-                .child(div().id("st-json").flex_1().min_h_0().overflow_y_scroll().p(px(theme::SM)).text_xs().font_family(theme::fonts::MONO).text_color(color::text()).child(text))
+                .child(
+                    div()
+                        .id("st-json")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .p(px(theme::SM))
+                        .text_xs()
+                        .font_family(theme::fonts::MONO)
+                        .text_color(color::text())
+                        .child(text),
+                )
         });
 
         v_flex()

@@ -28,7 +28,7 @@ use garnish_core::Table;
 use garnish_core::compute::ComputeTarget;
 use kitchen_client::TableInfo;
 
-pub use calls::{DrawRequest, Drawn, FigureRequest, MadeFigure, METHODS};
+pub use calls::{DrawRequest, Drawn, FigureRequest, METHODS, MadeFigure};
 pub use examples::EXAMPLE;
 #[cfg(not(target_family = "wasm"))]
 pub use files::Disk;
@@ -72,7 +72,10 @@ impl Service {
         let raw = self.raw(path)?;
         let name = match path.strip_prefix(EXAMPLE) {
             Some(n) => n.to_string(),
-            None => std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.into()),
+            None => std::path::Path::new(path)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.into()),
         };
         let source = if path.starts_with(EXAMPLE) { serde_json::Value::Null } else { self.files.state(path) };
         let open = Open::curated(id.clone(), &name, path, &raw, &list, source);
@@ -108,8 +111,19 @@ impl Service {
 
     /// `len` rows of open table `id` from `start`, of `columns` (all when empty), in `view`'s
     /// order: (rows in the view, Arrow IPC bytes, with each row's number in [`ROW`]).
-    pub fn rows(&self, id: &str, columns: &[String], start: u64, len: u64, view: &serde_json::Value) -> Result<(u64, Vec<u8>), String> {
-        let view: RowView = if view.is_null() { RowView::default() } else { serde_json::from_value(view.clone()).map_err(|e| format!("not a row view: {e}"))? };
+    pub fn rows(
+        &self,
+        id: &str,
+        columns: &[String],
+        start: u64,
+        len: u64,
+        view: &serde_json::Value,
+    ) -> Result<(u64, Vec<u8>), String> {
+        let view: RowView = if view.is_null() {
+            RowView::default()
+        } else {
+            serde_json::from_value(view.clone()).map_err(|e| format!("not a row view: {e}"))?
+        };
         let mut state = self.state();
         let open = state.open.get_mut(id).ok_or_else(|| format!("no open table {id}"))?;
         open.rows(columns, start, len, &view)

@@ -1,16 +1,12 @@
 //! The session: palettes, the Statistics views and their checks.
 
-
-use crate::session;
 use crate::AppViewModel;
+use crate::session;
 
 impl AppViewModel {
     /// Currently active colour palette.
     pub fn active_palette(&self) -> &session::PaletteSpec {
-        self.palettes
-            .iter()
-            .find(|p| p.name == self.session.palette)
-            .unwrap_or(&self.palettes[0])
+        self.palettes.iter().find(|p| p.name == self.session.palette).unwrap_or(&self.palettes[0])
     }
 
     /// Selects a palette by name.
@@ -35,7 +31,8 @@ impl AppViewModel {
         let Some(loaded) = &self.active_table else {
             return;
         };
-        self.session.source = Some(loaded.path.as_ref().map_or_else(|| loaded.name.clone(), |p| p.display().to_string()));
+        self.session.source =
+            Some(loaded.path.as_ref().map_or_else(|| loaded.name.clone(), |p| p.display().to_string()));
         if !self.session.views.is_empty() {
             return;
         }
@@ -59,7 +56,11 @@ impl AppViewModel {
 
     /// A new view of `kind` on the active table's chosen columns (not added).
     pub fn new_view(&mut self, kind: session::PlotKind) -> session::ViewDoc {
-        let cols: Vec<(String, bool)> = self.active_table.as_ref().map(|t| t.columns.iter().map(|c| (c.name.clone(), c.is_numeric)).collect()).unwrap_or_default();
+        let cols: Vec<(String, bool)> = self
+            .active_table
+            .as_ref()
+            .map(|t| t.columns.iter().map(|c| (c.name.clone(), c.is_numeric)).collect())
+            .unwrap_or_default();
         let nums: Vec<String> = cols.iter().filter(|c| c.1).map(|c| c.0.clone()).collect();
         let id = self.next_stat_view_id.max(1);
         self.next_stat_view_id = id + 1;

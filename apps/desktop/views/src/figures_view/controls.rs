@@ -1,6 +1,9 @@
 //! The figure sheet's choices: its width, its bottom tab, the chips that pick them.
 
-use gpui::{App, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px};
+use gpui::{
+    App, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px,
+};
 use kitchen_ui::theme::{self, color};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

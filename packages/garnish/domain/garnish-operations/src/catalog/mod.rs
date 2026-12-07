@@ -39,7 +39,18 @@ fn def(
 
 /// Every built-in op, family by family.
 pub fn defs() -> Vec<OpDef> {
-    [describe::defs(), compare::defs(), post_hoc::defs(), models::defs(), multivariate::defs(), figures::defs(), tables::defs()].into_iter().flatten().collect()
+    [
+        describe::defs(),
+        compare::defs(),
+        post_hoc::defs(),
+        models::defs(),
+        multivariate::defs(),
+        figures::defs(),
+        tables::defs(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// Every built-in op as `kitchen-contract` specs.

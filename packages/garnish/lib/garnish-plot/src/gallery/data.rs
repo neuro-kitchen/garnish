@@ -84,7 +84,9 @@ pub fn totals(chart: &Chart, table: &Table, how: Total) -> PlotResult<Vec<(Strin
 pub fn shares(chart: &Chart, table: &Table) -> PlotResult<Vec<(String, f64)>> {
     let t = totals(chart, table, Total::Sum)?;
     if t.iter().any(|(_, v)| *v < 0.0) {
-        return Err(PlotError::Figure("parts of a whole cannot be negative: choose a measure ≥ 0 or none (counts)".into()));
+        return Err(PlotError::Figure(
+            "parts of a whole cannot be negative: choose a measure ≥ 0 or none (counts)".into(),
+        ));
     }
     let t: Vec<(String, f64)> = t.into_iter().filter(|(_, v)| *v > 0.0).collect();
     if t.is_empty() {
