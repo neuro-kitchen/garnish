@@ -16,13 +16,11 @@ use gpui_kit::component::TitleBar;
 use gpui_kit::{App, TitlebarOptions, WindowOptions};
 use kitchen_ui::icons::AppAssets;
 use kitchen_ui::theme::{self, Look, Palette};
-use kitchen_web::page::{self as web_client, Hello};
+use kitchen_web::page as web_client;
 use wasm_bindgen::prelude::*;
 
 /// The engine worker's script, next to the page (build.sh puts it in dist/engine/).
 const ENGINE_SCRIPT: &str = "./engine/engine-worker.js?module=./garnish_engine_web.js";
-/// Where the page keeps its token (from pairing with the server).
-const TOKEN_KEY: &str = "garnish-token";
 
 unsafe extern "C" {
     /// The static constructors (GPUI's actions). Named so the linker does not wrap every export
@@ -33,7 +31,8 @@ unsafe extern "C" {
 /// The value of `name` in the page's address (`?name=value`), decoded.
 fn link_parameter(name: &str) -> Option<String> {
     let search = web_sys::window()?.location().search().ok()?;
-    let value = search.trim_start_matches('?').split('&').find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))?;
+    let value =
+        search.trim_start_matches('?').split('&').find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))?;
     js_sys::decode_uri_component(value).ok().map(String::from).filter(|v| !v.is_empty())
 }
 
@@ -51,69 +50,23 @@ fn backend() -> gpui_kit::web::WebBackendPreference {
     }
 }
 
-fn storage() -> Option<web_sys::Storage> {
-    web_sys::window()?.local_storage().ok()?
-}
-
-/// The pairing code of the link `garnish serve` printed (`#pair=<code>`), taken out of the
-/// address bar (it is spent once used).
-fn link_code() -> Option<String> {
-    let window = web_sys::window()?;
-    let hash = window.location().hash().ok()?;
-    let code = hash.trim_start_matches('#').split('&').find_map(|p| p.strip_prefix("pair="))?.to_string();
-    if let Ok(history) = window.history() {
-        let clean = format!("{}{}", window.location().pathname().unwrap_or_default(), window.location().search().unwrap_or_default());
-        let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&clean));
-    }
-    (!code.is_empty()).then_some(code)
-}
-
-/// A name of this browser's own for the server's list of paired clients.
-fn browser_name() -> String {
-    format!("browser-{:06x}", (js_sys::Math::random() * f64::from(0xff_ffff)) as u32)
-}
-
-/// Signs in to the page's server: the link's code, else the kept token, else a code the user
-/// types (asked until one works or they cancel).
+/// Signs in to the page's server (kitchen-web's shared sign-in): the link's code, else the kept
+/// token, else a code the user types (asked until one works or they cancel).
 async fn sign_in(info: &kitchen_network::pair::ServeInfo) -> Result<Arc<web_client::PageLink>, String> {
-    let keep = |link: &Arc<web_client::PageLink>| {
-        if let (Some(token), Some(s)) = (link.new_token(), storage()) {
-            let _ = s.set_item(TOKEN_KEY, token);
-        }
-    };
-    if let Some(code) = link_code() {
-        match web_client::connect(info, Hello::Code { code, name: browser_name() }, true).await {
-            Ok(link) => {
-                keep(&link);
-                return Ok(link);
-            }
-            Err(e) => log::info!("garnish: the link's code did not sign in ({e})"),
-        }
-    }
-    if let Some(token) = storage().and_then(|s| s.get_item(TOKEN_KEY).ok().flatten()) {
-        match web_client::connect(info, Hello::Token(token), true).await {
-            Ok(link) => return Ok(link),
-            Err(e) => {
-                log::info!("garnish: the kept sign-in was refused ({e}): pairing again");
-                if let Some(s) = storage() {
-                    let _ = s.remove_item(TOKEN_KEY);
-                }
-            }
-        }
-    }
     let server = info.server.clone().unwrap_or_else(|| "the server".into());
-    let mut said = format!("Pairing code from {server} (`garnish serve` printed it):");
-    loop {
-        let code = web_sys::window().and_then(|w| w.prompt_with_message(&said).ok().flatten()).filter(|c| !c.trim().is_empty());
-        let Some(code) = code else { return Err("no pairing code given".into()) };
-        match web_client::connect(info, Hello::Code { code: code.trim().into(), name: browser_name() }, true).await {
-            Ok(link) => {
-                keep(&link);
-                return Ok(link);
-            }
-            Err(e) => said = format!("Not paired ({e}). Pairing code from {server}:"),
-        }
-    }
+    let ask: kitchen_web::sign_in::Ask = Box::new(move |why: Option<String>| {
+        let prompt = match why {
+            Some(why) => format!("Not paired ({why}). Pairing code from {server}:"),
+            None => format!("Pairing code from {server} (`garnish serve` printed it):"),
+        };
+        Box::pin(async move {
+            web_sys::window()
+                .and_then(|w| w.prompt_with_message(&prompt).ok().flatten())
+                .map(|c| c.trim().to_string())
+                .filter(|c| !c.is_empty())
+        })
+    });
+    kitchen_web::sign_in::sign_in(info, true, ask).await
 }
 
 /// The page's runtime: its server's (signed in) or its own engine; what to say about it.
@@ -124,7 +77,10 @@ async fn connect() -> Result<String, String> {
             let w = link.welcome().clone();
             let transport = link.transport();
             remote::set_link(link);
-            Ok(format!("Connected to {} as {} ({}, {transport:?}): its tables are under File → Open", w.server_name, w.peer_name, w.permission))
+            Ok(format!(
+                "Connected to {} as {} ({}, {transport:?}): its tables are under File → Open",
+                w.server_name, w.peer_name, w.permission
+            ))
         }
         None => {
             let (link, why) = web_client::start_worker(ENGINE_SCRIPT).await?;
@@ -150,7 +106,13 @@ pub fn start() {
         unsafe { __wasm_call_ctors() };
     }
     garnish_core::init();
+    kitchen_network::set_service(kitchen_network::Service {
+        name: "garnish",
+        alpn: b"garnish-rt/1",
+        pair_alpn: b"garnish-pair/1",
+    });
     gpui_kit::platform::web_init();
+    kitchen_threads::start_browser_pool();
     let threads = garnish_app_runtime::platform::THREADS;
     let platform = std::rc::Rc::new(gpui_kit::web::WebPlatform::new_with_backend(threads, backend()));
     let application = gpui_kit::Application::with_platform(platform);
@@ -171,7 +133,8 @@ pub fn start() {
                     console_error(&format!("garnish: no runtime: {}", said.err().unwrap_or_default()));
                     return;
                 };
-                let mut vm = AppViewModel::new(runtime, PathBuf::from("."), garnish_app_runtime::platform::host_label());
+                let mut vm =
+                    AppViewModel::new(runtime, PathBuf::from("."), garnish_app_runtime::platform::host_label());
                 match &said {
                     Ok(s) => vm.status = s.clone(),
                     Err(e) => vm.error = Some(e.clone()),
@@ -180,7 +143,10 @@ pub fn start() {
                 if let Some(path) = link_parameter("open") {
                     vm.open_path(PathBuf::from(path));
                 }
-                let options = WindowOptions { titlebar: Some(TitlebarOptions { title: Some("garnish".into()), ..TitleBar::title_bar_options() }), ..Default::default() };
+                let options = WindowOptions {
+                    titlebar: Some(TitlebarOptions { title: Some("garnish".into()), ..TitleBar::title_bar_options() }),
+                    ..Default::default()
+                };
                 let _ = garnish_views::open_shell(vm, options, cx);
             });
         })

@@ -12,12 +12,17 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, anyhow};
 use clap::Args;
-use garnish_core::compute::ComputeTarget;
 use garnish_core::Table;
+use garnish_core::compute::ComputeTarget;
 use kitchen_client::{Caller, Runtime, RuntimeError};
 use kitchen_network::auth::Authority;
 use kitchen_network::pair::Permission;
+use kitchen_server::admin::Running;
 use kitchen_server::{Http, Remote, RemoteOptions, Server, ServerOptions};
+
+/// garnish's identity on the wire (`/garnish`, `/garnish-serve.json`, `garnish-token`).
+pub const SERVICE: kitchen_network::Service =
+    kitchen_network::Service { name: "garnish", alpn: b"garnish-rt/1", pair_alpn: b"garnish-pair/1" };
 
 #[derive(Args, Debug)]
 pub struct ServeArgs {
@@ -61,7 +66,9 @@ fn authority(data: &Path) -> anyhow::Result<Authority> {
 pub fn pair(args: PairArgs) -> anyhow::Result<()> {
     let has_terminal = std::io::IsTerminal::is_terminal(&std::io::stdout());
     if args.out.is_none() && !has_terminal {
-        return Err(anyhow!("no terminal here (a service, or `podman exec` without -it): --out FILE writes the code to a file only you can read"));
+        return Err(anyhow!(
+            "no terminal here (a service, or `podman exec` without -it): --out FILE writes the code to a file only you can read"
+        ));
     }
     let authority = authority(&args.data)?;
     let code = authority.new_pairing_code(Permission::Control).map_err(|e| anyhow!("{e}"))?.display();
@@ -70,7 +77,9 @@ pub fn pair(args: PairArgs) -> anyhow::Result<()> {
         text.push_str(&format!("open         {}/#pair={code}\n", page.trim_end_matches('/')));
     }
     match &args.out {
-        Some(path) => private_file(path).and_then(|mut f| f.write_all(text.as_bytes())).with_context(|| path.display().to_string())?,
+        Some(path) => private_file(path)
+            .and_then(|mut f| f.write_all(text.as_bytes()))
+            .with_context(|| path.display().to_string())?,
         None => print!("{text}"),
     }
     Ok(())
@@ -94,7 +103,9 @@ pub struct CheckArgs {
 /// `garnish serve-check`: pairs with a server as a client does, reads a table's first rows, and
 /// checks that its keys are refused.
 pub fn check(args: CheckArgs) -> anyhow::Result<()> {
-    let certificate_sha256 = from_hex(&args.certificate).ok_or_else(|| anyhow!("--certificate is not 64 hex digits"))?;
+    kitchen_network::set_service(SERVICE);
+    let certificate_sha256 =
+        from_hex(&args.certificate).ok_or_else(|| anyhow!("--certificate is not 64 hex digits"))?;
     let text = std::fs::read_to_string(&args.code_file).with_context(|| args.code_file.display().to_string())?;
     let code = text.split_whitespace().nth(2).ok_or_else(|| anyhow!("no code in {}", args.code_file.display()))?;
     let options = RemoteOptions { url: args.url, certificate_sha256 };
@@ -118,7 +129,8 @@ pub fn check(args: CheckArgs) -> anyhow::Result<()> {
 }
 
 fn from_hex(text: &str) -> Option<Vec<u8>> {
-    let bytes: Option<Vec<u8>> = (0..text.len()).step_by(2).map(|i| u8::from_str_radix(text.get(i..i + 2)?, 16).ok()).collect();
+    let bytes: Option<Vec<u8>> =
+        (0..text.len()).step_by(2).map(|i| u8::from_str_radix(text.get(i..i + 2)?, 16).ok()).collect();
     bytes.filter(|b| b.len() == 32)
 }
 
@@ -142,21 +154,36 @@ fn computer_name() -> String {
 }
 
 pub fn run(args: ServeArgs) -> anyhow::Result<()> {
+    kitchen_network::set_service(SERVICE);
     let target = ComputeTarget::Cpu;
     let local = garnish_runtime::served(&args.data, target, args.workers).map_err(|e| anyhow!("{e}"))?;
     let runtime: Arc<dyn Runtime> = Arc::new(local);
     let authority = Arc::new(authority(&args.data)?);
+    let state_dir = args.data.join(".garnish");
+    let _ = std::fs::create_dir_all(&state_dir);
     // Plain HTTP stays on this computer; on a network the fallback has the authority's TLS
     let http = if args.bind.ip().is_loopback() { Http::Plain } else { Http::Authority };
-    let options = ServerOptions { bind: args.bind, names: args.name.clone(), server_name: computer_name(), http, web_root: args.web.clone() };
+    let options = ServerOptions {
+        bind: args.bind,
+        names: args.name.clone(),
+        server_name: computer_name(),
+        http,
+        web_root: args.web.clone(),
+    };
     tokio::runtime::Runtime::new().context("the network runtime")?.block_on(async move {
         let server = Server::bind(options, authority.clone(), runtime).map_err(|e| anyhow!("{e}"))?;
         let host = if args.bind.ip().is_unspecified() { "127.0.0.1".to_string() } else { args.bind.ip().to_string() };
+        let url = server.url(&host).map_err(|e| anyhow!("{e}"))?;
+        let page = server.http_url(&host).map_err(|e| anyhow!("{e}"))?;
+        let running = Running {
+            addr: page.clone().unwrap_or_else(|| url.clone()),
+            certificate_sha256: server.serve_info().certificate_sha256.clone(),
+        };
+        let _running_guard = running.keep(&state_dir).map_err(|e| anyhow!("{e}"))?;
         eprintln!("garnish serve for {}", args.data.display());
-        eprintln!("  webtransport {}", server.url(&host).map_err(|e| anyhow!("{e}"))?);
+        eprintln!("  webtransport {url}");
         let certificate: String = server.serve_info().certificate_sha256.iter().map(|b| format!("{b:02x}")).collect();
         eprintln!("  certificate  {certificate}");
-        let page = server.http_url(&host).map_err(|e| anyhow!("{e}"))?;
         if let Some(http) = &page {
             eprintln!("  connect      {http}");
         }

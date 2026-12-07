@@ -67,7 +67,8 @@ build() {
 }
 
 mkdir -p "$dist"
-cp "$here/page.js" "$web/kitchen-transport.js" "$dist/"
+rm -f "$dist"/page.js*
+cp "$web/files.js" "$web/kitchen-transport.js" "$dist/"
 # A page on its own says so; `garnish serve` answers this address with its name instead
 echo '{"server": null}' > "$dist/garnish-serve.json"
 

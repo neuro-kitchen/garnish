@@ -36,15 +36,25 @@ pub fn runs_alone() -> bool {
     LINK.get().is_some_and(|l| l.transport() == Transport::Worker)
 }
 
-/// Calls a page script (`window.<name>(arg)`) that gives a promise of `[{path, file}]` or null.
+/// Table extensions accepted by the browser's file picker (`kitchenFiles.pickFiles`).
+const TABLE_ACCEPT: &str = ".csv,.tsv,.txt,.parquet,.arrow,.ipc,.feather,.json,.ndjson,.jsonl";
+
+/// kitchen-web's shared page file picker (`window.kitchenFiles`, from `files.js`).
+fn kitchen_files() -> Option<wasm_bindgen::JsValue> {
+    let window = web_sys::window()?;
+    js_sys::Reflect::get(&window, &"kitchenFiles".into()).ok().filter(|f| f.is_object())
+}
+
+/// Calls a method on `window.kitchenFiles` that returns a promise of `[{path, file}]` or null.
 async fn picked(name: &str, arg: wasm_bindgen::JsValue) -> Result<Option<js_sys::Array>, String> {
-    let window = web_sys::window().ok_or("no window")?;
-    let pick: js_sys::Function = js_sys::Reflect::get(&window, &name.into())
+    let files = kitchen_files().ok_or("this page has no kitchenFiles (kitchen-web's files.js)")?;
+    let pick: js_sys::Function = js_sys::Reflect::get(&files, &name.into())
         .ok()
         .and_then(|f| wasm_bindgen::JsCast::dyn_into(f).ok())
-        .ok_or_else(|| format!("this page has no {name} (page.js)"))?;
-    let promise: js_sys::Promise = wasm_bindgen::JsCast::dyn_into(pick.call1(&wasm_bindgen::JsValue::NULL, &arg).map_err(|e| format!("{e:?}"))?)
-        .map_err(|_| "the picker gave no promise".to_string())?;
+        .ok_or_else(|| format!("kitchenFiles has no {name}"))?;
+    let promise: js_sys::Promise =
+        wasm_bindgen::JsCast::dyn_into(pick.call1(&files, &arg).map_err(|e| format!("{e:?}"))?)
+            .map_err(|_| "the picker gave no promise".to_string())?;
     let out = wasm_bindgen_futures::JsFuture::from(promise).await.map_err(|e| format!("{e:?}"))?;
     Ok((!out.is_null() && !out.is_undefined()).then(|| js_sys::Array::from(&out)))
 }
@@ -53,10 +63,10 @@ async fn picked(name: &str, arg: wasm_bindgen::JsValue) -> Result<Option<js_sys:
 /// is one) and hands them to the page's engine; the tables among them, by path. None when the
 /// dialog was closed.
 pub async fn pick_files(folder: bool) -> Result<Vec<String>, String> {
-    let chosen = if folder && web_sys::window().is_some_and(|w| js_sys::Reflect::has(&w, &"garnishPickFolder".into()).unwrap_or(false)) {
-        picked("garnishPickFolder", wasm_bindgen::JsValue::UNDEFINED).await?
+    let chosen = if folder {
+        picked("pickFolder", wasm_bindgen::JsValue::UNDEFINED).await?
     } else {
-        picked("garnishPickFiles", folder.into()).await?
+        picked("pickFiles", TABLE_ACCEPT.into()).await?
     };
     match chosen {
         Some(files) => take_files(files).await,
@@ -74,19 +84,24 @@ pub async fn take_files(files: js_sys::Array) -> Result<Vec<String>, String> {
         other => return Err(format!("unexpected answer to sources: {other:?}")),
     };
     if tables.is_empty() {
-        return Err(format!("No table among the {n} file(s): garnish reads CSV, TSV, Parquet, Arrow IPC, JSON and NDJSON"));
+        return Err(format!(
+            "No table among the {n} file(s): garnish reads CSV, TSV, Parquet, Arrow IPC, JSON and NDJSON"
+        ));
     }
     Ok(tables)
 }
 
-/// What is dropped on the page (`[{path, file}]`): page.js calls `window.garnishDrop`, set here.
+/// What is dropped on the page (`[{path, file}]`): kitchen-web's `files.js` calls
+/// `kitchenFiles.onDrop`, set here.
 pub fn drops() -> futures_channel::mpsc::UnboundedReceiver<js_sys::Array> {
     let (tx, rx) = futures_channel::mpsc::unbounded();
-    let handler = wasm_bindgen::closure::Closure::<dyn FnMut(wasm_bindgen::JsValue)>::new(move |entries: wasm_bindgen::JsValue| {
-        let _ = tx.unbounded_send(js_sys::Array::from(&entries));
-    });
-    if let Some(window) = web_sys::window() {
-        let _ = js_sys::Reflect::set(&window, &"garnishDrop".into(), handler.as_ref());
+    let handler = wasm_bindgen::closure::Closure::<dyn FnMut(wasm_bindgen::JsValue)>::new(
+        move |entries: wasm_bindgen::JsValue| {
+            let _ = tx.unbounded_send(js_sys::Array::from(&entries));
+        },
+    );
+    if let Some(files) = kitchen_files() {
+        let _ = js_sys::Reflect::set(&files, &"onDrop".into(), handler.as_ref());
     }
     // The page's for its whole life
     handler.forget();
@@ -103,7 +118,8 @@ pub fn download(name: &str, bytes: &[u8], mime: &str) -> Result<(), String> {
     let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options).map_err(fail)?;
     let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(fail)?;
     let document = web_sys::window().and_then(|w| w.document()).ok_or("no document")?;
-    let a: web_sys::HtmlAnchorElement = document.create_element("a").map_err(fail)?.dyn_into().map_err(|_| "not a link")?;
+    let a: web_sys::HtmlAnchorElement =
+        document.create_element("a").map_err(fail)?.dyn_into().map_err(|_| "not a link")?;
     a.set_href(&url);
     a.set_download(name);
     a.click();

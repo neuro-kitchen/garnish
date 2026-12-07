@@ -19,7 +19,7 @@
       "track": "rgba(255, 255, 255, 0.08)"
     },
     "light": {
-      "bg": "#faf5ef",
+      "bg": "#ffffff",
       "fg": "#22160e",
       "muted": "#6e5e52",
       "accent": "#b54a00",
@@ -31,7 +31,7 @@
   "global": "garnishWeb",
   "panic": "garnishLastPanic",
   "serve_probe": "./garnish-serve.json",
-  "scripts": ["./kitchen-transport.js", "./page.js"],
+  "scripts": ["./kitchen-transport.js", "./files.js"],
   "app": { "module": "./mt/garnish_app_web.js", "wasm": "./mt/garnish_app_web_bg.wasm" },
   "engine_label": "engine in this tab",
   "help": { "threads": "Open it from <code>garnish serve --web</code>, or in a recent Chrome, Edge or Firefox." }

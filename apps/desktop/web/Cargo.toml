@@ -22,6 +22,7 @@ gpui-kit.workspace = true
 kitchen-ui.workspace = true
 kitchen-web.workspace = true
 kitchen-network.workspace = true
+kitchen-threads.workspace = true
 log.workspace = true
 wasm-bindgen.workspace = true
 js-sys.workspace = true
