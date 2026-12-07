@@ -6,18 +6,18 @@ folder, no hidden file (the server's keys), and writes over nothing.
 
 | File | What |
 |---|---|
-| `Containerfile` | The image: the `garnish` command and the page, run as a non-root user, on the CPU |
+| `Containerfile` | The image: `garnish` and the page on Debian 13 slim, non-root (uid 10001), no setuid programs; targets `cpu` (default), `nvidia`, `mesa`, and `gpu` |
 | `garnish-serve.container` | A Podman Quadlet: the server as a systemd service |
+| `serve-local.sh` | Runs the local image over `../datasets` (or `--data DIR`) on `127.0.0.1:4443` |
 | `smoke-test.sh` | Builds the image and checks it |
 
 ## On this computer
 
 ```bash
 apps/desktop/web/build.sh mt
-podman build -f deploy/Containerfile --ignorefile deploy/.containerignore -t garnish .
-podman run --rm --name garnish-serve --network host --userns=keep-id:uid=10001,gid=10001 \
-  -v ./data:/data:Z garnish serve --data /data --bind 127.0.0.1:4443 --web /usr/share/garnish/web
-podman exec -it garnish-serve garnish serve-pair --data /data --page http://localhost:4443
+podman build -f deploy/Containerfile --ignorefile deploy/.containerignore --target gpu -t garnish:gpu .
+deploy/serve-local.sh --image localhost/garnish:gpu --data ./data
+podman exec -it garnish-local garnish serve-pair --data /data --page http://localhost:4443
 ```
 
 Open the link the last command shows. Each code works once; the page then keeps its own token.

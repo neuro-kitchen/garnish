@@ -1,43 +1,150 @@
-# garnish in a container: `garnish serve` (a folder's tables for pages and paired computers), and
-# the same image runs any other command (`garnish run`, `garnish doctor`). It computes on the CPU.
+# garnish as a server and batch runner: `garnish serve` serves a folder's tables through kitchen's
+# runtime API (WebTransport on UDP 4443, Connect/gRPC and the page on TCP 4443) to paired computers
+# and pages, and the same container runs `garnish run`, `garnish describe`, `garnish plot`, and
+# `garnish doctor` on a GPU passed through, or on the CPU.
 #
-#   apps/desktop/web/build.sh mt                              # the page, built first
-#   podman build -f deploy/Containerfile --ignorefile deploy/.containerignore -t garnish .
-#   podman run --rm --network host -v ./data:/data:Z garnish \
-#       serve --data /data --bind 127.0.0.1:4443 --web /usr/share/garnish/web
-#   podman run --rm -v ./data:/data:Z garnish describe rates.csv --value rate --by condition
+# One binary, four targets that differ only in the system libraries each GPU needs (they share the
+# build stage: a second target compiles nothing):
+#   cpu     no GPU libraries (default, smallest)
+#   nvidia  NVRTC (CUDA's run-time compiler) + the Vulkan loader; the driver comes from the host
+#           through the NVIDIA Container Toolkit:  podman run --device nvidia.com/gpu=all …
+#   mesa    the Vulkan loader + Mesa's Vulkan drivers (AMD, Intel):  podman run --device /dev/dri …
+#   gpu     the published image (ghcr.io/neuro-kitchen/garnish): wgpu on any vendor's GPU (Mesa's
+#           drivers, and NVIDIA's through the Container Toolkit), or the CPU. No NVIDIA software
+#           inside; CUDA works once NVRTC is added (deploy/README.md)
 #
-# Base images pinned by digest: update RUST_DIGEST / DEBIAN_DIGEST deliberately.
+# The program is compiled here (`build`, the default), or taken as already built from
+# deploy/prebuilt/ with --build-arg BINARIES=prebuilt: the release workflow does that with the
+# binary of the same run (job `binaries`), so the image holds exactly what the release publishes
+# and its job compiles nothing.
+#
+# Build from the repository root (the build context is the whole workspace):
+#   apps/desktop/web/build.sh mt
+#   podman build -f deploy/Containerfile --ignorefile deploy/.containerignore --target gpu -t garnish:gpu .
+# Run (tables under ./data; a pairing code for a browser or computer:
+# podman exec -it <container> garnish serve-pair --data /data):
+#   podman run --rm -p 4443:4443/udp -p 4443:4443/tcp -v ./data:/data:Z garnish:gpu
+
+# Rust toolchain of the build (edition 2024 needs >= 1.85; CI uses the latest stable)
 ARG RUST_VERSION=1.99
-ARG DEBIAN=bookworm
-ARG RUST_DIGEST=sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
-ARG DEBIAN_DIGEST=sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+# Debian release of every stage: glibc >= 2.34 for the CPU runtime's prebuilt LLVM (trixie: 2.41)
+ARG DEBIAN=trixie
+# Where the program comes from: `build` (compiled in this file) or `prebuilt` (deploy/prebuilt/)
+ARG BINARIES=build
+# Base images pinned by digest (multi-architecture index), so a re-tagged or tampered image cannot
+# enter a build; the tags above only document what the digests are. To update: the new tag's
+# digest from the registry (e.g. `podman manifest inspect`), then build and test again.
+ARG RUST_DIGEST=sha256:8a4e90c7946b74626488b1446f712c0fe0ed1a596cbd3d871684bc9c5433ae07
+ARG DEBIAN_DIGEST=sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 FROM docker.io/library/rust:${RUST_VERSION}-${DEBIAN}@${RUST_DIGEST} AS build
 WORKDIR /src
 COPY . .
+# Caches: the crates.io registry, the build, and the LLVM bundle the CPU runtime downloads at
+# build time (~/.local/share/tracel); `install -s` strips symbol names, as the released program.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
+    --mount=type=cache,target=/root/.local/share/tracel \
     cargo build --release --locked -p garnish-cli \
-    && install -D -m 0755 target/release/garnish /out/garnish
+    && install -s -D -m 0755 target/release/garnish /out/garnish
 
+# A program built outside this file (glibc <= the base image's: Ubuntu 22.04 builds run on trixie)
+FROM scratch AS prebuilt
+COPY deploy/prebuilt/garnish /out/
+
+FROM ${BINARIES} AS binaries
+
+# What every target shares: the program, a non-root user, /data
 FROM docker.io/library/debian:${DEBIAN}-slim@${DEBIAN_DIGEST} AS base
+# ca-certificates: verified HTTPS downloads
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=build /out/garnish /usr/local/bin/
-# The page, built before the image (apps/desktop/web/build.sh mt)
-COPY apps/desktop/web/dist /usr/share/garnish/web
+COPY --from=binaries --chmod=0755 /out/garnish /usr/local/bin/
+# The page (kitchen's start page, shared page scripts, and the threaded browser build), built
+# before the image with apps/desktop/web/build.sh mt (nightly Rust; the release workflow does it)
+COPY apps/desktop/web/dist/index.html apps/desktop/web/dist/start.css apps/desktop/web/dist/start.js* apps/desktop/web/dist/files.js* \
+     apps/desktop/web/dist/kitchen-transport.js* apps/desktop/web/dist/app.json apps/desktop/web/dist/isolate-sw.js* /usr/share/garnish/web/
+COPY apps/desktop/web/dist/mt /usr/share/garnish/web/mt
+# Not root (uid 10001); /data holds the tables and the server's authority (.garnish/)
 RUN useradd --create-home --uid 10001 garnish && install -d -o garnish -g garnish /data
+# Nothing in the image needs to become root (su, mount, passwd, ...): no setuid or setgid programs
+RUN find / -xdev -type f -perm /6000 -exec chmod a-s {} +
 WORKDIR /data
 VOLUME /data
-# Compiled kernels and autotune decisions persist here (kitchen-compute `configure_runtime`)
+# Compiled kernels and autotune decisions persist here (kitchen-compute `configure_runtime`); with
+# a read-only root (--read-only, recommended) it is the only other writable place besides /data and
+# /tmp. XDG_RUNTIME_DIR: Mesa's Vulkan driver warns without one.
 ENV XDG_CACHE_HOME=/home/garnish/.cache XDG_RUNTIME_DIR=/tmp
 RUN install -d -o garnish -g garnish /home/garnish/.cache
 VOLUME /home/garnish/.cache
-USER garnish
 # UDP: WebTransport. TCP: the page, and Connect where UDP is blocked
 EXPOSE 4443/udp 4443/tcp
 ENTRYPOINT ["garnish"]
 # Only paired clients get in: `podman exec -it <container> garnish serve-pair --data /data`
 CMD ["serve", "--data", "/data", "--bind", "0.0.0.0:4443", "--web", "/usr/share/garnish/web"]
+
+# NVIDIA: CUDA and Vulkan. The host's driver (libcuda, the Vulkan ICD) is passed in by the NVIDIA
+# Container Toolkit (CDI); the image brings only what compiles kernels at run time (stage `nvrtc`).
+# From Debian 12: NVIDIA has CUDA 13.0 for it, not for 13. Nothing else of this stage is kept.
+FROM docker.io/library/debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS nvrtc
+ARG CUDA_NVRTC=13-0
+ARG CUDA_REPO=https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64
+# Pinned: the build fails if the downloaded keyring is not this file
+ADD --checksum=sha256:e7f219eab6fe4819cdb5c15b98233dc3420302d9c00883219cd3d896857cf48d ${CUDA_REPO}/cuda-keyring_1.1-1_all.deb /tmp/cuda-keyring.deb
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && dpkg -i /tmp/cuda-keyring.deb && apt-get update \
+    && apt-get install -y --no-install-recommends cuda-nvrtc-${CUDA_NVRTC} cuda-nvcc-${CUDA_NVRTC} \
+    && cuda="/usr/local/cuda-$(echo ${CUDA_NVRTC} | tr - .)" && lib="$cuda/targets/x86_64-linux/lib" \
+    && install -d "/out$lib" "/out$cuda/nvvm" /out/etc/ld.so.conf.d /out/usr/share/doc \
+    && cp -a "$lib"/libnvrtc.so* "$lib"/libnvrtc-builtins.so* "/out$lib/" \
+    && cp -a "$cuda/targets/x86_64-linux/include" "/out$cuda/targets/x86_64-linux/" \
+    && cp -a "$cuda/nvvm/libdevice" "/out$cuda/nvvm/" \
+    && cp -a "$cuda/include" "$cuda/lib64" "/out$cuda/" \
+    && cp -a /usr/share/doc/cuda-nvrtc-* /usr/share/doc/cuda-cccl-* /usr/share/doc/cuda-crt-* /out/usr/share/doc/ \
+    && ln -s "$cuda" /out/usr/local/cuda \
+    && echo "$lib" > /out/etc/ld.so.conf.d/cuda-nvrtc.conf
+
+FROM base AS nvidia
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libvulkan1 libx11-6 libxext6 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=nvrtc /out/ /
+RUN ldconfig
+ENV CUDA_PATH=/usr/local/cuda
+RUN install -d /usr/share/vulkan/icd.d \
+    && printf '{"file_format_version": "1.0.1", "ICD": {"library_path": "libEGL_nvidia.so.0", "api_version": "1.3.0"}}\n' \
+       > /usr/share/vulkan/icd.d/nvidia_egl.json
+ENV VK_DRIVER_FILES=/usr/share/vulkan/icd.d/nvidia_egl.json
+ENV NVIDIA_VISIBLE_DEVICES=all NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
+USER garnish
+
+# AMD and Intel: Vulkan through wgpu, with Mesa's drivers (the GPU itself: --device /dev/dri)
+FROM base AS mesa
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers \
+    && rm -rf /var/lib/apt/lists/*
+USER garnish
+
+# Any GPU through wgpu (Vulkan), without NVIDIA software in the image: Mesa's drivers for AMD and
+# Intel (--device /dev/dri); for NVIDIA the Container Toolkit passes the driver in
+# (--device nvidia.com/gpu=all) and the image adds only libX11/libXext and a driver file naming
+# libEGL_nvidia, added via VK_ADD_DRIVER_FILES so Mesa's drivers stay listed.
+FROM base AS gpu
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers libx11-6 libxext6 \
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d /usr/share/garnish/vulkan \
+    && printf '{"file_format_version": "1.0.1", "ICD": {"library_path": "libEGL_nvidia.so.0", "api_version": "1.3.0"}}\n' \
+       > /usr/share/garnish/vulkan/nvidia_egl.json
+ENV VK_ADD_DRIVER_FILES=/usr/share/garnish/vulkan/nvidia_egl.json
+ENV NVIDIA_VISIBLE_DEVICES=all NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
+USER garnish
+
+# No GPU: the CPU runtime only
+FROM base AS cpu
+ENV GARNISH_BACKEND=cpu
+USER garnish

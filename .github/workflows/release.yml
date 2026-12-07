@@ -33,8 +33,10 @@ jobs:
             libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev
       - name: Tag matches the workspace version
         run: cargo xtask release-check "${GITHUB_REF_NAME}"
-      - name: Every crate in its layer
-        run: cargo xtask check-layers
+      - name: Every crate in its layer and file lengths
+        run: |
+          cargo xtask check-layers
+          cargo xtask check-lines
       # Crates.io packaging & publishing paused until kitchen-compute is on crates.io (next week)
       # - name: Package and verify the publishable crates
       #   run: cargo publish --dry-run --workspace
@@ -184,3 +186,139 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           skip-existing: true
+
+  web:
+    name: Web app (mt)
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: System tools (clang, brotli, binaryen, wasm-bindgen)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends clang llvm brotli binaryen jq
+          ver=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
+          curl -sSfL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${ver}/wasm-bindgen-${ver}-x86_64-unknown-linux-musl.tar.gz" \
+            | tar -xz --strip-components=1 -C /usr/local/bin "wasm-bindgen-${ver}-x86_64-unknown-linux-musl/wasm-bindgen"
+      - name: Build threaded web app
+        run: apps/desktop/web/build.sh mt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-app
+          path: apps/desktop/web/dist
+
+  binaries:
+    name: garnish for the container image
+    needs: check
+    runs-on: ubuntu-22.04
+    env:
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: image-binaries
+          cache-directories: ~/.local/share/tracel
+      - name: Build
+        run: |
+          cargo build --release --locked -p garnish-cli
+          mkdir -p image
+          cp target/release/garnish image/
+          image/garnish --version
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-binaries
+          path: image
+
+  image:
+    name: Container image (ghcr.io)
+    needs: [binaries, web]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      IMAGE: ghcr.io/neuro-kitchen/garnish
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-binaries
+          path: deploy/prebuilt
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-app
+          path: apps/desktop/web/dist
+      - name: Build
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          chmod 0755 deploy/prebuilt/garnish
+          podman build -f deploy/Containerfile --ignorefile deploy/.containerignore \
+            --build-arg BINARIES=prebuilt --target gpu \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --label "org.opencontainers.image.version=${version}" \
+            --label "org.opencontainers.image.description=garnish: statistics and figures for scientific tables (command line, server, web app)" \
+            --label "org.opencontainers.image.licenses=MIT OR Apache-2.0" \
+            -t "${IMAGE}:${version}" -t "${IMAGE}:latest" .
+      - name: Check the image
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          podman run --rm "${IMAGE}:${version}" --version | tee /dev/stderr | grep -qF "${version}"
+          podman run --rm -e GARNISH_BACKEND=cpu "${IMAGE}:${version}" doctor
+          podman run --rm --entrypoint ls "${IMAGE}:${version}" /usr/share/garnish/web/mt | grep -q garnish_app_web_bg.wasm
+          # No program in it may become root, and it does not run as root
+          test -z "$(podman run --rm --user 0 --entrypoint find "${IMAGE}:${version}" / -xdev -type f -perm /6000)"
+          test "$(podman run --rm --entrypoint id "${IMAGE}:${version}" -u)" = 10001
+      - name: Tools (Syft, Grype; pinned)
+        run: |
+          mkdir -p "$RUNNER_TEMP/scan"
+          cd "$RUNNER_TEMP/scan"
+          curl -sSfLO https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_linux_amd64.tar.gz
+          curl -sSfLO https://github.com/anchore/grype/releases/download/v0.122.1/grype_0.122.1_linux_amd64.tar.gz
+          sha256sum -c - <<'SUMS'
+          ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b  syft_1.57.2_linux_amd64.tar.gz
+          f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538  grype_0.122.1_linux_amd64.tar.gz
+          SUMS
+          tar -xzf syft_1.57.2_linux_amd64.tar.gz syft
+          tar -xzf grype_0.122.1_linux_amd64.tar.gz grype
+      - name: Contents and known vulnerabilities
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          scan="$RUNNER_TEMP/scan"
+          podman save --format oci-archive -o "$scan/image.tar" "${IMAGE}:${version}"
+          "$scan/syft" scan "oci-archive:$scan/image.tar" -o "cyclonedx-json=$scan/sbom.json" -q
+          rm "$scan/image.tar"
+          "$scan/grype" "sbom:$scan/sbom.json" --only-fixed --fail-on critical
+      - name: Push
+        id: push
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p "$HOME/.docker"
+          echo "${GITHUB_TOKEN}" | podman login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin --compat-auth-file "$HOME/.docker/config.json"
+          podman push --digestfile "$RUNNER_TEMP/digest" "${IMAGE}:${version}"
+          podman push "${IMAGE}:latest"
+          echo "digest=$(cat "$RUNNER_TEMP/digest")" >> "$GITHUB_OUTPUT"
+      - name: Attest where it was built
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Attest what is in it
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: ${{ runner.temp }}/scan/sbom.json
+          push-to-registry: true
+          create-storage-record: false
