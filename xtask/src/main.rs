@@ -33,7 +33,9 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("build") => cargo(&root, "build", &args[1..]),
         Some("test") => cargo(&root, "test", &args[1..]),
+        Some("clippy") => cargo(&root, "clippy", &args[1..]),
         Some("check-layers") => check(&root),
+        Some("check-lines") => check_lines(&root),
         Some("new-op") => match args.get(1) {
             Some(name) => config(&root).and_then(|c| new_op::create(&root, name, &c.project.prefix, c.project.gpu)),
             None => Err("usage: cargo xtask new-op <name>".into()),
@@ -42,8 +44,10 @@ fn main() -> ExitCode {
             Some(tag) => release_check(&root, tag),
             None => Err("usage: cargo xtask release-check <tag>".into()),
         },
-        _ => Err("usage: cargo xtask <build | test [-- <filters>] | check-layers | new-op <name> | release-check <tag>>"
-            .into()),
+        _ => Err(
+            "usage: cargo xtask <build | test [-- <filters>] | clippy | check-layers | check-lines | new-op <name> | release-check <tag>>"
+                .into(),
+        ),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -107,17 +111,23 @@ fn config(root: &Path) -> Result<Config, String> {
 }
 
 /// `cargo <verb> --workspace` with the build's profile, exclusions and features, then `extra`.
+/// When `extra` names packages (`-p` / `--package`), `--workspace`, exclusions, and workspace
+/// features are omitted so single-crate checks work cleanly.
 fn cargo(root: &Path, verb: &str, extra: &[String]) -> Result<(), String> {
     let build = config(root)?.build;
-    let mut args = vec![verb.to_string(), "--workspace".to_string()];
-    let excluded = build.exclude.iter().chain(if verb == "test" { build.exclude_tests.iter() } else { [].iter() });
-    for e in excluded {
-        args.extend(["--exclude".to_string(), e.clone()]);
+    let has_package = extra.iter().any(|a| a == "-p" || a == "--package" || a.starts_with("--package="));
+    let mut args = vec![verb.to_string()];
+    if !has_package {
+        args.push("--workspace".to_string());
+        let excluded = build.exclude.iter().chain(if verb == "test" { build.exclude_tests.iter() } else { [].iter() });
+        for e in excluded {
+            args.extend(["--exclude".to_string(), e.clone()]);
+        }
     }
     if let Some(p) = &build.profile {
         args.extend(["--profile".to_string(), p.clone()]);
     }
-    if !build.features.is_empty() {
+    if !has_package && !build.features.is_empty() {
         args.extend(["--features".to_string(), build.features.join(",")]);
     }
     args.extend(extra.iter().cloned());
@@ -152,6 +162,12 @@ struct Rules {
     /// Crates only the named ones may depend on.
     #[serde(default)]
     only: Vec<Only>,
+    /// Maximum lines per Rust source file (defaults to 1000).
+    #[serde(default)]
+    max_file_lines: Option<usize>,
+    /// Files allowed to exceed `max_file_lines` (tracked for split).
+    #[serde(default)]
+    line_exceptions: Vec<String>,
 }
 
 /// `crate` reached only from `allowed_in`; everyone else uses `instead`.
@@ -218,7 +234,8 @@ fn home_of(layout: &Layout, root: &Path, package: &Package) -> Result<Home, Stri
     let dir = package.manifest_path.parent().unwrap_or(root);
     let rel = dir.strip_prefix(root).map_err(|_| format!("`{}` is outside the workspace", package.name))?;
     let parts: Vec<&str> = rel.iter().filter_map(|p| p.to_str()).collect();
-    let bad = || format!("`{}` sits in `{}`, which is no place of garnish.toml's [layout]", package.name, rel.display());
+    let bad =
+        || format!("`{}` sits in `{}`, which is no place of garnish.toml's [layout]", package.name, rel.display());
     match parts.as_slice() {
         ["packages", pkg, part, ..] => {
             let package = layout.packages.iter().position(|p| p == pkg).ok_or_else(bad)?;
@@ -282,7 +299,8 @@ fn check(root: &Path) -> Result<(), String> {
         let expected = config.project.licenses.get(&package.name).unwrap_or(&config.project.license);
         let declared = package.license.as_deref().unwrap_or("(none)");
         if declared != expected {
-            problems.push(format!("`{}` declares licence `{declared}`, garnish.toml expects `{expected}`", package.name));
+            problems
+                .push(format!("`{}` declares licence `{declared}`, garnish.toml expects `{expected}`", package.name));
         }
         let place = home.place(&config.layout);
         let own = config.crates.get(&package.name);
@@ -294,7 +312,10 @@ fn check(root: &Path) -> Result<(), String> {
                 && rules.forbid.iter().any(|p| dependency.name.starts_with(p.as_str()))
                 && !rules.allow.contains(&dependency.name)
             {
-                problems.push(format!("`{}` depends on `{}`, which garnish.toml forbids it", package.name, dependency.name));
+                problems.push(format!(
+                    "`{}` depends on `{}`, which garnish.toml forbids it",
+                    package.name, dependency.name
+                ));
             }
             if let Some(only) = config.rules.only.iter().find(|o| o.name == dependency.name)
                 && !only.allowed_in.contains(&package.name)
@@ -363,25 +384,70 @@ const MAX_LINES: usize = 1000;
 /// Past this many lines a Rust file is worth a look.
 const WARN_LINES: usize = 500;
 
-/// A problem for every Rust file under `packages/`, `apps/` and `xtask/` over [`MAX_LINES`]; a
-/// warning printed for those over [`WARN_LINES`].
-fn file_lengths(root: &Path) -> Vec<String> {
-    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
-        for e in entries.flatten() {
-            let path = e.path();
-            if path.is_dir() {
-                if path.file_name().is_some_and(|n| n != "target" && !n.to_string_lossy().starts_with('.')) {
-                    walk(&path, out);
-                }
-            } else if path.extension().is_some_and(|x| x == "rs") {
-                out.push(path);
+/// Standalone line-length check (zero compilation, matches kitchen/lucem/dsp-kitchen).
+fn check_lines(root: &Path) -> Result<(), String> {
+    let cfg = config(root)?;
+    let max = cfg.rules.max_file_lines.unwrap_or(MAX_LINES);
+    let root = root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?;
+    let mut files = Vec::new();
+    for top in ["packages", "apps", "xtask"] {
+        walk_rs(&root.join(top), &mut files);
+    }
+    files.sort();
+    let mut problems = Vec::new();
+    let mut used = BTreeSet::new();
+    for f in &files {
+        let lines = std::fs::read_to_string(f).map(|t| t.lines().count()).unwrap_or(0);
+        let shown = f.strip_prefix(&root).unwrap_or(f).display().to_string();
+        if lines >= max {
+            if cfg.rules.line_exceptions.contains(&shown) {
+                used.insert(shown);
+            } else {
+                problems.push(format!("{shown}: {lines} lines (max {max}: split it into a folder)"));
             }
         }
     }
+    for ex in &cfg.rules.line_exceptions {
+        if !used.contains(ex) {
+            problems.push(format!("garnish.toml: line_exception `{ex}` is now under {max} lines: remove it"));
+        }
+    }
+    if problems.is_empty() {
+        eprintln!(
+            "xtask: {} Rust files checked (max {} lines, {} known exception(s))",
+            files.len(),
+            max,
+            cfg.rules.line_exceptions.len()
+        );
+        Ok(())
+    } else {
+        for p in &problems {
+            eprintln!("  {p}");
+        }
+        Err(format!("{} file(s) over {max} lines", problems.len()))
+    }
+}
+
+fn walk_rs(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let path = e.path();
+        if path.is_dir() {
+            if path.file_name().is_some_and(|n| n != "target" && !n.to_string_lossy().starts_with('.')) {
+                walk_rs(&path, out);
+            }
+        } else if path.extension().is_some_and(|x| x == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+/// A problem for every Rust file under `packages/`, `apps/` and `xtask/` over [`MAX_LINES`]; a
+/// warning printed for those over [`WARN_LINES`].
+fn file_lengths(root: &Path) -> Vec<String> {
     let mut files = Vec::new();
     for top in ["packages", "apps", "xtask"] {
-        walk(&root.join(top), &mut files);
+        walk_rs(&root.join(top), &mut files);
     }
     files.sort();
     let mut problems = Vec::new();
