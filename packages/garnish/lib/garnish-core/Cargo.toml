@@ -11,7 +11,7 @@ repository.workspace = true
 [features]
 default = []
 # JSON Schema of the serialisable types, for documents that publish one
-schema = ["dep:schemars", "kitchen-table/schema"]
+schema = ["dep:schemars", "kitchen-dataframe/schema"]
 # The compute layer (CubeCL through kitchen-compute), opt-in so table/IO-only crates skip GPU deps
 compute = ["kitchen-compute/compute"]
 wgpu = ["compute", "kitchen-compute/wgpu"]
@@ -23,7 +23,7 @@ hip = ["compute", "kitchen-compute/hip"]
 # Compute is the bottom layer (decision 0018), pinned and re-exported through kitchen-compute
 kitchen-compute.workspace = true
 # Tables: Arrow arrays, the steps on them and who runs them
-kitchen-table.workspace = true
+kitchen-dataframe.workspace = true
 schemars = { workspace = true, optional = true }
 serde.workspace = true
 thiserror.workspace = true
@@ -34,4 +34,4 @@ thiserror.workspace = true
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 polars.workspace = true
 # Polars as kitchen-table's engine, and columns mapped from disk
-kitchen-table = { workspace = true, features = ["polars", "mapped"] }
+kitchen-dataframe = { workspace = true, features = ["polars", "mapped"] }

@@ -13,12 +13,11 @@ use gpui::assets::IconName;
 use gpui::component::button::Button;
 use gpui::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui::{
-    AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Window, div, px,
+    AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
+use kitchen_table::{TableEvent, TableView};
 use kitchen_ui::icons::standard;
-use kitchen_ui::table::{TableEvent, TableView};
 use kitchen_ui::theme::{self, color};
 
 use crate::{SharedVm, Workbench, WorkbenchEvent, muted};
@@ -49,7 +48,12 @@ pub struct ExploreWorkspace {
 }
 
 impl ExploreWorkspace {
-    pub fn new(wb: SharedVm, console: Entity<kitchen_editor::ConsoleView>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        wb: SharedVm,
+        console: Entity<kitchen_editor::ConsoleView>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let table_view = cx.new(|_| TableView::new("explore-table"));
         let dock = cx.new(|cx| {
             crate::studio_dock::StudioDock::new(
@@ -107,11 +111,7 @@ impl ExploreWorkspace {
     }
 
     fn displayed_table<'a>(&self, vm: &'a garnish_viewmodels::AppViewModel) -> Option<&'a LoadedTable> {
-        if self.show_raw {
-            vm.raw_table.as_ref().or(vm.active_table.as_ref())
-        } else {
-            vm.active_table.as_ref()
-        }
+        if self.show_raw { vm.raw_table.as_ref().or(vm.active_table.as_ref()) } else { vm.active_table.as_ref() }
     }
 
     fn sync_table(&mut self, cx: &mut Context<Self>) {
@@ -127,11 +127,8 @@ impl ExploreWorkspace {
 
         let Some(loaded) = loaded else { return };
 
-        let roles: Vec<Option<SharedString>> = loaded
-            .columns
-            .iter()
-            .map(|c| Some(garnish_viewmodels::role_label(c.role).into()))
-            .collect();
+        let roles: Vec<Option<SharedString>> =
+            loaded.columns.iter().map(|c| Some(garnish_viewmodels::role_label(c.role).into())).collect();
         self.table_view.update(cx, |t, cx| t.set_roles(roles, cx));
 
         // Its columns now, its rows asked of the runtime as they come on screen
@@ -141,7 +138,8 @@ impl ExploreWorkspace {
         };
         let columns = crate::screens::data::columns_of(&loaded);
         let names = columns.columns.iter().map(|c| c.name.to_string()).collect();
-        let source = Arc::new(crate::screens::data::HandleRows { runtime, caller, handle: loaded.handle.clone(), names });
+        let source =
+            Arc::new(crate::screens::data::HandleRows { runtime, caller, handle: loaded.handle.clone(), names });
         self.table_view.update(cx, |t, cx| t.set_source(columns, loaded.rows(), source, cx));
     }
 }
@@ -197,22 +195,19 @@ impl Render for ExploreWorkspace {
                                         .child(Icon::new(standard::OPEN).xsmall())
                                         .child("Open a table…"),
                                 )
-                                .child(
-                                    Button::new("exp-open-welcome")
-                                        .outline()
-                                        .small()
-                                        .label("Examples")
-                                        .on_click(move |_, _, cx| {
-                                            wb_welcome.update(cx, |_, cx| cx.emit(WorkbenchEvent::ShowWelcome));
-                                        }),
-                                ),
+                                .child(Button::new("exp-open-welcome").outline().small().label("Examples").on_click(
+                                    move |_, _, cx| {
+                                        wb_welcome.update(cx, |_, cx| cx.emit(WorkbenchEvent::ShowWelcome));
+                                    },
+                                )),
                         ),
                 )
                 .into_any_element();
         };
 
         let raw_rows = vm_ref.raw_table.as_ref().map(|t| t.preview.total_rows).unwrap_or(displayed.preview.total_rows);
-        let cur_rows = vm_ref.active_table.as_ref().map(|t| t.preview.total_rows).unwrap_or(displayed.preview.total_rows);
+        let cur_rows =
+            vm_ref.active_table.as_ref().map(|t| t.preview.total_rows).unwrap_or(displayed.preview.total_rows);
         let active_ops = vm_ref.curation_steps.iter().filter(|s| s.enabled).count();
         let derived_cols = vm_ref.derived_columns.clone();
         let steps = vm_ref.curation_steps.clone();
@@ -228,11 +223,8 @@ impl Render for ExploreWorkspace {
         let delta_label = if active_ops == 0 {
             format!("{} rows · raw", raw_rows)
         } else {
-            let dcols = if derived_cols.is_empty() {
-                String::new()
-            } else {
-                format!(" · +{} col", derived_cols.len())
-            };
+            let dcols =
+                if derived_cols.is_empty() { String::new() } else { format!(" · +{} col", derived_cols.len()) };
             format!("{raw_rows} → {cur_rows} rows{dcols}")
         };
 
@@ -263,10 +255,18 @@ impl Render for ExploreWorkspace {
                     .border_color(color::border())
                     .rounded(px(theme::RADIUS))
                     .child(seg_btn("exp-src-cur", "Curated", None, !self.show_raw, move |_, cx| {
-                        me_cur.update(cx, |m, cx| { m.show_raw = false; m.sync_table(cx); cx.notify(); });
+                        me_cur.update(cx, |m, cx| {
+                            m.show_raw = false;
+                            m.sync_table(cx);
+                            cx.notify();
+                        });
                     }))
                     .child(seg_btn("exp-src-raw", "Raw source", None, self.show_raw, move |_, cx| {
-                        me_raw.update(cx, |m, cx| { m.show_raw = true; m.sync_table(cx); cx.notify(); });
+                        me_raw.update(cx, |m, cx| {
+                            m.show_raw = true;
+                            m.sync_table(cx);
+                            cx.notify();
+                        });
                     })),
             )
             .child(
@@ -344,18 +344,35 @@ impl Render for ExploreWorkspace {
                         .flex_1()
                         .py(px(5.0))
                         .rounded(px(theme::RADIUS_SM))
-                        .bg(if active_tab == ExploreRightTab::Plot { color::selection() } else { gpui::transparent_black() })
+                        .bg(if active_tab == ExploreRightTab::Plot {
+                            color::selection()
+                        } else {
+                            gpui::transparent_black()
+                        })
                         .border_1()
-                        .border_color(if active_tab == ExploreRightTab::Plot { color::accent() } else { gpui::transparent_black() })
+                        .border_color(if active_tab == ExploreRightTab::Plot {
+                            color::accent()
+                        } else {
+                            gpui::transparent_black()
+                        })
                         .text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(if active_tab == ExploreRightTab::Plot { color::accent_mark() } else { color::text_muted() })
+                        .text_color(if active_tab == ExploreRightTab::Plot {
+                            color::accent_mark()
+                        } else {
+                            color::text_muted()
+                        })
                         .cursor_pointer()
                         .flex()
                         .items_center()
                         .justify_center()
                         .gap(px(4.0))
-                        .on_click(move |_, _, cx| me_tp.update(cx, |m, cx| { m.right_tab = Some(ExploreRightTab::Plot); cx.notify(); }))
+                        .on_click(move |_, _, cx| {
+                            me_tp.update(cx, |m, cx| {
+                                m.right_tab = Some(ExploreRightTab::Plot);
+                                cx.notify();
+                            })
+                        })
                         .child(Icon::new(IconName::SlidersHorizontal).xsmall())
                         .child("Settings"),
                 )
@@ -365,18 +382,35 @@ impl Render for ExploreWorkspace {
                         .flex_1()
                         .py(px(5.0))
                         .rounded(px(theme::RADIUS_SM))
-                        .bg(if active_tab == ExploreRightTab::Ops { color::selection() } else { gpui::transparent_black() })
+                        .bg(if active_tab == ExploreRightTab::Ops {
+                            color::selection()
+                        } else {
+                            gpui::transparent_black()
+                        })
                         .border_1()
-                        .border_color(if active_tab == ExploreRightTab::Ops { color::accent() } else { gpui::transparent_black() })
+                        .border_color(if active_tab == ExploreRightTab::Ops {
+                            color::accent()
+                        } else {
+                            gpui::transparent_black()
+                        })
                         .text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(if active_tab == ExploreRightTab::Ops { color::accent_mark() } else { color::text_muted() })
+                        .text_color(if active_tab == ExploreRightTab::Ops {
+                            color::accent_mark()
+                        } else {
+                            color::text_muted()
+                        })
                         .cursor_pointer()
                         .flex()
                         .items_center()
                         .justify_center()
                         .gap(px(4.0))
-                        .on_click(move |_, _, cx| me_t1.update(cx, |m, cx| { m.right_tab = Some(ExploreRightTab::Ops); cx.notify(); }))
+                        .on_click(move |_, _, cx| {
+                            me_t1.update(cx, |m, cx| {
+                                m.right_tab = Some(ExploreRightTab::Ops);
+                                cx.notify();
+                            })
+                        })
                         .child(Icon::new(standard::PIPELINE).xsmall())
                         .child("Ops"),
                 )
@@ -386,18 +420,35 @@ impl Render for ExploreWorkspace {
                         .flex_1()
                         .py(px(5.0))
                         .rounded(px(theme::RADIUS_SM))
-                        .bg(if active_tab == ExploreRightTab::Code { color::selection() } else { gpui::transparent_black() })
+                        .bg(if active_tab == ExploreRightTab::Code {
+                            color::selection()
+                        } else {
+                            gpui::transparent_black()
+                        })
                         .border_1()
-                        .border_color(if active_tab == ExploreRightTab::Code { color::accent() } else { gpui::transparent_black() })
+                        .border_color(if active_tab == ExploreRightTab::Code {
+                            color::accent()
+                        } else {
+                            gpui::transparent_black()
+                        })
                         .text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(if active_tab == ExploreRightTab::Code { color::accent_mark() } else { color::text_muted() })
+                        .text_color(if active_tab == ExploreRightTab::Code {
+                            color::accent_mark()
+                        } else {
+                            color::text_muted()
+                        })
                         .cursor_pointer()
                         .flex()
                         .items_center()
                         .justify_center()
                         .gap(px(4.0))
-                        .on_click(move |_, _, cx| me_t2.update(cx, |m, cx| { m.right_tab = Some(ExploreRightTab::Code); cx.notify(); }))
+                        .on_click(move |_, _, cx| {
+                            me_t2.update(cx, |m, cx| {
+                                m.right_tab = Some(ExploreRightTab::Code);
+                                cx.notify();
+                            })
+                        })
                         .child(Icon::new(standard::CODE).xsmall())
                         .child("Code"),
                 );
@@ -411,12 +462,9 @@ impl Render for ExploreWorkspace {
                     .p(px(12.0))
                     .child(self.plot_settings.clone())
                     .into_any_element(),
-                ExploreRightTab::Code => div()
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .child(self.console.clone())
-                    .into_any_element(),
+                ExploreRightTab::Code => {
+                    div().flex_1().min_h_0().w_full().child(self.console.clone()).into_any_element()
+                }
                 ExploreRightTab::Ops => self.render_ops_panel(&displayed, raw_rows, &steps, &reports, cx),
             };
 
@@ -439,24 +487,45 @@ impl Render for ExploreWorkspace {
         let me_ro = cx.entity().clone();
         let me_rc = cx.entity().clone();
         let right_rail = crate::ui::kitchen_rail()
-            .child(crate::ui::kitchen_rail_btn("exp-rail-plot", IconName::SlidersHorizontal, "View settings", self.right_tab == Some(ExploreRightTab::Plot), move |_, cx| {
-                me_rp.update(cx, |m, cx| {
-                    m.right_tab = if m.right_tab == Some(ExploreRightTab::Plot) { None } else { Some(ExploreRightTab::Plot) };
-                    cx.notify();
-                });
-            }))
-            .child(crate::ui::kitchen_rail_btn("exp-rail-ops", standard::PIPELINE, "Table steps", self.right_tab == Some(ExploreRightTab::Ops), move |_, cx| {
-                me_ro.update(cx, |m, cx| {
-                    m.right_tab = if m.right_tab == Some(ExploreRightTab::Ops) { None } else { Some(ExploreRightTab::Ops) };
-                    cx.notify();
-                });
-            }))
-            .child(crate::ui::kitchen_rail_btn("exp-rail-code", standard::CODE, "Code console", self.right_tab == Some(ExploreRightTab::Code), move |_, cx| {
-                me_rc.update(cx, |m, cx| {
-                    m.right_tab = if m.right_tab == Some(ExploreRightTab::Code) { None } else { Some(ExploreRightTab::Code) };
-                    cx.notify();
-                });
-            }));
+            .child(crate::ui::kitchen_rail_btn(
+                "exp-rail-plot",
+                IconName::SlidersHorizontal,
+                "View settings",
+                self.right_tab == Some(ExploreRightTab::Plot),
+                move |_, cx| {
+                    me_rp.update(cx, |m, cx| {
+                        m.right_tab =
+                            if m.right_tab == Some(ExploreRightTab::Plot) { None } else { Some(ExploreRightTab::Plot) };
+                        cx.notify();
+                    });
+                },
+            ))
+            .child(crate::ui::kitchen_rail_btn(
+                "exp-rail-ops",
+                standard::PIPELINE,
+                "Table steps",
+                self.right_tab == Some(ExploreRightTab::Ops),
+                move |_, cx| {
+                    me_ro.update(cx, |m, cx| {
+                        m.right_tab =
+                            if m.right_tab == Some(ExploreRightTab::Ops) { None } else { Some(ExploreRightTab::Ops) };
+                        cx.notify();
+                    });
+                },
+            ))
+            .child(crate::ui::kitchen_rail_btn(
+                "exp-rail-code",
+                standard::CODE,
+                "Code console",
+                self.right_tab == Some(ExploreRightTab::Code),
+                move |_, cx| {
+                    me_rc.update(cx, |m, cx| {
+                        m.right_tab =
+                            if m.right_tab == Some(ExploreRightTab::Code) { None } else { Some(ExploreRightTab::Code) };
+                        cx.notify();
+                    });
+                },
+            ));
 
         v_flex()
             .size_full()

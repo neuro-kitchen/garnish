@@ -46,14 +46,24 @@ fn first_version() -> u32 {
 
 impl Default for SessionDoc {
     fn default() -> Self {
-        Self { schema_version: SESSION_VERSION, source: None, source_state: None, curation: Vec::new(), palette: "Okabe-Ito".into(), views: Vec::new(), analyses: Vec::new(), figures: Vec::new() }
+        Self {
+            schema_version: SESSION_VERSION,
+            source: None,
+            source_state: None,
+            curation: Vec::new(),
+            palette: "Okabe-Ito".into(),
+            views: Vec::new(),
+            analyses: Vec::new(),
+            figures: Vec::new(),
+        }
     }
 }
 
 impl SessionDoc {
     /// A session from its JSON, of this version or an older one.
     pub fn from_json(text: &str) -> Result<Self, String> {
-        let value: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("session.json is not JSON: {e}"))?;
+        let value: serde_json::Value =
+            serde_json::from_str(text).map_err(|e| format!("session.json is not JSON: {e}"))?;
         crate::migrate::migrate(value)
     }
 
@@ -83,10 +93,11 @@ impl SessionDoc {
     /// Why the table at `path` is not the one the session was saved with, when it is not.
     #[cfg(not(target_family = "wasm"))]
     pub fn source_changed(&self, path: &Path) -> Option<String> {
-        use garnish_core::kitchen_table::mapped::SourceState;
+        use garnish_core::kitchen_dataframe::mapped::SourceState;
         let saved = self.source_state.as_ref()?;
         let now = SourceState::of(path).and_then(|s| serde_json::to_value(s).ok());
-        (now.as_ref() != Some(saved)).then(|| format!("{} changed since the session was saved: its results may differ", path.display()))
+        (now.as_ref() != Some(saved))
+            .then(|| format!("{} changed since the session was saved: its results may differ", path.display()))
     }
 
     /// `table` after the session's curation, or the first step that fails.

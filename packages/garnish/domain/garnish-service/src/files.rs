@@ -38,7 +38,7 @@ mod disk {
     use std::path::{Path, PathBuf};
 
     use garnish_core::Table;
-    use garnish_core::kitchen_table::mapped::{Cache, SourceState};
+    use garnish_core::kitchen_dataframe::mapped::{Cache, SourceState};
 
     /// The files of a folder on this computer: large tables mapped into `.garnish/variables`.
     pub struct Disk {
@@ -95,7 +95,11 @@ mod disk {
         }
 
         fn state(&self, path: &str) -> serde_json::Value {
-            self.at(path).ok().and_then(|p| SourceState::of(&p)).map(|s| serde_json::to_value(s).unwrap_or_default()).unwrap_or_default()
+            self.at(path)
+                .ok()
+                .and_then(|p| SourceState::of(&p))
+                .map(|s| serde_json::to_value(s).unwrap_or_default())
+                .unwrap_or_default()
         }
 
         fn write(&self, table: &Table, path: &str) -> Result<String, String> {

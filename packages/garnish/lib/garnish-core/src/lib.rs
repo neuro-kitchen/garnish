@@ -26,8 +26,8 @@ pub use error::{CoreError, CoreResult};
 pub use shape::Shape;
 pub use table::{ColumnData, ColumnMeta, ColumnShape, ColumnSummary, Group, Role, SummarySpec, Table, TableError};
 
-/// The table crate itself (its engines, its Arrow).
-pub use kitchen_table;
+/// The dataframe crate itself (its engines, its Arrow).
+pub use kitchen_dataframe;
 
 /// The compute layer (CubeCL backends, device lifetime, launch geometry, autotune helpers).
 pub use kitchen_compute as compute;

@@ -3,10 +3,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use garnish_core::kitchen_table::arrow::array::{ArrayRef, Float64Array, LargeStringArray, UInt64Array};
-use garnish_core::kitchen_table::arrow::datatypes::{DataType, Field};
-use garnish_core::kitchen_table::mapped::Columns;
-use garnish_core::kitchen_table::{TableError, TableResult};
+use garnish_core::kitchen_dataframe::arrow::array::{ArrayRef, Float64Array, LargeStringArray, UInt64Array};
+use garnish_core::kitchen_dataframe::arrow::datatypes::{DataType, Field};
+use garnish_core::kitchen_dataframe::mapped::Columns;
+use garnish_core::kitchen_dataframe::{TableError, TableResult};
 use garnish_core::{ColumnData, Table};
 use zarrs::array::{Array, ArrayBuilder, data_type};
 use zarrs::filesystem::FilesystemStore;
@@ -54,7 +54,10 @@ fn columns(path: &Path) -> IoResult<Vec<Column>> {
         .map(|name| {
             let array = Array::open(store.clone(), &format!("/{name}")).map_err(|e| invalid(path, e))?;
             let &[rows] = array.shape() else {
-                return Err(invalid(path, format!("column `{name}` has rank {}, expected 1-D array", array.shape().len())));
+                return Err(invalid(
+                    path,
+                    format!("column `{name}` has rank {}, expected 1-D array", array.shape().len()),
+                ));
             };
             let dt = array.data_type();
             let kinds = [
@@ -67,7 +70,8 @@ fn columns(path: &Path) -> IoResult<Vec<Column>> {
                 (data_type::string(), Kind::Text),
             ];
             let kind = kinds.into_iter().find(|(t, _)| t == dt).map(|(_, k)| k);
-            let kind = kind.ok_or_else(|| invalid(path, format!("unsupported Zarr dtype {dt:?} in column `{name}`")))?;
+            let kind =
+                kind.ok_or_else(|| invalid(path, format!("unsupported Zarr dtype {dt:?} in column `{name}`")))?;
             Ok(Column { name, array, kind, rows })
         })
         .collect()
@@ -120,7 +124,10 @@ pub(crate) fn spool_zarr(path: &Path, out: &mut Columns) -> TableResult<()> {
     let bad = |e: IoError| TableError::Length(e.to_string());
     let columns = columns(path).map_err(bad)?;
     if let Some(c) = columns.iter().find(|c| c.rows != columns[0].rows) {
-        return Err(TableError::Length(format!("column {} has {} values, {} has {}", c.name, c.rows, columns[0].name, columns[0].rows)));
+        return Err(TableError::Length(format!(
+            "column {} has {} values, {} has {}",
+            c.name, c.rows, columns[0].name, columns[0].rows
+        )));
     }
     out.need(columns.iter().map(|c| c.rows * 8).sum::<u64>() + columns[0].rows * 16)?;
     for c in &columns {

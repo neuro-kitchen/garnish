@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use garnish_core::kitchen_table::{Only, rows_in_order};
+use garnish_core::kitchen_dataframe::{Only, rows_in_order};
 use garnish_core::{ColumnData, CurationStep, CurationStepReport, Table, apply_curation};
 use kitchen_client::{TableColumn, TableInfo};
 use serde::{Deserialize, Serialize};
@@ -95,9 +95,22 @@ pub(crate) fn steps_of(steps: &serde_json::Value) -> Result<Vec<CurationStep>, S
 
 impl Open {
     /// `raw` after `steps`, named `name`, as `id`.
-    pub(crate) fn curated(id: String, name: &str, path: &str, raw: &Table, steps: &[CurationStep], source: serde_json::Value) -> Self {
+    pub(crate) fn curated(
+        id: String,
+        name: &str,
+        path: &str,
+        raw: &Table,
+        steps: &[CurationStep],
+        source: serde_json::Value,
+    ) -> Self {
         let out = apply_curation(raw, steps);
-        let extra = Extra { source, reports: out.reports, derived: out.derived_columns, levels: HashMap::new(), path: path.into() };
+        let extra = Extra {
+            source,
+            reports: out.reports,
+            derived: out.derived_columns,
+            levels: HashMap::new(),
+            path: path.into(),
+        };
         Self::new(id, name, out.table, extra)
     }
 
@@ -164,7 +177,13 @@ impl Open {
 
     /// `len` rows of `view` from `start`, of `columns` (all when empty), with [`ROW`]: (rows in the
     /// view, Arrow IPC bytes).
-    pub(crate) fn rows(&mut self, columns: &[String], start: u64, len: u64, view: &RowView) -> Result<(u64, Vec<u8>), String> {
+    pub(crate) fn rows(
+        &mut self,
+        columns: &[String],
+        start: u64,
+        len: u64,
+        view: &RowView,
+    ) -> Result<(u64, Vec<u8>), String> {
         let order = self.order(view)?;
         let total = order.as_ref().map_or(self.table.height(), |o| o.len());
         let start = (start as usize).min(total);

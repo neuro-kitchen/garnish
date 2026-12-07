@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use garnish_core::Table;
-use garnish_core::kitchen_table::mapped::{self, Cache, Progress, SourceState};
+use garnish_core::kitchen_dataframe::mapped::{self, Cache, Progress, SourceState};
 
 use crate::json::spool_json;
 use crate::tables::with_columns;
@@ -22,7 +22,10 @@ pub fn variables(workspace: &Path) -> Cache {
 
 /// A file this large (bytes) is mapped, not read: `$GARNISH_MAP_ABOVE_MB` (512) megabytes.
 fn map_above() -> u64 {
-    std::env::var("GARNISH_MAP_ABOVE_MB").ok().and_then(|v| v.parse::<f64>().ok()).map_or(512_000_000, |mb| (mb * 1e6) as u64)
+    std::env::var("GARNISH_MAP_ABOVE_MB")
+        .ok()
+        .and_then(|v| v.parse::<f64>().ok())
+        .map_or(512_000_000, |mb| (mb * 1e6) as u64)
 }
 
 /// Reads the table at `path`; a large one is mapped from column files in `cache` ([`mapped`]): a
@@ -40,7 +43,10 @@ fn map_table(path: &Path, cache: &Cache, progress: &Progress) -> IoResult<Table>
         TableFormat::Zarr => mapped::open_with(path, cache, progress, |c| spool_zarr(path, c)),
         _ => mapped::open_now(path, cache, progress),
     };
-    with_columns(table.map_err(|e| IoError::Invalid { path: path.display().to_string(), message: e.to_string() })?, path)
+    with_columns(
+        table.map_err(|e| IoError::Invalid { path: path.display().to_string(), message: e.to_string() })?,
+        path,
+    )
 }
 
 #[cfg(test)]

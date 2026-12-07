@@ -7,10 +7,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use garnish_core::Table;
-use garnish_core::kitchen_table::arrow::array::{ArrayRef, Float64Array, LargeStringArray};
-use garnish_core::kitchen_table::arrow::datatypes::{DataType, Field};
-use garnish_core::kitchen_table::mapped::Columns;
-use garnish_core::kitchen_table::{TableError, TableResult};
+use garnish_core::kitchen_dataframe::arrow::array::{ArrayRef, Float64Array, LargeStringArray};
+use garnish_core::kitchen_dataframe::arrow::datatypes::{DataType, Field};
+use garnish_core::kitchen_dataframe::mapped::Columns;
+use garnish_core::kitchen_dataframe::{TableError, TableResult};
 use serde::de::{DeserializeSeed, Deserializer as _, Error as _, SeqAccess, Visitor};
 use serde_json::{Map, Value};
 
@@ -145,7 +145,11 @@ pub(crate) fn spool_json(path: &Path, ndjson: bool, out: &mut Columns) -> TableR
     out.need(schema.rows as u64 * 8 * (schema.names.len() as u64 + 2) + 2 * text)?;
     let mut writers = Vec::with_capacity(schema.names.len());
     for (name, numeric) in schema.names.iter().zip(&schema.numeric) {
-        writers.push(out.add(&Field::new(name, if *numeric { DataType::Float64 } else { DataType::LargeUtf8 }, true))?);
+        writers.push(out.add(&Field::new(
+            name,
+            if *numeric { DataType::Float64 } else { DataType::LargeUtf8 },
+            true,
+        ))?);
     }
     let mut values: Vec<Values> = schema.numeric.iter().map(|n| Values::of(*n)).collect();
     let mut waiting = 0;

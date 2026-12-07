@@ -13,8 +13,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
+use garnish_core::kitchen_dataframe::mapped::{self, Cache, SourceState};
 use garnish_core::{CurationStep, Table};
-use garnish_core::kitchen_table::mapped::{self, Cache, SourceState};
 use kitchen_scripts::{ColumnFile, Sent, Variable, Variables};
 use serde::Serialize;
 
@@ -84,10 +84,17 @@ impl Entry {
         self.table
             .get_or_init(|| {
                 let raw = match self.opened.strip_prefix(garnish_service::EXAMPLE) {
-                    Some(name) => garnish_service::examples::example(name).ok_or_else(|| format!("no example {name}"))?,
-                    None => garnish_io::open_table(Path::new(&self.opened), cache, &Default::default()).map_err(|e| e.to_string())?,
+                    Some(name) => {
+                        garnish_service::examples::example(name).ok_or_else(|| format!("no example {name}"))?
+                    }
+                    None => garnish_io::open_table(Path::new(&self.opened), cache, &Default::default())
+                        .map_err(|e| e.to_string())?,
                 };
-                Ok(if self.steps.iter().any(|s| s.enabled) { garnish_core::apply_curation(&raw, &self.steps).table } else { raw })
+                Ok(if self.steps.iter().any(|s| s.enabled) {
+                    garnish_core::apply_curation(&raw, &self.steps).table
+                } else {
+                    raw
+                })
             })
             .as_ref()
             .map_err(|e| e.clone())
@@ -104,8 +111,14 @@ impl Variables for ConsoleTables {
     }
 
     fn column(&self, variable: &str, column: &str) -> Result<ColumnFile, String> {
-        let t = self.tables.iter().find(|t| t.variable.name == variable).ok_or_else(|| format!("no table {variable}"))?;
-        let at = t.variable.columns.iter().position(|c| c.0 == column).ok_or_else(|| format!("{variable} has no column {column}"))?;
+        let t =
+            self.tables.iter().find(|t| t.variable.name == variable).ok_or_else(|| format!("no table {variable}"))?;
+        let at = t
+            .variable
+            .columns
+            .iter()
+            .position(|c| c.0 == column)
+            .ok_or_else(|| format!("{variable} has no column {column}"))?;
         if let Some(f) = t.shared(at) {
             return Ok(ColumnFile { file: f.file, values: f.values, offsets: f.offsets });
         }
@@ -125,7 +138,13 @@ impl Variables for ConsoleTables {
         if new {
             self.cache.touch(&t.folder);
             // The open tables' stay
-            self.cache.prune(&self.tables.iter().flat_map(|t| std::iter::once(t.folder.clone()).chain(t.mapped.clone())).collect::<Vec<_>>());
+            self.cache.prune(
+                &self
+                    .tables
+                    .iter()
+                    .flat_map(|t| std::iter::once(t.folder.clone()).chain(t.mapped.clone()))
+                    .collect::<Vec<_>>(),
+            );
             self.save();
         }
         Ok(ColumnFile { file: f.file, values: f.values, offsets: f.offsets })
@@ -170,7 +189,11 @@ impl ConsoleTables {
         }
         // Whole or not at all. Nothing depends on it: a failed write is tried again with the next change
         let part = dir.join(format!("workspace.json.part-{}", std::process::id()));
-        if std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&part, text)).and_then(|_| std::fs::rename(&part, &path)).is_err() {
+        if std::fs::create_dir_all(&dir)
+            .and_then(|_| std::fs::write(&part, text))
+            .and_then(|_| std::fs::rename(&part, &path))
+            .is_err()
+        {
             let _ = std::fs::remove_file(&part);
         }
     }
@@ -187,7 +210,8 @@ impl AppViewModel {
         // Tables of no file are this run of the app's own: ids start again with the next
         static RUN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
         let run = RUN.get_or_init(|| {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+            let now =
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
             format!("{}-{now}", std::process::id())
         });
         let enabled: Vec<CurationStep> = self.curation_steps.iter().filter(|s| s.enabled).cloned().collect();
@@ -206,7 +230,11 @@ impl AppViewModel {
         for (base, t, steps, step_list) in all {
             let state: Option<SourceState> = serde_json::from_value(t.source.clone()).ok();
             let taken = |n: &str| tables.iter().any(|t| t.variable.name == n);
-            let name = if taken(&base) { (2..).map(|i| format!("{base}_{i}")).find(|n| !taken(n)).unwrap_or(base) } else { base };
+            let name = if taken(&base) {
+                (2..).map(|i| format!("{base}_{i}")).find(|n| !taken(n)).unwrap_or(base)
+            } else {
+                base
+            };
             let folder = match (&t.path, state) {
                 (Some(path), Some(state)) => {
                     let mut folder = cache.folder_of(path, state).into_os_string();
@@ -223,7 +251,17 @@ impl AppViewModel {
             let version = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
             let variable = Variable { name, title: t.name.clone(), rows: t.rows(), version, columns };
             let opened = t.opened.clone();
-            tables.push(Entry { variable, id: t.id, opened, steps: step_list, table: OnceLock::new(), folder, mapped, source: t.path.clone(), state });
+            tables.push(Entry {
+                variable,
+                id: t.id,
+                opened,
+                steps: step_list,
+                table: OnceLock::new(),
+                folder,
+                mapped,
+                source: t.path.clone(),
+                state,
+            });
         }
         ConsoleTables { workspace: self.workspace.clone(), cache, tables }
     }
@@ -248,12 +286,18 @@ impl AppViewModel {
     pub fn restore_variables(&mut self) {
         for d in std::fs::read_dir(garnish_io::variables_dir(&self.workspace)).into_iter().flatten().flatten() {
             let name = d.file_name().to_string_lossy().into_owned();
-            let old = d.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e.as_secs() > 86_400);
+            let old = d
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|e| e.as_secs() > 86_400);
             if old && (name.starts_with("run-") || name.contains(".part-")) {
                 let _ = std::fs::remove_dir_all(d.path());
             }
         }
-        let mut files: Vec<PathBuf> = std::fs::read_dir(self.made_dir()).into_iter().flatten().flatten().map(|e| e.path()).collect();
+        let mut files: Vec<PathBuf> =
+            std::fs::read_dir(self.made_dir()).into_iter().flatten().flatten().map(|e| e.path()).collect();
         files.sort();
         for path in files {
             if garnish_io::TableFormat::of(&path).is_ok()
@@ -279,7 +323,8 @@ impl AppViewModel {
             let ext = s.file.extension().unwrap_or_default().to_string_lossy().into_owned();
             let path = dir.join(format!("{name}.{ext}"));
             // Renamed into place: a table mapped from the one before keeps its data
-            let kept = std::fs::create_dir_all(&dir).and_then(|_| std::fs::rename(&s.file, &path)).map_err(|e| e.to_string());
+            let kept =
+                std::fs::create_dir_all(&dir).and_then(|_| std::fs::rename(&s.file, &path)).map_err(|e| e.to_string());
             match kept.and_then(|_| self.add_made(&path)) {
                 Ok(()) => {
                     for other in ["csv", "arrow"].iter().filter(|o| **o != ext) {

@@ -15,11 +15,11 @@ use gpui::base::dock::{DockArea, Panel as BasePanel, PanelEvent};
 use gpui::component::button::Button;
 use gpui::component::dock::Panel;
 use gpui::{
-    AnyElement, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
-    MouseButton, ParentElement as _, Render, Styled as _, Subscription, WeakEntity, Window, div, px,
+    AnyElement, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement as _,
+    IntoElement, MouseButton, ParentElement as _, Render, Styled as _, Subscription, WeakEntity, Window, div, px,
 };
 use kitchen_shell::container::{self, AddViewDialog, Arrangement, DialogEvent, ViewOption};
-use kitchen_ui::table::TableView;
+use kitchen_table::TableView;
 use kitchen_ui::theme::{self, color};
 
 use crate::{SharedVm, plot_canvas};
@@ -92,10 +92,27 @@ pub struct StudioDock {
 
 impl StudioDock {
     /// A dock of the session's plots (and `table`, when given).
-    pub fn new(id: &'static str, wb: SharedVm, scope: Scope, table: Option<Entity<TableView>>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        id: &'static str,
+        wb: SharedVm,
+        scope: Scope,
+        table: Option<Entity<TableView>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let dock = container::new_dock(id, window, cx);
         let sub = cx.observe_in(&wb, window, |this, _, window, cx| this.sync(window, cx));
-        let mut me = Self { wb, scope, dock, table_shown: table.is_some(), table, panels: HashMap::new(), order: Vec::new(), dialog: None, _sub: sub };
+        let mut me = Self {
+            wb,
+            scope,
+            dock,
+            table_shown: table.is_some(),
+            table,
+            panels: HashMap::new(),
+            order: Vec::new(),
+            dialog: None,
+            _sub: sub,
+        };
         me.sync(window, cx);
         me
     }
@@ -134,7 +151,11 @@ impl StudioDock {
             }
             let me = cx.entity().downgrade();
             let panel = cx.new(|cx| StudioPanel::new(me, slot, cx));
-            let beside = self.order.last().and_then(|s| self.panels.get(s)).map(|p| (p.entity_id(), if self.order.len() == 1 { Placement::Right } else { Placement::Bottom }));
+            let beside = self
+                .order
+                .last()
+                .and_then(|s| self.panels.get(s))
+                .map(|p| (p.entity_id(), if self.order.len() == 1 { Placement::Right } else { Placement::Bottom }));
             container::add_beside(&self.dock, panel.clone(), beside, window, cx);
             self.panels.insert(slot, panel);
             self.order.push(slot);
@@ -240,9 +261,28 @@ impl StudioDock {
                 let vm = &self.wb.read(cx).vm;
                 let selected = vm.selected_view().map(|v| v.id) == Some(id);
                 let plot: AnyElement = match vm.view_output(id) {
-                    Some(o) if o.scene.is_some() => plot_canvas::scene_canvas(o.scene.as_ref().expect("scene")).into_any_element(),
-                    Some(o) => div().size_full().flex().items_center().justify_center().px(px(theme::LG)).text_sm().text_color(color::text_muted()).child(o.error.clone().unwrap_or_else(|| "Nothing to draw yet".into())).into_any_element(),
-                    None => div().size_full().flex().items_center().justify_center().text_sm().text_color(color::text_muted()).child("Drawing…").into_any_element(),
+                    Some(o) if o.scene.is_some() => {
+                        plot_canvas::scene_canvas(o.scene.as_ref().expect("scene")).into_any_element()
+                    }
+                    Some(o) => div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .px(px(theme::LG))
+                        .text_sm()
+                        .text_color(color::text_muted())
+                        .child(o.error.clone().unwrap_or_else(|| "Nothing to draw yet".into()))
+                        .into_any_element(),
+                    None => div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_sm()
+                        .text_color(color::text_muted())
+                        .child("Drawing…")
+                        .into_any_element(),
                 };
                 let analysis = vm.session.views.iter().find(|v| v.id == id).and_then(|v| v.analysis);
                 let result = match analysis {
@@ -252,7 +292,9 @@ impl StudioDock {
                 let footer = match result {
                     Some(Ok(e)) => Some((e.headline.clone(), color::text())),
                     Some(Err(e)) => Some((format!("Failed: {e}"), color::danger())),
-                    None if analysis.is_some() => Some(("Not run yet — press Run on the left".to_string(), color::text_muted())),
+                    None if analysis.is_some() => {
+                        Some(("Not run yet — press Run on the left".to_string(), color::text_muted()))
+                    }
                     None => None,
                 };
                 let wb = self.wb.clone();
@@ -294,7 +336,12 @@ impl StudioDock {
 
 impl Render for StudioDock {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().relative().size_full().min_h_0().child(self.dock.clone()).children(self.dialog.as_ref().map(|(d, _)| d.clone()))
+        div()
+            .relative()
+            .size_full()
+            .min_h_0()
+            .child(self.dock.clone())
+            .children(self.dialog.as_ref().map(|(d, _)| d.clone()))
     }
 }
 
@@ -373,12 +420,17 @@ impl Panel for StudioPanel {
             }
         };
         Some(match self.view_id() {
-            None => container::tab_buttons("studio-table", &[ViewOption::new("Table", IconName::Table, "The rows, with each column's summary")], Some(0), |_, _, _| {}, add),
+            None => container::tab_buttons(
+                "studio-table",
+                &[ViewOption::new("Table", IconName::Table, "The rows, with each column's summary")],
+                Some(0),
+                |_, _, _| {},
+                add,
+            ),
             Some(id) => {
                 let wb = owner.upgrade().map(|o| o.read(cx).wb.clone());
-                let current_kind = wb
-                    .as_ref()
-                    .and_then(|wb| wb.read(cx).vm.session.views.iter().find(|v| v.id == id).map(|v| v.kind));
+                let current_kind =
+                    wb.as_ref().and_then(|wb| wb.read(cx).vm.session.views.iter().find(|v| v.id == id).map(|v| v.kind));
                 // Keep the compact tab toolbar focused on the current plot's family (5-7 glyphs);
                 // all 36 R Graph Gallery plots are available in the right Plot Settings panel & Add dialog.
                 let kinds: Vec<PlotKind> = match current_kind {
@@ -386,7 +438,8 @@ impl Panel for StudioPanel {
                     None => wb.as_ref().map(|wb| wb.read(cx).vm.allowed_plots(id)).unwrap_or_default(),
                 };
                 let current = current_kind.and_then(|k| kinds.iter().position(|x| *x == k));
-                let options: Vec<ViewOption> = kinds.iter().map(|k| ViewOption::new(k.label(), kind_icon(*k), k.hint())).collect();
+                let options: Vec<ViewOption> =
+                    kinds.iter().map(|k| ViewOption::new(k.label(), kind_icon(*k), k.hint())).collect();
                 container::tab_buttons(
                     &format!("studio-view-{id}"),
                     &options,
@@ -414,7 +467,17 @@ impl Panel for StudioPanel {
     fn title(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = match (self.slot, self.owner.upgrade()) {
             (Slot::Table, _) => "Table".to_string(),
-            (Slot::View(id), Some(o)) => o.read(cx).wb.read(cx).vm.session.views.iter().find(|v| v.id == id).map(|v| v.title()).unwrap_or_default(),
+            (Slot::View(id), Some(o)) => o
+                .read(cx)
+                .wb
+                .read(cx)
+                .vm
+                .session
+                .views
+                .iter()
+                .find(|v| v.id == id)
+                .map(|v| v.title())
+                .unwrap_or_default(),
             _ => String::new(),
         };
         div().max_w(px(260.)).truncate().child(text)

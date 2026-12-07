@@ -70,7 +70,9 @@ pub fn read_table(path: &Path) -> IoResult<Table> {
         TableFormat::Zarr => read_zarr_table(path)?,
         TableFormat::Json => read_json_table(path, false)?,
         TableFormat::Ndjson => read_json_table(path, true)?,
-        TableFormat::Parquet => garnish_core::kitchen_table::parquet::read_parquet_file(path).map_err(|e| invalid(path, e))?,
+        TableFormat::Parquet => {
+            garnish_core::kitchen_dataframe::parquet::read_parquet_file(path).map_err(|e| invalid(path, e))?
+        }
         TableFormat::Ipc | TableFormat::Csv | TableFormat::Tsv => {
             let open_file =
                 || File::open(path).map_err(|source| IoError::File { path: path.display().to_string(), source });
@@ -117,8 +119,9 @@ pub fn write_table(table: &Table, path: &Path) -> IoResult<()> {
         TableFormat::Json => write_json_table(table, path, false)?,
         TableFormat::Ndjson => write_json_table(table, path, true)?,
         TableFormat::Parquet => {
-            let compression = garnish_core::kitchen_table::Compression::default();
-            garnish_core::kitchen_table::parquet::write_parquet_file(table, path, compression).map_err(|e| invalid(path, e))?;
+            let compression = garnish_core::kitchen_dataframe::Compression::default();
+            garnish_core::kitchen_dataframe::parquet::write_parquet_file(table, path, compression)
+                .map_err(|e| invalid(path, e))?;
         }
         TableFormat::Ipc | TableFormat::Csv | TableFormat::Tsv => {
             let file_error = |source| IoError::File { path: path.display().to_string(), source };
@@ -130,7 +133,10 @@ pub fn write_table(table: &Table, path: &Path) -> IoResult<()> {
                 }
                 TableFormat::Csv | TableFormat::Tsv => {
                     let separator = if format == TableFormat::Tsv { b'\t' } else { b',' };
-                    CsvWriter::new(&mut file).with_separator(separator).finish(&mut frame).map_err(|e| invalid(path, e))?;
+                    CsvWriter::new(&mut file)
+                        .with_separator(separator)
+                        .finish(&mut frame)
+                        .map_err(|e| invalid(path, e))?;
                 }
                 _ => unreachable!(),
             }

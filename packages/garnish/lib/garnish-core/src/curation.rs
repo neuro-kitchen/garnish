@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub use kitchen_table::{ArithOp, FilterCmp, Step as CurationOpKind};
+pub use kitchen_dataframe::{ArithOp, FilterCmp, Step as CurationOpKind};
 
 use crate::Table;
 
@@ -32,10 +32,14 @@ impl CurationStep {
     pub fn summary(&self) -> String {
         match &self.kind {
             CurationOpKind::DropNulls { column } => column.as_deref().unwrap_or("all columns").to_string(),
-            CurationOpKind::FillNullMedian { column } => format!("{} → median", column.as_deref().unwrap_or("numeric cols")),
+            CurationOpKind::FillNullMedian { column } => {
+                format!("{} → median", column.as_deref().unwrap_or("numeric cols"))
+            }
             CurationOpKind::Filter { column, cmp, value } => format!("{column} {} {value}", cmp.symbol()),
             CurationOpKind::Sort { column, descending } => format!("{column} {}", if *descending { "↓" } else { "↑" }),
-            CurationOpKind::Mutate { name, left, arith, right } => format!("{name} = {left} {} {right}", arith.symbol()),
+            CurationOpKind::Mutate { name, left, arith, right } => {
+                format!("{name} = {left} {} {right}", arith.symbol())
+            }
             CurationOpKind::ZScore { column, alias } => format!("{alias} = z({column})"),
             CurationOpKind::GroupBy { keys, .. } => format!("by {}", keys.join(", ")),
         }

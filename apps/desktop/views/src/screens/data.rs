@@ -3,14 +3,13 @@
 use gpui::component::button::{Button, ButtonVariants as _};
 use gpui::component::{Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui::{
-    AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement as _, Render, SharedString,
-    Styled as _, Window, div, px,
+    AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement as _, Render, SharedString, Styled as _,
+    Window, div, px,
 };
 use std::sync::Arc;
 
 use garnish_viewmodels::kitchen_client::{Caller, Runtime};
-use kitchen_ui::table::{Column, TableData};
-use kitchen_ui::table_pages::{Page, RowSource, RowView};
+use kitchen_table::{Column, Page, RowSource, RowView, TableData, TableEvent, TableView};
 use kitchen_ui::theme::{self, color};
 
 use crate::ui::muted;
@@ -19,7 +18,7 @@ use crate::{SharedVm, WorkbenchEvent};
 /// Data workspace: strictly the interactive Table Inspector.
 pub struct DataScreen {
     vm: SharedVm,
-    table: Entity<kitchen_ui::table::TableView>,
+    table: Entity<TableView>,
     /// The table shown (its [`garnish_viewmodels::LoadedTable::id`]).
     shown: Option<u64>,
 }
@@ -31,10 +30,10 @@ impl DataScreen {
             cx.notify();
         })
         .detach();
-        let table = cx.new(|_| kitchen_ui::table::TableView::new("data-table"));
+        let table = cx.new(|_| TableView::new("data-table"));
         let wb = vm.clone();
-        cx.subscribe(&table, move |_, t, e: &kitchen_ui::table::TableEvent, cx| {
-            if let kitchen_ui::table::TableEvent::RoleClicked(j) = e {
+        cx.subscribe(&table, move |_, t, e: &TableEvent, cx| {
+            if let TableEvent::RoleClicked(j) = e {
                 let name = t.read(cx).data().columns.get(*j).map(|c| c.name.to_string());
                 if let Some(name) = name {
                     wb.update(cx, |w, cx| {
@@ -69,7 +68,12 @@ impl DataScreen {
         }
         self.shown = Some(loaded.id);
         let columns = columns_of(&loaded);
-        let source = Arc::new(HandleRows { runtime, caller, handle: loaded.handle.clone(), names: columns.columns.iter().map(|c| c.name.to_string()).collect() });
+        let source = Arc::new(HandleRows {
+            runtime,
+            caller,
+            handle: loaded.handle.clone(),
+            names: columns.columns.iter().map(|c| c.name.to_string()).collect(),
+        });
         self.table.update(cx, |t, cx| t.set_source(columns, loaded.rows(), source, cx));
     }
 }
@@ -80,7 +84,11 @@ pub(crate) fn columns_of(loaded: &garnish_viewmodels::LoadedTable) -> TableData 
         .columns
         .iter()
         .map(|c| {
-            let column = if c.is_numeric { Column::numbers(c.name.clone(), Vec::new()) } else { Column::text(c.name.clone(), Vec::new()) };
+            let column = if c.is_numeric {
+                Column::numbers(c.name.clone(), Vec::new())
+            } else {
+                Column::text(c.name.clone(), Vec::new())
+            };
             match &c.unit {
                 Some(u) => column.unit(u.clone()),
                 None => column,
@@ -105,7 +113,8 @@ impl RowSource for HandleRows {
         let name = |j: usize| self.names.get(j).cloned().ok_or_else(|| format!("no column {j}"));
         let sort = view.sort.map(|(j, ascending)| name(j).map(|n| (n, !ascending))).transpose()?;
         let only = view.only.clone().map(|(j, v)| name(j).map(|n| (n, v.to_string()))).transpose()?;
-        let page = garnish_viewmodels::table_rows(self.runtime.as_ref(), &self.caller, &self.handle, sort, only, start, len)?;
+        let page =
+            garnish_viewmodels::table_rows(self.runtime.as_ref(), &self.caller, &self.handle, sort, only, start, len)?;
         Ok(Page { start, total: page.total, data: TableData::from_table("", &page.table), rows: page.rows })
     }
 }

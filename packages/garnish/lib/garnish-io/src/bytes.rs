@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use garnish_core::Table;
-use garnish_core::kitchen_table::ColumnData;
+use garnish_core::kitchen_dataframe::ColumnData;
 use serde_json::Value;
 
 /// The table in `bytes`, read as the format `name`'s extension says.
@@ -15,7 +15,9 @@ pub fn from_bytes(name: &str, bytes: &[u8]) -> Result<Table, String> {
     match ext.as_str() {
         "csv" | "txt" => from_delimited(bytes, b','),
         "tsv" | "tab" => from_delimited(bytes, b'\t'),
-        "parquet" | "pq" => garnish_core::kitchen_table::parquet::from_parquet(bytes.to_vec()).map_err(|e| e.to_string()),
+        "parquet" | "pq" => {
+            garnish_core::kitchen_dataframe::parquet::from_parquet(bytes.to_vec()).map_err(|e| e.to_string())
+        }
         "arrow" | "ipc" | "feather" => Table::from_ipc(bytes).map_err(|e| e.to_string()),
         "json" => {
             let rows: Vec<serde_json::Map<String, Value>> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
@@ -23,7 +25,12 @@ pub fn from_bytes(name: &str, bytes: &[u8]) -> Result<Table, String> {
         }
         "ndjson" | "jsonl" => {
             let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
-            let rows = text.lines().filter(|l| !l.trim().is_empty()).map(serde_json::from_str).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+            let rows = text
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .map(serde_json::from_str)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?;
             from_records(rows)
         }
         _ => Err(format!("{name}: a table is .csv, .tsv, .parquet, .arrow/.ipc/.feather, .json or .ndjson")),
@@ -74,7 +81,8 @@ fn from_records(rows: Vec<serde_json::Map<String, Value>>) -> Result<Table, Stri
             }
         }
     }
-    let mut cells: BTreeMap<String, Vec<String>> = names.iter().map(|n| (n.clone(), Vec::with_capacity(rows.len()))).collect();
+    let mut cells: BTreeMap<String, Vec<String>> =
+        names.iter().map(|n| (n.clone(), Vec::with_capacity(rows.len()))).collect();
     for row in &rows {
         for n in &names {
             let v = match row.get(n) {
@@ -85,7 +93,15 @@ fn from_records(rows: Vec<serde_json::Map<String, Value>>) -> Result<Table, Stri
             cells.get_mut(n).expect("a name").push(v);
         }
     }
-    columns(names.into_iter().map(|n| { let c = cells.remove(&n).unwrap_or_default(); (n, c) }).collect())
+    columns(
+        names
+            .into_iter()
+            .map(|n| {
+                let c = cells.remove(&n).unwrap_or_default();
+                (n, c)
+            })
+            .collect(),
+    )
 }
 
 /// Columns of text cells: numbers when every filled cell parses as one.
@@ -93,8 +109,10 @@ fn columns(cells: Vec<(String, Vec<String>)>) -> Result<Table, String> {
     let data: Vec<(String, ColumnData)> = cells
         .into_iter()
         .map(|(name, values)| {
-            let numbers: Option<Vec<Option<f64>>> =
-                values.iter().map(|v| if v.trim().is_empty() { Some(None) } else { v.trim().parse::<f64>().ok().map(Some) }).collect();
+            let numbers: Option<Vec<Option<f64>>> = values
+                .iter()
+                .map(|v| if v.trim().is_empty() { Some(None) } else { v.trim().parse::<f64>().ok().map(Some) })
+                .collect();
             let column = match numbers {
                 Some(n) if values.iter().any(|v| !v.trim().is_empty()) => ColumnData::OptF64(n),
                 _ => ColumnData::Text(values),
@@ -118,7 +136,7 @@ mod tests {
         assert_eq!(t.labels("name").unwrap()[0], "a, b");
         let j = from_bytes("a.ndjson", b"{\"x\":1,\"g\":\"a\"}\n{\"x\":2}\n").unwrap();
         assert_eq!((j.height(), j.is_numeric("x")), (2, true));
-        let p = garnish_core::kitchen_table::parquet::to_parquet(&t, Default::default()).unwrap();
+        let p = garnish_core::kitchen_dataframe::parquet::to_parquet(&t, Default::default()).unwrap();
         assert_eq!(from_bytes("a.parquet", &p).unwrap().height(), 3);
         assert!(from_bytes("a.xlsx", b"").is_err());
     }
