@@ -23,7 +23,7 @@ mod statistics;
 #[cfg(test)]
 mod tests;
 
-pub use open::OpenJob;
+pub use open::{OpenJob, ShownRows, keep_code_answer};
 pub(crate) use open::{TableRef, table_format};
 pub use pipeline::{PipelineJob, PipelineOutcome};
 pub use results::KeptResult;

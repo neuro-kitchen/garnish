@@ -10,9 +10,9 @@ pub mod pipeline;
 pub mod settings;
 pub mod statistics;
 pub mod tables_pane;
-pub mod welcome;
+pub mod home;
 
 pub use analyses::AnalysesScreen;
 pub use data::DataScreen;
 pub use tables_pane::TablesSidePane;
-pub use welcome::WelcomeOverlay;
+pub use home::HomeScreen;

@@ -3,6 +3,8 @@
 //! Split into focused submodules:
 //! - `ops_panel`: ops pipeline list, inline parameter editors, and Add-Op catalog menu.
 
+#[cfg(not(target_family = "wasm"))]
+mod code;
 mod controls;
 mod ops_panel;
 
@@ -38,6 +40,9 @@ pub struct ExploreWorkspace {
     table_view: Entity<TableView>,
     dock: Entity<crate::app::studio_dock::StudioDock>,
     console: Entity<kitchen_editor::ConsoleView>,
+    /// Python, Rust or SQL steps on the table shown (kitchen-editor's; a computer only).
+    #[cfg(not(target_family = "wasm"))]
+    table_code: Entity<kitchen_editor::table_code::TableCode>,
     plot_settings: Entity<crate::ui::plot::settings::PlotSettingsPanel>,
     last_selected_view_id: usize,
     shown_key: Option<(u64, bool)>,
@@ -93,8 +98,12 @@ impl ExploreWorkspace {
             cx.notify();
         })
         .detach();
+        #[cfg(not(target_family = "wasm"))]
+        let table_code = code::table_code(&wb, window, cx);
         let mut me = Self {
             wb,
+            #[cfg(not(target_family = "wasm"))]
+            table_code,
             table_view,
             dock,
             console,
@@ -151,7 +160,7 @@ impl Render for ExploreWorkspace {
         let vm_ref = &self.wb.read(cx).vm;
         let Some(displayed) = self.displayed_table(vm_ref).cloned() else {
             let wb_open = self.wb.clone();
-            let wb_welcome = self.wb.clone();
+            let wb_home = self.wb.clone();
             return div()
                 .size_full()
                 .p(px(theme::PANE_GAP))
@@ -195,9 +204,9 @@ impl Render for ExploreWorkspace {
                                         .child(Icon::new(standard::OPEN).xsmall())
                                         .child("Open a table…"),
                                 )
-                                .child(Button::new("exp-open-welcome").outline().small().label("Examples").on_click(
+                                .child(Button::new("exp-open-home").outline().small().label("Samples").on_click(
                                     move |_, _, cx| {
-                                        wb_welcome.update(cx, |_, cx| cx.emit(WorkbenchEvent::ShowWelcome));
+                                        wb_home.update(cx, |_, cx| cx.emit(WorkbenchEvent::ShowHome));
                                     },
                                 )),
                         ),
@@ -463,7 +472,19 @@ impl Render for ExploreWorkspace {
                     .child(self.plot_settings.clone())
                     .into_any_element(),
                 ExploreRightTab::Code => {
-                    div().flex_1().min_h_0().w_full().child(self.console.clone()).into_any_element()
+                    let code = v_flex().flex_1().min_h_0().w_full();
+                    // Steps on the table above, the Console (garnish's tables by name) below
+                    #[cfg(not(target_family = "wasm"))]
+                    let code = code.child(div().flex_1().min_h_0().child(self.table_code.clone()));
+                    code.child(
+                        div()
+                            .flex_none()
+                            .h(px(240.0))
+                            .border_t_1()
+                            .border_color(color::border())
+                            .child(self.console.clone()),
+                    )
+                    .into_any_element()
                 }
                 ExploreRightTab::Ops => self.render_ops_panel(&displayed, raw_rows, &steps, &reports, cx),
             };

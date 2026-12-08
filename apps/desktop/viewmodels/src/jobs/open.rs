@@ -147,3 +147,35 @@ impl AppViewModel {
         self.load_example(kind);
     }
 }
+
+/// Reads the table Explore shows, whole (blocking): what code on the table runs on.
+pub type ShownRows = Box<dyn FnOnce() -> Result<garnish_core::Table, String> + Send>;
+
+impl AppViewModel {
+    /// The table Explore shows (after its steps), to read off the UI thread: the rows
+    /// kitchen-editor's table-code view runs a step on. None without a table.
+    pub fn shown_rows(&self) -> Option<ShownRows> {
+        let table = self.table_ref().ok()?;
+        let (runtime, caller) = (self.runtime.clone(), self.caller.clone());
+        let cache = garnish_io::variables(&self.workspace);
+        Some(Box::new(move || {
+            let file = table.file(runtime.as_ref(), &caller)?;
+            garnish_io::open_table(&file, &cache, &Default::default()).map_err(|e| format!("{}: {e}", file.display()))
+        }))
+    }
+
+    /// Where a step's answer is kept so it opens as a table: `.garnish/cache/table-code/`
+    /// (remade by running the step again; the source is never written).
+    pub fn code_answer_path(&self, step: usize) -> PathBuf {
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+        self.layout().cached("table-code").join(format!("step-{step}-{stamp}.parquet"))
+    }
+}
+
+/// Writes a step's answer at `path` (blocking; off the UI thread).
+pub fn keep_code_answer(table: &garnish_core::Table, path: &Path) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    garnish_io::write_table(table, path).map_err(|e| format!("{}: {e}", path.display()))
+}

@@ -24,3 +24,7 @@ garnish-app-api.workspace = true
 serde_json.workspace = true
 # Instant on a page too
 web-time.workspace = true
+
+# SQL steps in the table-code view (DataFusion): on a computer only (the page stays small)
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+kitchen-editor = { workspace = true, features = ["sql"] }

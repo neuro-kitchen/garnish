@@ -5,7 +5,7 @@ use gpui::{App, AppContext as _, Entity};
 
 /// The window's state: the view-model every screen draws, as one GPUI entity. A change is an
 /// update of it (`cx.notify()`): every screen observes it and redraws, and the frame hears its
-/// events (a table opened: the welcome page closes). No screen reaches another.
+/// events (a table opened: the start screen closes). No screen reaches another.
 pub struct Workbench {
     pub vm: AppViewModel,
     /// Work in progress off the UI thread (a table being read, a run).
@@ -15,12 +15,12 @@ pub struct Workbench {
 /// What the frame does on the workbench's behalf.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkbenchEvent {
-    /// A table opened (a file, a recent one, an example): the welcome page closes, Data shows it.
+    /// A table opened (a file, a recent one, a sample): the start screen closes, Data shows it.
     TableOpened,
-    /// Show the welcome page again (Help → Welcome, Data's empty state).
-    ShowWelcome,
-    /// Close the welcome page.
-    DismissWelcome,
+    /// Show the start screen again (Help → Welcome, Data's empty state).
+    ShowHome,
+    /// Close the start screen.
+    DismissHome,
     /// Open the frame's file picker.
     OpenPicker,
     /// Show the Explore workspace.

@@ -123,7 +123,7 @@ impl Render for DataScreen {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let vm_ref = &self.vm.read(cx).vm;
         let Some(loaded) = &vm_ref.active_table else {
-            let wb_welcome = self.vm.clone();
+            let wb_home = self.vm.clone();
             let wb_open = self.vm.clone();
             return div()
                 .size_full()
@@ -150,8 +150,8 @@ impl Render for DataScreen {
                                 .child(Button::new("data-open-file").primary().small().label("Open a table…").on_click(
                                     move |_, _, cx| wb_open.update(cx, |_, cx| cx.emit(WorkbenchEvent::OpenPicker)),
                                 ))
-                                .child(Button::new("data-open-welcome").outline().small().label("Examples").on_click(
-                                    move |_, _, cx| wb_welcome.update(cx, |_, cx| cx.emit(WorkbenchEvent::ShowWelcome)),
+                                .child(Button::new("data-open-home").outline().small().label("Samples").on_click(
+                                    move |_, _, cx| wb_home.update(cx, |_, cx| cx.emit(WorkbenchEvent::ShowHome)),
                                 )),
                         ),
                 )

@@ -1,311 +1,94 @@
-//! VS Code-style Welcome overlay (reopened anytime from `Help → Welcome` or `Ctrl+K`).
+//! The start screen: kitchen-shell's [`Home`], as every neuro-kitchen app shows it, filled with
+//! garnish's ways in (a table, a benchmark dataset, a recent file). Shown on launch without a
+//! table and over the workspaces from Help → Welcome and Data's empty state; a table opened
+//! closes it.
 
-use gpui::component::button::{Button, ButtonVariants as _};
-use gpui::component::{Sizable as _, h_flex, v_flex};
-use gpui::{
-    Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px,
-};
-use kitchen_shell::frame::fit;
+use gpui::component::h_flex;
+use gpui::{Context, IntoElement, ParentElement as _, Render, Styled as _, Window, div, px};
+use gpui::assets::IconName;
+use kitchen_shell::home::{Home, HomeAction, HomeEntry, HomeList};
 use kitchen_ui::theme::{self, color};
 
-use crate::ui::{muted, section_label, status_dot};
+use garnish_app_viewmodels::ExampleKind;
+
+use crate::ui::status_dot;
 use crate::{SharedVm, Workbench, WorkbenchEvent};
 
-/// VS Code-style Welcome overlay (shown on launch without taking a tab in the title-bar switcher;
-/// reopened anytime from `Help → Welcome` or `Ctrl+K`).
-pub struct WelcomeOverlay {
+/// The start screen, drawn over the workspaces (the shell's overlay).
+pub struct HomeScreen {
     vm: SharedVm,
 }
 
-impl WelcomeOverlay {
+impl HomeScreen {
     pub fn new(vm: SharedVm, cx: &mut Context<Self>) -> Self {
         cx.observe(&vm, |_, _, cx| cx.notify()).detach();
         Self { vm }
     }
 }
 
-impl Render for WelcomeOverlay {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let f = fit(window);
-        let vm_ref = &self.vm.read(cx).vm;
+/// A reading of this computer: a dot (green when it is as it should be) and its text.
+fn reading(text: String, ok: bool) -> impl IntoElement {
+    h_flex()
+        .gap(px(theme::XS))
+        .items_center()
+        .child(status_dot(if ok { color::success() } else { color::warning() }))
+        .child(div().text_xs().text_color(color::text_muted()).child(text))
+}
 
-        let header = h_flex()
-            .justify_between()
-            .items_start()
-            .child(
-                v_flex()
-                    .gap(px(theme::XS))
-                    .child(
-                        div()
-                            .text_xl()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(color::text())
-                            .child("Welcome to garnish"),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_family(theme::fonts::MONO)
-                            .text_color(color::text_muted())
-                            .child(".csv · .tsv · .parquet · .ipc · .arrow · .feather · .json · .ndjson · .zarr"),
-                    ),
-            )
-            .child(Button::new("welcome-close").ghost().xsmall().label("× Close").on_click({
-                let wb = self.vm.clone();
-                move |_, _, cx| wb.update(cx, |_, cx| cx.emit(WorkbenchEvent::DismissWelcome))
-            }));
-
-        let wb_open = self.vm.clone();
-        let drop_zone = v_flex()
-            .gap(px(theme::SM))
-            .p(px(theme::LG))
-            .bg(color::raised())
-            .border_1()
-            .border_color(color::border())
-            .rounded(px(theme::RADIUS_LG))
-            .child(
-                div()
-                    .text_base()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(color::text())
-                    .child("Open a table"),
-            )
-            .child(muted(
-                "Columns get their roles (measure, group, id) from a .columns.json sidecar if present; otherwise adjust them in Data.",
-            ))
-            .child(
-                h_flex()
-                    .gap(px(theme::SM))
-                    .pt(px(theme::XS))
-                    .child(
-                        Button::new("welcome-open-file")
-                            .primary()
-                            .xsmall()
-                            .label("Open file…")
-                            .on_click(move |_, _, cx| wb_open.update(cx, |_, cx| cx.emit(WorkbenchEvent::OpenPicker))),
-                    ),
-            )
-            .children(vm_ref.error.clone().map(|err| {
-                div()
-                    .px(px(theme::SM))
-                    .py(px(theme::XS))
-                    .bg(color::control())
-                    .border_1()
-                    .border_color(color::danger())
-                    .rounded(px(theme::RADIUS_SM))
-                    .text_xs()
-                    .text_color(color::danger())
-                    .child(err)
-            }));
-
-        let example_cards: Vec<_> = vm_ref
-            .example_previews
-            .iter()
-            .enumerate()
-            .map(|(idx, (kind, scene))| {
-                let kind = *kind;
-                let vm_click = self.vm.clone();
-                v_flex()
-                    .id(SharedString::from(format!("welcome-dataset-{idx}")))
-                    .flex_1()
-                    .min_w(px(170.0))
-                    .gap(px(theme::XS))
-                    .p(px(theme::SM))
-                    .bg(color::raised())
-                    .border_1()
-                    .border_color(color::border())
-                    .hover(|d| d.border_color(color::accent_mark()))
-                    .rounded(px(theme::RADIUS_LG))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |_, _, _window, cx| {
-                        vm_click.update(cx, |w, cx| {
-                            w.vm.load_example(kind);
-                            cx.emit(WorkbenchEvent::TableOpened);
-                            cx.notify();
-                        });
-                    }))
-                    .child(div().h(px(96.0)).w_full().child(crate::ui::plot::canvas::mini_canvas(scene)))
-                    .child(
-                        div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child(kind.title()),
-                    )
-                    .child(div().text_xs().text_color(color::text_muted()).child(kind.subtitle()))
+impl Render for HomeScreen {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let vm = &self.vm.read(cx).vm;
+        let wb = self.vm.clone();
+        let open = {
+            let wb = wb.clone();
+            HomeAction::new("home-open", IconName::FolderOpen, "Open table…", move |_, cx| {
+                wb.update(cx, |_, cx| cx.emit(WorkbenchEvent::OpenPicker))
             })
-            .collect();
+            .tooltip("CSV, TSV, Parquet, Arrow IPC, Feather, JSON, NDJSON or Zarr")
+        };
+        let close = {
+            let wb = wb.clone();
+            HomeAction::new("home-close", IconName::Close, "Close", move |_, cx| {
+                wb.update(cx, |_, cx| cx.emit(WorkbenchEvent::DismissHome))
+            })
+            .tooltip("Back to the workspaces (Help → Welcome brings this back)")
+        };
 
-        let examples_section = v_flex()
-            .gap(px(theme::SM))
-            .child(
-                h_flex().gap(px(theme::SM)).items_center().child(section_label("BENCHMARK DATASETS")).child(
-                    div()
-                        .text_xs()
-                        .text_color(color::text_muted())
-                        .child("Classic scientific datasets bundled locally; click to open in Data."),
-                ),
-            )
-            .child(if f.folded() {
-                v_flex().gap(px(theme::SM)).children(example_cards)
-            } else {
-                h_flex().gap(px(theme::SM)).children(example_cards)
-            });
-
-        let recent_body: Vec<gpui::AnyElement> = if vm_ref.opened_paths.is_empty() {
-            vec![
-                div()
-                    .px(px(theme::MD))
-                    .py(px(theme::SM))
-                    .bg(color::raised())
-                    .border_1()
-                    .border_color(color::border())
-                    .rounded(px(theme::RADIUS))
-                    .text_xs()
-                    .text_color(color::text_muted())
-                    .child("No recent files yet. Click Open file… or choose a benchmark dataset above.")
-                    .into_any_element(),
-            ]
-        } else {
-            vm_ref
-                .opened_paths
-                .iter()
-                .enumerate()
-                .map(|(i, path)| {
-                    let path_clone = path.clone();
-                    let vm_open = self.vm.clone();
-                    let name = path
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_else(|| path.display().to_string());
-                    h_flex()
-                        .id(SharedString::from(format!("recent-path-{i}")))
-                        .justify_between()
-                        .gap(px(theme::SM))
-                        .px(px(theme::MD))
-                        .py(px(theme::SM))
-                        .bg(color::raised())
-                        .border_1()
-                        .border_color(color::border())
-                        .hover(|d| d.border_color(color::accent_mark()))
-                        .rounded(px(theme::RADIUS))
-                        .cursor_pointer()
-                        .on_click(cx.listener(move |_, _, _window, cx| {
-                            Workbench::open(&vm_open, path_clone.clone(), cx);
-                        }))
-                        .child(
-                            v_flex()
-                                .flex_1()
-                                .min_w_0()
-                                .child(
-                                    div()
-                                        .text_sm()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(color::text())
-                                        .truncate()
-                                        .child(name),
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(color::text_muted())
-                                        .truncate()
-                                        .child(path.display().to_string()),
-                                ),
-                        )
-                        .child(div().flex_none().text_xs().text_color(color::text_muted()).child("open"))
-                        .into_any_element()
+        let recent = vm.opened_paths.iter().map(|path| {
+            let (wb, p) = (wb.clone(), path.clone());
+            let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+            let folder = path.parent().map(|d| d.display().to_string()).unwrap_or_default();
+            HomeEntry::new(IconName::File, name, folder, move |_, cx| Workbench::open(&wb, p.clone(), cx))
+        });
+        // The classic datasets bundled with garnish (iris, penguins…): a table to try every test on
+        let samples = ExampleKind::ALL.into_iter().map(|kind| {
+            let wb = wb.clone();
+            HomeEntry::new(IconName::Table, kind.title(), kind.subtitle(), move |_, cx| {
+                wb.update(cx, |w, cx| {
+                    w.vm.load_example(kind);
+                    cx.emit(WorkbenchEvent::TableOpened);
+                    cx.notify();
                 })
-                .collect()
-        };
+            })
+        });
 
-        let main_col = div()
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .bg(color::panel())
-            .rounded(px(theme::RADIUS_LG))
-            .overflow_hidden()
-            .child(
-                v_flex()
-                    .id("welcome-main-col")
-                    .size_full()
-                    .gap(px(theme::LG))
-                    .p(px(theme::LG))
-                    .overflow_y_scroll()
-                    .child(header)
-                    .child(drop_zone)
-                    .child(examples_section)
-                    .child(v_flex().gap(px(theme::XS)).child(section_label("RECENT")).children(recent_body)),
-            );
+        let computer = h_flex()
+            .gap(px(theme::LG))
+            .flex_wrap()
+            .justify_center()
+            .child(reading(format!("Drawing: {}", vm.system.drawing), true))
+            .child(reading(format!("{} threads", vm.system.threads), vm.system.threads > 1))
+            .child(reading(format!("Compute: {}", vm.system.compute), true))
+            .child(reading(format!("{} operations", vm.ops.len()), !vm.ops.is_empty()))
+            .child(reading("Files stay on this computer".into(), true));
 
-        let check_row = |title: String, detail: String, ok: bool| {
-            h_flex()
-                .gap(px(theme::SM))
-                .items_start()
-                .w_full()
-                .child(div().pt(px(5.0)).flex_none().child(status_dot(if ok {
-                    color::success()
-                } else {
-                    color::warning()
-                })))
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child(title))
-                        .child(div().text_xs().text_color(color::text_muted()).child(detail)),
-                )
-        };
-
-        let ws_short = vm_ref
-            .workspace
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| vm_ref.workspace.display().to_string());
-
-        let sys_card = v_flex()
-            .gap(px(theme::SM))
-            .p(px(theme::LG))
-            .bg(color::panel())
-            .rounded(px(theme::RADIUS_LG))
-            .child(section_label("THIS COMPUTER"))
-            .child(check_row(
-                format!("Drawing: {}", vm_ref.system.drawing),
-                "GPU-composited vector canvas and UI".into(),
-                true,
-            ))
-            .child(check_row(
-                format!("Threads: {} available", vm_ref.system.threads),
-                "Parallel table, statistics, and layout".into(),
-                vm_ref.system.threads > 1,
-            ))
-            .child(check_row(
-                format!("Compute: {}", vm_ref.system.compute),
-                "Selected via GARNISH_BACKEND (CUDA, wgpu, or CPU)".into(),
-                true,
-            ))
-            .child(check_row(
-                format!("Operations: {} registered", vm_ref.ops.len()),
-                format!("Workspace: {ws_short}"),
-                !vm_ref.ops.is_empty(),
-            ));
-
-        let privacy_card = v_flex()
-            .gap(px(theme::XS))
-            .p(px(theme::LG))
-            .bg(color::panel())
-            .rounded(px(theme::RADIUS_LG))
-            .child(section_label("YOUR FILES"))
-            .child(muted(
-                "Opened files stay on this computer. Only the parts on screen are read; nothing is uploaded unless you connect to a server.",
-            ));
-
-        let right_col = (!f.drawer())
-            .then(|| v_flex().w(px(300.0)).flex_none().gap(px(theme::PANE_GAP)).child(sys_card).child(privacy_card));
-
-        let layout = if f.folded() {
-            v_flex().size_full().gap(px(theme::PANE_GAP)).p(px(theme::PANE_GAP))
-        } else {
-            h_flex().size_full().gap(px(theme::PANE_GAP)).p(px(theme::PANE_GAP))
-        };
-        div().size_full().bg(color::chrome()).child(layout.child(main_col).children(right_col))
+        Home::new("garnish", "Statistics and figures for scientific results: open a table, test, draw.")
+            .action(open)
+            .action(close)
+            .notice(vm.error.clone())
+            .list(HomeList::new("Recent").empty("Nothing yet.").entries(recent))
+            .list(HomeList::new("Samples").entries(samples))
+            .child(computer)
+            .hint("Ctrl+K searches every action")
     }
 }

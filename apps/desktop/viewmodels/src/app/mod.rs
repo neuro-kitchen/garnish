@@ -152,7 +152,6 @@ pub struct AppViewModel {
     /// The stamp each output was drawn for, and those being drawn.
     pub(crate) view_stamps: std::collections::HashMap<usize, u64>,
     pub(crate) view_pending: std::collections::HashMap<usize, u64>,
-    pub example_previews: Vec<(ExampleKind, Scene)>,
     pub pipeline: Vec<PipelineStep>,
     pub selected_step: Option<usize>,
     pub(crate) next_step_id: usize,
@@ -169,7 +168,6 @@ impl AppViewModel {
         let display_compute = if label_str.is_empty() { compute.label.clone() } else { label_str };
         let mut palettes = session::builtin_palettes();
         palettes.extend(session::load_custom_palettes(&workspace));
-        let example_previews = ExampleKind::ALL.into_iter().map(|kind| (kind, kind.preview_glyph())).collect();
         let mut vm = Self {
             runtime,
             runtime_factory: None,
@@ -221,7 +219,6 @@ impl AppViewModel {
             view_stamps: Default::default(),
             view_pending: Default::default(),
             next_stat_view_id: 1,
-            example_previews,
             pipeline: vec![
                 PipelineStep { id: 1, op: StatOp::Describe, last_headline: None },
                 PipelineStep { id: 2, op: StatOp::OneWayAnova, last_headline: None },

@@ -9,7 +9,7 @@ use kitchen_shell::{CommandSpec, FileKind, MenuItem, MenuSpec, OpenSpec, Registr
 use kitchen_ui::icons::standard;
 use serde_json::json;
 
-use crate::screens::{AnalysesScreen, TablesSidePane, WelcomeOverlay};
+use crate::screens::{AnalysesScreen, TablesSidePane, HomeScreen};
 use crate::app::workbench::{export_figure, open_session, save_session, save_table};
 use crate::screens::{explore, figures, palette, pipeline, settings, statistics};
 use crate::{SharedVm, Workbench, WorkbenchEvent};
@@ -30,6 +30,7 @@ pub fn file_kinds() -> Vec<FileKind> {
 }
 
 /// The user's Python tools choices: `<config>/garnish/python-tools.json`.
+#[cfg(not(target_family = "wasm"))]
 fn python_tools_path() -> Option<std::path::PathBuf> {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(std::path::PathBuf::from)
@@ -43,17 +44,20 @@ fn cmd(id: &'static str, title: &'static str, action: impl Fn(&mut Window, &mut 
 }
 
 /// Opens the full `kitchen-shell` frame window for garnish with `Explore`, `Statistics`, `Figures`,
-/// `Analyses`, `Pipeline`, and `kitchen_editor::CodeWorkspace`, plus Welcome as a dismissible
+/// `Analyses`, `Pipeline`, and `kitchen_editor::CodeWorkspace`, plus the start screen (kitchen-shell's Home) as a dismissible
 /// `Shell` overlay.
 pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (AnyWindowHandle, Entity<Shell>) {
-    let show_welcome_on_start = vm.active_table.is_none();
+    let show_home_on_start = vm.active_table.is_none();
+    // The project's Python environment (its venv, else the one for every project) for Code, the
+    // Console and the table-code view
+    kitchen_shell::python_env::set_project(Some(vm.workspace.clone()));
     let wb: SharedVm = cx.new(|_| Workbench { vm, busy: false });
     Workbench::watch_raw(&wb, cx);
     Workbench::watch_calls(&wb, cx);
     let mut registry_out = None;
 
     let (window, shell) = gpui_kit::open_window(options, cx, |window, cx| {
-        let welcome_view = cx.new(|cx| WelcomeOverlay::new(wb.clone(), cx));
+        let home_view = cx.new(|cx| HomeScreen::new(wb.clone(), cx));
         let palette_modal = cx.new(|cx| palette::PaletteCreatorModal::new(wb.clone(), window, cx));
         let side_drawer = cx.new(|cx| TablesSidePane::new(wb.clone(), cx));
         let stats_view = cx.new(|cx| statistics::StatisticsWorkspace::new(wb.clone(), window, cx));
@@ -114,7 +118,7 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
         };
 
         let registry = Registry::new(vec![
-            event(commands::WELCOME, "Welcome page", WorkbenchEvent::ShowWelcome),
+            event(commands::WELCOME, "Start screen", WorkbenchEvent::ShowHome),
             change(commands::RECENT_CLEAR, "Clear recent", |vm| vm.opened_paths.clear()),
             change(commands::FILE_CLOSE, "Close table", |vm| vm.close_table()),
             {
@@ -246,10 +250,12 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
             MenuItem::Label(format!("garnish {}", env!("CARGO_PKG_VERSION")).into()),
         ];
         spec.settings.push(settings::compute_section(wb.clone()));
-        // uv, ruff and ty for the Code workspace and Explore's cell (kitchen's section; loading
-        // it sets the choices for the process)
+        // ty, ruff, rust-analyzer for the Code workspace and Explore's cell: found, their health,
+        // Install (kitchen's Programs › Language servers page; loading it sets the Python tools'
+        // choices for the process). A browser runs no programs.
+        #[cfg(not(target_family = "wasm"))]
         if let Some(file) = python_tools_path() {
-            spec.settings.push(kitchen_editor::python_tools::settings_section(file));
+            spec.programs.push(kitchen_editor::language_servers_page::page(file));
         }
         spec.meters = true;
 
@@ -274,19 +280,19 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
         registry_out = Some(registry);
         let shell_entity = cx.new(|cx| Shell::new(spec, window, cx));
 
-        let (shell_w, welcome_w, pal_w) = (shell_entity.downgrade(), welcome_view.clone(), palette_modal.clone());
+        let (shell_w, home_w, pal_w) = (shell_entity.downgrade(), home_view.clone(), palette_modal.clone());
         window
             .subscribe(&wb, cx, move |_, e: &WorkbenchEvent, window, cx| {
                 let e = *e;
-                let welcome = welcome_w.clone();
+                let home = home_w.clone();
                 let pal = pal_w.clone();
                 let _ = shell_w.update(cx, |s, cx| match e {
                     WorkbenchEvent::TableOpened => {
                         s.set_overlay(None, window, cx);
                         s.set_workspace("explore", cx);
                     }
-                    WorkbenchEvent::DismissWelcome => s.set_overlay(None, window, cx),
-                    WorkbenchEvent::ShowWelcome => s.set_overlay(Some(welcome.into()), window, cx),
+                    WorkbenchEvent::DismissHome => s.set_overlay(None, window, cx),
+                    WorkbenchEvent::ShowHome => s.set_overlay(Some(home.into()), window, cx),
                     WorkbenchEvent::OpenPicker => s.open_picker(window, cx),
                     WorkbenchEvent::ShowData => {
                         s.set_overlay(None, window, cx);
@@ -316,8 +322,8 @@ pub fn open_shell(vm: AppViewModel, options: WindowOptions, cx: &mut App) -> (An
             })
             .detach();
 
-        if show_welcome_on_start {
-            shell_entity.update(cx, |s, cx| s.set_overlay(Some(welcome_view.into()), window, cx));
+        if show_home_on_start {
+            shell_entity.update(cx, |s, cx| s.set_overlay(Some(home_view.into()), window, cx));
         }
         shell_entity
     })
