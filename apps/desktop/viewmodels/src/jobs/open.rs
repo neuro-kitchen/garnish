@@ -149,8 +149,11 @@ impl AppViewModel {
 }
 
 /// Reads the table Explore shows, whole (blocking): what code on the table runs on.
+#[cfg(not(target_family = "wasm"))]
 pub type ShownRows = Box<dyn FnOnce() -> Result<garnish_core::Table, String> + Send>;
 
+// On a computer only: the table-code view runs programs (garnish-io is native here)
+#[cfg(not(target_family = "wasm"))]
 impl AppViewModel {
     /// The table Explore shows (after its steps), to read off the UI thread: the rows
     /// kitchen-editor's table-code view runs a step on. None without a table.
@@ -173,6 +176,7 @@ impl AppViewModel {
 }
 
 /// Writes a step's answer at `path` (blocking; off the UI thread).
+#[cfg(not(target_family = "wasm"))]
 pub fn keep_code_answer(table: &garnish_core::Table, path: &Path) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
