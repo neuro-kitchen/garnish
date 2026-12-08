@@ -10,7 +10,8 @@ use crate::tables::with_columns;
 use crate::zarr::spool_zarr;
 use crate::{IoError, IoResult, TableFormat, read_table};
 
-/// Where `workspace` keeps its column files.
+/// Where `workspace` keeps its column files: kitchen's `ProjectLayout::variables_dir` (a lib
+/// crate reaches no kitchen-services, so the folder is named here too).
 pub fn variables_dir(workspace: &Path) -> PathBuf {
     workspace.join(".garnish").join("variables")
 }

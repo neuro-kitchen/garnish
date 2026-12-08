@@ -58,7 +58,7 @@ pub struct PairArgs {
 
 /// The authority of the server of `data`: who is paired, and the codes.
 fn authority(data: &Path) -> anyhow::Result<Authority> {
-    let dir = data.join(".garnish").join("authority");
+    let dir = kitchen_services::project::ProjectLayout::new(data, "garnish").authority_dir();
     Authority::open_or_create(&dir).map_err(|e| anyhow!("{}: {e}", dir.display()))
 }
 
@@ -159,8 +159,9 @@ pub fn run(args: ServeArgs) -> anyhow::Result<()> {
     let local = garnish_runtime::served(&args.data, target, args.workers).map_err(|e| anyhow!("{e}"))?;
     let runtime: Arc<dyn Runtime> = Arc::new(local);
     let authority = Arc::new(authority(&args.data)?);
-    let state_dir = args.data.join(".garnish");
-    let _ = std::fs::create_dir_all(&state_dir);
+    let layout = kitchen_services::project::ProjectLayout::new(&args.data, "garnish");
+    let state_dir = layout.app_dir();
+    let _ = layout.ensure();
     // Plain HTTP stays on this computer; on a network the fallback has the authority's TLS
     let http = if args.bind.ip().is_loopback() { Http::Plain } else { Http::Authority };
     let options = ServerOptions {

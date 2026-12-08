@@ -31,7 +31,7 @@ impl AppViewModel {
 
     /// Where the Console would keep its files.
     pub fn console_dir(&self) -> PathBuf {
-        self.workspace.join(".garnish").join("console")
+        self.layout().console_dir()
     }
 
     /// Nothing kept on a page.

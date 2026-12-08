@@ -78,6 +78,8 @@ kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", branch = "v
 kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
 kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
 kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
+# The project folder every app uses (`ProjectLayout`: .garnish/, results/, project.json)
+kitchen-services = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
 kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
 # Served (`garnish serve`) and the page's link (kitchen-web)
 kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }

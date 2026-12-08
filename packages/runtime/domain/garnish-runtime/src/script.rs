@@ -60,7 +60,7 @@ impl Scripts {
         self.calls += 1;
         // Memory is for small tables
         let bytes: usize = inputs.values().map(|t| t.height() * t.width() * 8).sum();
-        let root = if bytes > 256_000_000 { self.folder.join(".garnish").join("tmp") } else { scratch_root() };
+        let root = if bytes > 256_000_000 { kitchen_services::project::ProjectLayout::new(&self.folder, "garnish").cache_dir() } else { scratch_root() };
         let dir = CallDir(root.join(format!("garnish-{}-{n}-{}", std::process::id(), self.calls)));
         std::fs::create_dir_all(&dir.0).map_err(|e| format!("{}: {e}", dir.0.display()))?;
 

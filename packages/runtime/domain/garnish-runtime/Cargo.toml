@@ -16,6 +16,8 @@ cuda = ["garnish-pipeline/cuda"]
 hip = ["garnish-pipeline/hip"]
 
 [dependencies]
+# The project folder (`ProjectLayout`): .garnish/ and its parts
+kitchen-services.workspace = true
 garnish-core = { workspace = true, features = ["compute"] }
 garnish-data.workspace = true
 garnish-formats.workspace = true

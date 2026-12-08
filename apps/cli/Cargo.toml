@@ -16,6 +16,8 @@ path = "src/main.rs"
 default = []
 
 [dependencies]
+# The project folder (`ProjectLayout`): .garnish/ and its parts
+kitchen-services.workspace = true
 garnish.workspace = true
 # Figures, with their PDF and PNG export
 lienzo = { workspace = true, features = ["pdf", "png"] }

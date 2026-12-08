@@ -118,9 +118,14 @@ pub fn builtin_palettes() -> Vec<PaletteSpec> {
     ]
 }
 
+/// Where the project's own palettes are: `.garnish/palettes/`.
+fn palettes_dir(workspace: &Path) -> std::path::PathBuf {
+    kitchen_services::project::ProjectLayout::new(workspace, "garnish").app_dir().join("palettes")
+}
+
 /// Saves a custom palette into `.garnish/palettes/<slug>.json`.
 pub fn save_custom_palette(workspace: &Path, palette: &PaletteSpec) -> Result<(), String> {
-    let dir = workspace.join(".garnish").join("palettes");
+    let dir = palettes_dir(workspace);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let slug: String =
         palette.name.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
@@ -131,7 +136,7 @@ pub fn save_custom_palette(workspace: &Path, palette: &PaletteSpec) -> Result<()
 
 /// Loads any user-saved palettes from `.garnish/palettes/*.json`.
 pub fn load_custom_palettes(workspace: &Path) -> Vec<PaletteSpec> {
-    let dir = workspace.join(".garnish").join("palettes");
+    let dir = palettes_dir(workspace);
     let Ok(rd) = std::fs::read_dir(dir) else {
         return Vec::new();
     };

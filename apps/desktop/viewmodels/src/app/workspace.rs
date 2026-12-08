@@ -38,9 +38,14 @@ impl RawCheck {
 }
 
 impl AppViewModel {
+    /// The project folder as garnish uses it (`.garnish/`, `results/`, `project.json`).
+    pub fn layout(&self) -> kitchen_services::project::ProjectLayout {
+        kitchen_services::project::ProjectLayout::new(&self.workspace, "garnish")
+    }
+
     /// Directory where user `@garnish.op` Python scripts live.
     pub fn ops_dir(&self) -> PathBuf {
-        self.workspace.join(".garnish").join("ops")
+        self.layout().ops_dir()
     }
 
     /// Lists `.py` script files in `.garnish/ops/`.

@@ -9,6 +9,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+# The project folder (`ProjectLayout`): .garnish/ and its parts
+kitchen-services.workspace = true
 garnish-core = { workspace = true, features = ["compute"] }
 garnish-data.workspace = true
 garnish-pipeline.workspace = true

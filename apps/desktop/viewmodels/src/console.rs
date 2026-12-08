@@ -181,7 +181,8 @@ impl ConsoleTables {
                     .collect(),
             })
             .collect();
-        let dir = self.workspace.join(".garnish");
+        let layout = kitchen_services::project::ProjectLayout::new(&self.workspace, "garnish");
+        let dir = layout.app_dir();
         let path = dir.join("workspace.json");
         let Ok(text) = serde_json::to_string_pretty(&Saved { version: 1, variables }) else { return };
         if std::fs::read_to_string(&path).is_ok_and(|now| now == text) {
@@ -189,7 +190,7 @@ impl ConsoleTables {
         }
         // Whole or not at all. Nothing depends on it: a failed write is tried again with the next change
         let part = dir.join(format!("workspace.json.part-{}", std::process::id()));
-        if std::fs::create_dir_all(&dir)
+        if layout.ensure()
             .and_then(|_| std::fs::write(&part, text))
             .and_then(|_| std::fs::rename(&part, &path))
             .is_err()
@@ -273,12 +274,12 @@ impl AppViewModel {
 
     /// Where the Console keeps its files.
     pub fn console_dir(&self) -> PathBuf {
-        self.workspace.join(".garnish").join("console")
+        self.layout().console_dir()
     }
 
     /// Where the tables code handed over are kept.
     fn made_dir(&self) -> PathBuf {
-        self.workspace.join(".garnish").join("made")
+        self.layout().app_dir().join("made")
     }
 
     /// The tables code handed over in earlier runs of the app, and the list saved. Files left by
