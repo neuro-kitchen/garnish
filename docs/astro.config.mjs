@@ -19,6 +19,7 @@ export default defineConfig({
       social: [{ icon: 'github', label: 'GitHub', href: repo }],
       editLink: { baseUrl: `${repo}/edit/main/docs/` },
       lastUpdated: true,
+      customCss: ['@fontsource-variable/ibm-plex-sans', '@fontsource/ibm-plex-mono/400.css', '@fontsource/ibm-plex-mono/600.css', './src/styles/neuro-kitchen.css', './src/styles/theme.css'],
       sidebar: [
         { label: 'Learn', items: [{ autogenerate: { directory: 'learn' } }] },
         { label: 'Reference', items: [{ autogenerate: { directory: 'reference' } }] },

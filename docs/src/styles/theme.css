@@ -1,0 +1,14 @@
+/* This site's accent: garnish (Paprika: Okabe–Ito's vermillion, as its figures), from knowledge/app-design/tokens.css. Everything else is the
+   family's, in neuro-kitchen.css. */
+
+:root {
+  --nk-accent: #ff9a5c;
+  --nk-on-accent: #1a0d05;
+  --nk-mark: #ff9a5c;
+}
+
+:root[data-theme='light'] {
+  --nk-accent: #b54a00;
+  --nk-on-accent: #ffffff;
+  --nk-mark: #b54a00;
+}
