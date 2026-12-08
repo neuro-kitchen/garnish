@@ -3977,6 +3977,7 @@ name = "garnish-ops"
 version = "0.0.1"
 dependencies = [
  "garnish-core",
+ "kitchen-math",
  "num-traits",
  "serde",
  "serde_json",
@@ -3991,6 +3992,7 @@ version = "0.0.1"
 dependencies = [
  "garnish-core",
  "garnish-ops",
+ "kitchen-math",
  "resvg 0.50.0",
  "schemars",
  "serde",
@@ -6383,8 +6385,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-math"
-version = "0.0.1"
-source = "git+https://github.com/neuro-kitchen/kitchen-math?branch=versions%2Fv0.0.1#6c23aa4357f7052aa1540215075c87c8caef4178"
+version = "0.0.2"
+source = "git+https://github.com/neuro-kitchen/kitchen-math?branch=versions%2Fv0.0.2#2777586653b98a1695bbef99df9862375cb8af3a"
 dependencies = [
  "cubecl",
  "cubek-fft",

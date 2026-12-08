@@ -43,26 +43,8 @@ impl Default for Describe {
     }
 }
 
-/// The arithmetic mean.
-pub fn mean(values: &[f64]) -> f64 {
-    values.iter().sum::<f64>() / values.len() as f64
-}
-
-/// The sample variance (n − 1 in the denominator), by two passes (stable for large offsets).
-pub fn variance(values: &[f64]) -> f64 {
-    let m = mean(values);
-    values.iter().map(|v| (v - m) * (v - m)).sum::<f64>() / (values.len() as f64 - 1.0)
-}
-
-/// The `p` quantile (0–1) of values already sorted, type 7: linear between order statistics.
-pub fn quantile_sorted(sorted: &[f64], p: f64) -> f64 {
-    if sorted.is_empty() {
-        return f64::NAN;
-    }
-    let h = (sorted.len() - 1) as f64 * p.clamp(0.0, 1.0);
-    let (lo, hi) = (h.floor() as usize, h.ceil() as usize);
-    sorted[lo] + (h - lo as f64) * (sorted[hi] - sorted[lo])
-}
+// Mean, variance and type-7 quantiles are kitchen-math's (one copy for every app)
+pub use kitchen_math::stats::describe::{mean, quantile_sorted, variance};
 
 /// The description of `values` (finite values only: missing ones are counted by the caller and
 /// passed as `missing`).

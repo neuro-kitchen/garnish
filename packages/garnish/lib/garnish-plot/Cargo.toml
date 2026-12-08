@@ -18,6 +18,8 @@ png = ["dep:resvg"]
 garnish-core.workspace = true
 # The statistics a figure draws (summaries, box plots) are the analysis' own
 garnish-ops.workspace = true
+# Kernel densities and their bandwidths (stats::describe, no GPU)
+kitchen-math.workspace = true
 serde.workspace = true
 # Every spec's JSON Schema (docs/public/schemas)
 schemars.workspace = true

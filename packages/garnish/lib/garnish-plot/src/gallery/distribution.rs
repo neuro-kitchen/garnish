@@ -3,9 +3,9 @@
 
 use garnish_core::Table;
 use garnish_ops::dist::z_quantile;
+use kitchen_math::stats::describe::{bandwidth, density};
 
 use crate::error::{PlotError, PlotResult};
-use crate::kde;
 use crate::scene::{Anchor, Scene, Shape};
 
 use super::frame::Frame;
@@ -28,9 +28,9 @@ pub fn density(chart: &Chart, table: &Table) -> PlotResult<Scene> {
         .into_iter()
         .map(|(label, mut v)| {
             v.sort_by(f64::total_cmp);
-            let bw = kde::silverman_bandwidth(&v).max(1e-9);
-            let (lo, hi) = kde::support(&v, bw);
-            (label, kde::gaussian(&v, bw, lo, hi, POINTS))
+            let bw = bandwidth::silverman(&v).max(1e-9);
+            let (lo, hi) = density::support(&v, bw);
+            (label, density::gaussian(&v, bw, lo, hi, POINTS))
         })
         .collect();
     let ridge = chart.kind == ChartKind::Ridgeline;

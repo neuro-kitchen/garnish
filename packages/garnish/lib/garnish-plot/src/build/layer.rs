@@ -1,6 +1,8 @@
 //! One layer's marks: its rows through its stat (identity, summary, bins, box, violin) and its
 //! position (dodge, jitter).
 
+use kitchen_math::stats::describe::{bandwidth, density};
+
 use super::*;
 
 pub(super) fn build_layer(
@@ -128,10 +130,10 @@ pub(super) fn build_layer(
                 let hi = values[values.len() - 1];
                 // Silverman's bandwidth (R's bw.nrd0), trimmed to the data's range (ggplot's
                 // `trim = TRUE`)
-                let bw = crate::kde::silverman_bandwidth(&values).max(1e-6);
+                let bw = bandwidth::silverman(&values).max(1e-6);
                 let span_lo = lo;
                 let span_hi = if hi > lo { hi } else { lo + 1.0 };
-                let mut raw = crate::kde::gaussian(&values, bw, span_lo, span_hi, n_pts);
+                let mut raw = density::gaussian(&values, bw, span_lo, span_hi, n_pts);
                 let peak = raw.iter().map(|(_, d)| *d).fold(0.0_f64, f64::max).max(1e-12);
                 for (_, d) in &mut raw {
                     *d /= peak;

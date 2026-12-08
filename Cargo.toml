@@ -85,7 +85,7 @@ kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", branch = "vers
 # ---- Compute layer (decision 0018): CubeCL pinned through kitchen-compute ----
 kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.2", version = "0.0.2", default-features = false }
 # General math (linear algebra, clustering), shared by the projects
-kitchen-math = { git = "https://github.com/neuro-kitchen/kitchen-math", branch = "versions/v0.0.1", version = "0.0.1", default-features = false }
+kitchen-math = { git = "https://github.com/neuro-kitchen/kitchen-math", branch = "versions/v0.0.2", version = "0.0.2", default-features = false }
 # Kernel crates name cubecl directly for `#[cube]`; version matches kitchen-compute's pin
 
 # ---- Numbers ----

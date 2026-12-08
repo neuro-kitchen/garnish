@@ -13,6 +13,8 @@ default = []
 
 [dependencies]
 garnish-core.workspace = true
+# Mean, variance, quantiles (stats::describe, no GPU)
+kitchen-math.workspace = true
 num-traits.workspace = true
 # Distributions: CDFs and quantiles for p-values and confidence intervals
 statrs.workspace = true

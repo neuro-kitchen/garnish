@@ -12,7 +12,6 @@
 //! - [`catalog`]: every plot declared once (family, inputs by role, grammar or gallery).
 //! - [`color`]: colour science for palettes (Lab, ΔE, colour-vision simulation, harmonies).
 //! - [`annotate`]: significance brackets from `garnish-ops`' pairwise comparisons.
-//! - [`kde`]: kernel density estimates (Silverman's bandwidth) for violins and density curves.
 //! - [`spec`]: the figure as data (aesthetics, layers of geoms, stats and positions, scales,
 //!   labels, theme); [`builder`]: the same in ggplot's idioms (`figure() + geom_point()`).
 //!
@@ -28,7 +27,6 @@ pub mod drawing;
 mod error;
 pub mod export;
 pub mod gallery;
-pub mod kde;
 pub mod layout;
 pub mod scale;
 pub mod scene;
