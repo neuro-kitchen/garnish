@@ -7,6 +7,8 @@ authors = [{ name = "jesusdpa1" }]
 requires-python = ">=3.12"
 dependencies = [
     "garnish",
+    # garnish.plot; listed here so the source below applies (not on PyPI)
+    "lienzo",
     "numpy>=2.5.4",
     "matplotlib>=3.11.2",
 ]
@@ -17,6 +19,8 @@ package = false
 
 [tool.uv.sources]
 garnish = { path = "packages/python", editable = true }
+# Figures (garnish.plot); a sibling checkout, as kitchen and kitchen-math are
+lienzo = { path = "../lienzo", editable = true }
 
 [tool.ruff]
 src = ["packages/python/python"]
