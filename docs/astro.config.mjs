@@ -20,8 +20,8 @@ export default defineConfig({
       editLink: { baseUrl: `${repo}/edit/main/docs/` },
       lastUpdated: true,
       sidebar: [
-        { label: 'Learn', autogenerate: { directory: 'learn' } },
-        { label: 'Reference', autogenerate: { directory: 'reference' } },
+        { label: 'Learn', items: [{ autogenerate: { directory: 'learn' } }] },
+        { label: 'Reference', items: [{ autogenerate: { directory: 'reference' } }] },
       ],
     }),
   ],

@@ -9,6 +9,9 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 - PCA, probabilistic PCA, ICA and clustering come from `kitchen-math`, shared with dsp-kitchen.
   E-Means starts differently there, so its groups may differ from before.
+- Docs: the site builds again on Starlight 0.42 (sidebar groups); Get started builds from a clone
+  (garnish is not on PyPI) and uses the playground's table; the figure and chart schemas are
+  listed; `garnish spec`, which does not exist, is gone.
 
 ### Security
 
