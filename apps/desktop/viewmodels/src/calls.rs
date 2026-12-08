@@ -10,9 +10,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use garnish_operations::guide::DataCheckItem;
-use garnish_plot::ThemeName;
-use garnish_plot::scene::Scene;
+use garnish_pipeline::guide::DataCheckItem;
+use lienzo::ThemeName;
+use lienzo::scene::Scene;
 use kitchen_client::{Answer, Caller, Reply, Request, Runtime, TableInfo};
 use kitchen_contract::OpSpec;
 use serde_json::{Value, json};
@@ -44,7 +44,7 @@ pub enum Then {
     /// `garnish.figure.scene` of the quick plot (`stamp`: dropped when it changed again).
     QuickScene { stamp: u64 },
     /// `garnish.figure.scene` of saved figure `figure`, redrawn in `theme`.
-    Redrawn { figure: usize, theme: ThemeName, drawing: garnish_plot::Drawing },
+    Redrawn { figure: usize, theme: ThemeName, drawing: lienzo::Drawing },
     /// `garnish.view.figure`: a figure for Figures made from view `view`.
     ViewFigure { view: usize, title: String, subtitle: String, doc: crate::session::ViewDoc },
     /// `garnish.checks` for the chosen measure and groups (`stamp` as for the quick plot).

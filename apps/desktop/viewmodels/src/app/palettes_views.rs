@@ -97,7 +97,7 @@ impl AppViewModel {
 
     /// The assumption checks of the chosen measure and groups, as the runtime last answered them
     /// (asked with the quick plot).
-    pub fn current_data_checks(&self) -> Vec<garnish_operations::guide::DataCheckItem> {
+    pub fn current_data_checks(&self) -> Vec<garnish_pipeline::guide::DataCheckItem> {
         if self.active_table.is_none() || self.selected_value_col.is_none() {
             return Vec::new();
         }

@@ -33,7 +33,7 @@ fn takes(k: &ParamKind) -> String {
 }
 
 pub fn run(args: OpsArgs) -> anyhow::Result<()> {
-    let defs = garnish_operations::defs();
+    let defs = garnish_pipeline::defs();
     let Some(op) = args.op else {
         let mut family = "";
         for d in &defs {

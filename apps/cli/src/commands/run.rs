@@ -1,5 +1,5 @@
 //! `garnish run <op> <table> key=value…`: any built-in op on a table, through
-//! `garnish-operations` (the same code the app and a pipeline run).
+//! `garnish-pipeline` (the same code the app and a pipeline run).
 
 use std::path::{Path, PathBuf};
 
@@ -8,7 +8,7 @@ use clap::Args;
 use garnish::core::Table;
 use garnish::core::compute::ComputeTarget;
 use garnish::io::{protect_raw, read_table, write_table};
-use garnish_operations::{OpOutput, execute, parse_params};
+use garnish_pipeline::{OpOutput, execute, parse_params};
 
 #[derive(Args, Debug)]
 pub struct RunArgs {
@@ -69,7 +69,7 @@ pub fn finish(out: OpOutput, input: &Path, output: Option<&Path>) -> anyhow::Res
         }
         (OpOutput::Table(t), None) => println!("{}", t.to_polars()?),
         (OpOutput::Figure { svg, .. }, Some(path)) => {
-            garnish_plot::export::write(&svg, path)?;
+            lienzo::export::write(&svg, path)?;
             println!("{}", path.display());
         }
         (OpOutput::Figure { svg, .. }, None) => println!("{svg}"),
@@ -78,7 +78,7 @@ pub fn finish(out: OpOutput, input: &Path, output: Option<&Path>) -> anyhow::Res
 }
 
 pub fn run(args: RunArgs) -> anyhow::Result<()> {
-    garnish_operations::memory::run_anyway(args.anyway);
+    garnish_pipeline::memory::run_anyway(args.anyway);
     let table = read_table(&args.input).with_context(|| args.input.display().to_string())?;
     let out = run_op(&args.op, &pairs(&args.params)?, &table)?;
     finish(out, &args.input, args.output.as_deref())

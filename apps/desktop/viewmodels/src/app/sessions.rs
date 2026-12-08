@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use garnish_plot::scene::Scene;
+use lienzo::scene::Scene;
 use kitchen_client::{Caller, Runtime};
 use serde_json::{Value, json};
 

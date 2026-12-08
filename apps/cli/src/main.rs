@@ -1,5 +1,5 @@
 //! `garnish`: a thin command line over the library. Every analysis runs as an op of
-//! `garnish-operations`, as in the app and a pipeline. Each command lives in its own module with its
+//! `garnish-pipeline`, as in the app and a pipeline. Each command lives in its own module with its
 //! own arguments (`commands/`); this file only parses, dispatches, and ends the process.
 
 use clap::{Parser, Subcommand};

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use garnish_model::PortType;
+use garnish_data::PortType;
 use kitchen_client::{Caller, Runtime, Source, Target};
 use kitchen_contract::{Endpoint, Format, Node, ParamValue, Pipeline, RunRecord, RunStatus};
 
@@ -52,7 +52,7 @@ impl RunJob {
     /// The pipeline it runs: the table as source `table`, node `s<i>` per statistic, each an
     /// output of the pipeline.
     pub fn pipeline(&self) -> Pipeline {
-        let mut g = Pipeline::new(garnish_model::APP);
+        let mut g = Pipeline::new(garnish_data::APP);
         g.sources.insert("table".into(), PortType::Table.contract());
         for (i, op) in self.ops.iter().enumerate() {
             let id = format!("s{i}");

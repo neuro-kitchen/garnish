@@ -26,6 +26,7 @@ impl CurationStep {
             CurationOpKind::Mutate { .. } => "with_columns",
             CurationOpKind::ZScore { .. } => "zscore",
             CurationOpKind::GroupBy { .. } => "group_by",
+            CurationOpKind::Sql { .. } => "sql",
         }
     }
 
@@ -42,6 +43,8 @@ impl CurationStep {
             }
             CurationOpKind::ZScore { column, alias } => format!("{alias} = z({column})"),
             CurationOpKind::GroupBy { keys, .. } => format!("by {}", keys.join(", ")),
+            // The query on one line (it can span several)
+            CurationOpKind::Sql { query } => query.split_whitespace().collect::<Vec<_>>().join(" "),
         }
     }
 }

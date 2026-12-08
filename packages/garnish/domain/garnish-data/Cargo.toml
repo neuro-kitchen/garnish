@@ -1,0 +1,15 @@
+[package]
+name = "garnish-data"
+description = "Garnish domain types mapped to kitchen-contract: table, figure, garnish:stats, garnish:fit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+kitchen-contract.workspace = true
+# How scripts are read (`@garnish.op`)
+kitchen-scripts.workspace = true
+serde.workspace = true

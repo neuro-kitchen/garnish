@@ -26,8 +26,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use garnish_core::{CurationStep, CurationStepReport};
-use garnish_plot::scene::Scene;
-use garnish_plot::{Drawing, Figure, ThemeName};
+use lienzo::scene::Scene;
+use lienzo::{Drawing, Figure, ThemeName};
 use kitchen_client::{Caller, Runtime, SourceEntry};
 use kitchen_contract::{OpSpec, RunRecord};
 
@@ -132,7 +132,7 @@ pub struct AppViewModel {
     /// Changes with the quick plot's settings: its scene and checks drawn for an older one go.
     pub(crate) quick_stamp: u64,
     /// The checks of the chosen measure and groups, as the runtime last answered.
-    pub(crate) data_checks: Vec<garnish_operations::guide::DataCheckItem>,
+    pub(crate) data_checks: Vec<garnish_pipeline::guide::DataCheckItem>,
     /// Changes with Explore's steps: a curated table opened for older steps goes.
     pub(crate) curation_generation: u64,
     /// The pipeline's Figure node being edited.

@@ -11,7 +11,7 @@
 //! - [`init`]: called first by every front end (CLI, app, Python module, web worker).
 //!
 //! Keep it small: a concept belongs here only when every layer above needs it. Domain concepts go
-//! to `garnish-plot`, formats to `garnish-io` (ARCHITECTURE.md).
+//! to lienzo, formats to `garnish-io` (ARCHITECTURE.md).
 
 mod curation;
 mod error;

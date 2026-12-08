@@ -8,7 +8,6 @@ use pyo3::prelude::*;
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     garnish_py_core::register(m)?;
     #[cfg(feature = "plot")]
-    garnish_py_plot::register(m)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
 }

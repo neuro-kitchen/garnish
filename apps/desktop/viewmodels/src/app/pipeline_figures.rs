@@ -15,7 +15,7 @@ pub struct PipelineFigure {
     pub node: String,
     pub view: ViewDoc,
     pub palette: PaletteSpec,
-    pub theme: garnish_plot::ThemeName,
+    pub theme: lienzo::ThemeName,
     /// The runtime's table reaching the node, when an earlier step makes it.
     pub(crate) table: Option<String>,
     /// What makes that table, and the same when it was read last.
@@ -86,7 +86,7 @@ impl AppViewModel {
     }
 
     /// Sets the Figure node's theme.
-    pub fn set_pipeline_figure_theme(&mut self, theme: garnish_plot::ThemeName) {
+    pub fn set_pipeline_figure_theme(&mut self, theme: lienzo::ThemeName) {
         if let Some(f) = &mut self.pipeline_figure {
             f.theme = theme;
             let id = f.view.id;

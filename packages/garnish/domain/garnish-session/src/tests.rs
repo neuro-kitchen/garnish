@@ -85,9 +85,9 @@ fn views_draw_as_figures_or_charts() {
     v.kind = PlotKind::Scatter;
     assert!(v.chart(false, &[]).is_none());
     v.z = Some("z".into());
-    assert_eq!(v.chart(false, &[]).unwrap().kind, garnish_plot::ChartKind::Scatter3d);
+    assert_eq!(v.chart(false, &[]).unwrap().kind, lienzo::ChartKind::Scatter3d);
     v.kind = PlotKind::Sankey;
-    assert_eq!(v.chart(true, &[]).unwrap().theme, garnish_plot::ThemeName::Dark);
+    assert_eq!(v.chart(true, &[]).unwrap().theme, lienzo::ThemeName::Dark);
 }
 
 #[test]
@@ -106,8 +106,8 @@ fn json_schemas_are_current() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../docs/public/schemas");
     let schemas = [
         ("session.schema.json", schemars::schema_for!(SessionDoc)),
-        ("figure.schema.json", schemars::schema_for!(garnish_plot::Figure)),
-        ("chart.schema.json", schemars::schema_for!(garnish_plot::Chart)),
+        ("figure.schema.json", schemars::schema_for!(lienzo::Figure)),
+        ("chart.schema.json", schemars::schema_for!(lienzo::Chart)),
         ("pipeline.schema.json", schemars::schema_for!(kitchen_contract::Pipeline)),
     ];
     let bless = std::env::var_os("GARNISH_BLESS").is_some();
@@ -131,7 +131,7 @@ fn json_schemas_are_current() {
 fn curation_and_figures_are_kept_and_compiled() {
     use garnish_core::{ColumnData, CurationOpKind, CurationStep, Table};
     let view = scatter_with_steps();
-    let drawing = Drawing::Chart(garnish_plot::Chart::new(garnish_plot::ChartKind::Sankey));
+    let drawing = Drawing::Chart(lienzo::Chart::new(lienzo::ChartKind::Sankey));
     let kind = CurationOpKind::DropNulls { column: None };
     let doc = SessionDoc {
         curation: vec![CurationStep { id: 1, enabled: true, kind }],
@@ -145,12 +145,12 @@ fn curation_and_figures_are_kept_and_compiled() {
     assert!(matches!(g.nodes["f4"].params.get("steps"), Some(ParamValue::Text(s)) if s.contains("garnish:pca")));
     // The curate node gives what the session's own curation gives
     let t = Table::from_columns(vec![("x", ColumnData::F64(vec![1.0, f64::NAN]))]).unwrap();
-    let out = garnish_operations::execute(
+    let out = garnish_pipeline::execute(
         "garnish:curate",
         &g.nodes["curate"].params,
         &t,
         garnish_core::compute::ComputeTarget::Cpu,
     );
-    assert!(matches!(out, Ok(garnish_operations::OpOutput::Table(t)) if t.height() == 1));
+    assert!(matches!(out, Ok(garnish_pipeline::OpOutput::Table(t)) if t.height() == 1));
     assert_eq!(doc.curated(&t).unwrap().height(), 1);
 }

@@ -14,9 +14,10 @@ license = "MIT OR Apache-2.0"
 # share what they compiled
 [build]
 profile = "validate"
-# Built by their own tools, not by `cargo build --workspace`: the Python extension (maturin) and
-# the desktop GUI binary (built in its own GUI stage)
-exclude = ["garnish-py", "garnish-views", "garnish-app"]
+# Built by their own tools: the Python extension (maturin), the browser builds (wasm32, build.sh)
+exclude = ["garnish-py", "garnish-app-web", "garnish-engine-web"]
+# The desktop binary has no tests of its own (its UI tests are garnish-app-views')
+exclude_tests = ["garnish-app"]
 
 # Where each crate sits, and what it may depend on, follow from its folder:
 #
@@ -29,28 +30,28 @@ exclude = ["garnish-py", "garnish-views", "garnish-app"]
 # 2. apps → packages and their own crates; never another app.
 # Outside crates each place may not reach are refused by name prefix (`forbid`, unless `allow`).
 [layout]
-packages = ["garnish", "python"]
+packages = ["garnish", "runtime", "python"]
 parts = ["lib", "domain", "bindings"]
 
-# packages/garnish/lib: pure algorithms, tables, formats and plotting (kitchen's compute, math, dataframe, and threads only)
+# packages/garnish/lib: pure algorithms, tables and formats (figures come from lienzo; kitchen's compute, math, dataframe, and threads only)
 [places.lib]
 forbid = ["kitchen-", "gpui"]
 allow = ["kitchen-compute", "kitchen-math", "kitchen-dataframe", "kitchen-threads"]
 
 # packages/garnish/domain: garnish described to kitchen's contract and run on its runtime (no GPUI)
 [places.domain]
-forbid = ["gpui", "kitchen-ui", "kitchen-table", "kitchen-shell", "kitchen-views"]
+forbid = ["gpui", "kitchen-ui", "kitchen-table", "kitchen-shell", "kitchen-views", "kitchen-pipeline", "kitchen-editor"]
 
 # packages/python/bindings: the Python extension and its binding crates
 [places.bindings]
-forbid = ["gpui", "kitchen-ui", "kitchen-table", "kitchen-shell", "kitchen-views"]
+forbid = ["gpui", "kitchen-ui", "kitchen-table", "kitchen-shell", "kitchen-views", "kitchen-pipeline", "kitchen-editor"]
 
 # apps/desktop/viewmodels: headless-testable state and commands over kitchen-client (no GPUI)
-[crates.garnish-viewmodels]
+[crates.garnish-app-viewmodels]
 forbid = ["gpui", "kitchen-ui", "kitchen-table", "kitchen-views", "kitchen-engine", "kitchen-store"]
 
 # apps/desktop/views: GPUI drawing on kitchen-ui, views and shell; never the runtime
-[crates.garnish-views]
+[crates.garnish-app-views]
 forbid = ["kitchen-client", "kitchen-engine", "kitchen-store", "garnish-runtime"]
 
 [rules]

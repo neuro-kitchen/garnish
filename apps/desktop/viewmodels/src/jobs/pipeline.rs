@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use garnish_model::PortType;
+use garnish_data::PortType;
 use kitchen_client::{Caller, Runtime, Source, Target};
 use kitchen_contract::{Format, Pipeline, RunRecord, RunStatus};
 

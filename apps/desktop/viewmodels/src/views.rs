@@ -15,8 +15,8 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use garnish_core::compute::ComputeTarget;
-use garnish_model::PortType;
-use garnish_plot::scene::Scene;
+use garnish_data::PortType;
+use lienzo::scene::Scene;
 use garnish_service::{DrawRequest, Drawn};
 use kitchen_client::{Caller, Runtime, Source, Target};
 use kitchen_contract::{Endpoint, Format, Node, ParamValue, Pipeline, RunRecord, RunStatus};
@@ -24,7 +24,7 @@ use serde_json::json;
 
 use crate::calls::{Then, app_call};
 use crate::{AnalysisEntry, AppViewModel};
-use garnish_operations::guide::DataCheckItem;
+use garnish_pipeline::guide::DataCheckItem;
 use garnish_session::ViewDoc;
 
 /// What a view shows.
@@ -113,12 +113,12 @@ impl ViewTestJob {
                 node.params.entry("x".into()).or_insert(ParamValue::Text(x.clone()));
             }
             // Keep only the parameters the op takes
-            let spec = garnish_operations::defs()
+            let spec = garnish_pipeline::defs()
                 .into_iter()
                 .find(|d| d.spec.id == self.view.test_id)
                 .ok_or_else(|| format!("{} is not an operation", self.view.test_id))?;
             node.params.retain(|k, _| spec.spec.params.iter().any(|p| &p.name == k));
-            let mut g = Pipeline::new(garnish_model::APP);
+            let mut g = Pipeline::new(garnish_data::APP);
             g.sources.insert("table".into(), PortType::Table.contract());
             g.nodes.insert("test".into(), node);
             g.connect(Endpoint::source("table"), Endpoint::port("test", "table"));
@@ -333,7 +333,7 @@ impl AppViewModel {
     /// groups (Tests, Models): the test list of the view, as the runtime worked it out when it
     /// drew the view (its data assessed there). Before that, the guide's picks from the columns.
     pub fn view_test_options(&self, view: &ViewDoc) -> Vec<(String, String, bool)> {
-        use garnish_operations::guide::{Mapping, Var, suggest};
+        use garnish_pipeline::guide::{Mapping, Var, suggest};
         if let Some(o) = self.view_output(view.id).filter(|o| !o.tests.is_empty()) {
             return o.tests.clone();
         }
@@ -357,7 +357,7 @@ impl AppViewModel {
             ..Default::default()
         };
         let picks = suggest(&m, &Default::default());
-        let defs = garnish_operations::defs();
+        let defs = garnish_pipeline::defs();
         let title =
             |id: &str| defs.iter().find(|d| d.spec.id == id).map(|d| d.spec.title.clone()).unwrap_or_else(|| id.into());
         let mut out: Vec<(String, String, bool)> =

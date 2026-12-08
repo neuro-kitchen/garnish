@@ -42,14 +42,14 @@ fn a_chart_view_becomes_a_saved_figure_and_exports() {
     vm.view_figure_for_paper(900).unwrap();
     settle(&mut vm);
     let fig = vm.figures.last().unwrap().clone();
-    assert!(matches!(fig.drawing, garnish_plot::Drawing::Chart(_)));
+    assert!(matches!(fig.drawing, lienzo::Drawing::Chart(_)));
 
     // Re-themed with the rest
-    vm.set_figure_theme(garnish_plot::ThemeName::Cell);
+    vm.set_figure_theme(lienzo::ThemeName::Cell);
     settle(&mut vm);
     let themed = vm.figures.last().unwrap();
-    assert_eq!(themed.theme, garnish_plot::ThemeName::Cell);
-    assert!(matches!(&themed.drawing, garnish_plot::Drawing::Chart(c) if c.theme == garnish_plot::ThemeName::Cell));
+    assert_eq!(themed.theme, lienzo::ThemeName::Cell);
+    assert!(matches!(&themed.drawing, lienzo::Drawing::Chart(c) if c.theme == lienzo::ThemeName::Cell));
 
     // The shown figure is the one written, and its spec draws again
     vm.shown_figure = Some(fig.id);

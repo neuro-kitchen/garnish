@@ -1,5 +1,5 @@
 //! `garnish session <session.json>`: a session saved by the app, run headless. Each analysis runs
-//! through `garnish-operations` and each view is drawn as the app draws it (its steps first), so
+//! through `garnish-pipeline` and each view is drawn as the app draws it (its steps first), so
 //! a session reproduces from the command line; the session's `pipeline.json` is written beside.
 
 use std::path::PathBuf;
@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use anyhow::{Context as _, anyhow};
 use clap::Args;
 use garnish::io::{protect_raw, read_table, write_table};
-use garnish_operations::{OpOutput, execute};
+use garnish_pipeline::{OpOutput, execute};
 use garnish_session::{SessionDoc, builtin_palettes, load_custom_palettes, view_table};
 
 use super::run::target;
@@ -31,7 +31,7 @@ pub struct SessionArgs {
 }
 
 pub fn run(args: SessionArgs) -> anyhow::Result<()> {
-    garnish_operations::memory::run_anyway(args.anyway);
+    garnish_pipeline::memory::run_anyway(args.anyway);
     let doc = SessionDoc::load(&args.session).map_err(|e| anyhow!(e))?;
     let beside = args.session.parent().map(PathBuf::from).unwrap_or_default();
     let source = match (&args.table, &doc.source) {
@@ -86,7 +86,7 @@ pub fn run(args: SessionArgs) -> anyhow::Result<()> {
             p.apply_background(&mut view.style);
         }
         let drawn = view_table(&table, &view, target)
-            .and_then(|t| view.drawing(&t, args.dark, &colors).and_then(|d| d.svg(&t).map_err(|e| e.to_string())));
+            .and_then(|t| view.drawing(&t, args.dark, &colors).and_then(|d| garnish_pipeline::plots::data(&t).and_then(|t| d.svg(&t)).map_err(|e| e.to_string())));
         match drawn {
             Ok(svg) => {
                 let path = args.output.join(format!("view{}.svg", view.id));
@@ -102,7 +102,7 @@ pub fn run(args: SessionArgs) -> anyhow::Result<()> {
     }
 
     for figure in &doc.figures {
-        match figure.table(&table, target).and_then(|t| figure.drawing.svg(&t).map_err(|e| e.to_string())) {
+        match figure.table(&table, target).and_then(|t| garnish_pipeline::plots::data(&t).and_then(|t| figure.drawing.svg(&t)).map_err(|e| e.to_string())) {
             Ok(svg) => {
                 let path = args.output.join(format!("figure{}.svg", figure.id));
                 protect_raw(&source, &path)?;

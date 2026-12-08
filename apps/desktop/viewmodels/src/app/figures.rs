@@ -2,12 +2,12 @@
 
 use std::path::Path;
 
-use garnish_plot::scene::Scene;
+use lienzo::scene::Scene;
 use serde_json::json;
 
 use crate::calls::Then;
-use garnish_plot::builder::{aes, figure, geom_bar, geom_boxplot, geom_line, geom_point, geom_violin, jitter};
-use garnish_plot::{Drawing, ThemeName};
+use lienzo::builder::{aes, figure, geom_bar, geom_boxplot, geom_line, geom_point, geom_violin, jitter};
+use lienzo::{Drawing, ThemeName};
 
 use crate::{AppViewModel, PipelineStep, QuickPlot, SavedFigure, StatOp};
 
@@ -22,7 +22,7 @@ impl AppViewModel {
         self.active_theme = theme;
         self.rebuild_figure();
         self.status = format!("Figure theme set to {theme:?}");
-        let redraw: Vec<(usize, String, garnish_plot::Drawing)> = self
+        let redraw: Vec<(usize, String, lienzo::Drawing)> = self
             .figures
             .iter()
             .map(|f| {

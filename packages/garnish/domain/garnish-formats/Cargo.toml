@@ -11,8 +11,8 @@ repository.workspace = true
 [dependencies]
 garnish-core.workspace = true
 garnish-io.workspace = true
-garnish-plot = { workspace = true, features = ["pdf", "png"] }
-garnish-model.workspace = true
+lienzo = { workspace = true, features = ["pdf", "png"] }
+garnish-data.workspace = true
 kitchen-contract.workspace = true
 serde.workspace = true
 serde_json.workspace = true

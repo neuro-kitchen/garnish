@@ -1,0 +1,16 @@
+[package]
+name = "garnish-app-api"
+description = "What a garnish app plugin may use: the plugin traits (a panel), the app's command ids and its shared UI pieces; plugins depend on this crate only"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+garnish-app-viewmodels.workspace = true
+garnish-session.workspace = true
+gpui-kit.workspace = true
+kitchen-ui.workspace = true

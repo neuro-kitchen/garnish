@@ -13,7 +13,7 @@
 //! | [`report`] | the text, Python and command line that reproduce an analysis |
 //! | [`migrate`] | older session versions brought to this one |
 //!
-//! The plots it names are `garnish-plot`'s [`PlotKind`]s, the ops `garnish-operations`' ids.
+//! The plots it names are `garnish-pipeline`'s [`PlotKind`]s, the ops `garnish-pipeline`' ids.
 
 pub mod analysis;
 pub mod compile;
@@ -33,7 +33,8 @@ pub use doc::{SESSION_VERSION, SessionDoc};
 pub use draw::view_table;
 pub use figure::{FigureDoc, FigureSettings};
 pub use garnish_core::input::{ColumnKind, InputRole};
-pub use garnish_plot::{BracketLabel, Drawing, Family, PlotKind};
+pub use garnish_pipeline::{Family, PlotKind};
+pub use lienzo::{BracketLabel, Drawing};
 pub use palette::{PaletteKind, PaletteSpec, builtin_palettes, load_custom_palettes, save_custom_palette};
 pub use report::{PaperReport, build_paper_report};
 pub use view::ViewDoc;

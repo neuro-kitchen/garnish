@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use anyhow::anyhow;
 use clap::Args;
 use garnish::io::{protect_raw, read_table};
-use garnish_plot::Drawing;
+use lienzo::Drawing;
 
 #[derive(Args, Debug)]
 pub struct PlotArgs {
@@ -21,9 +21,9 @@ pub struct PlotArgs {
 pub fn run(args: PlotArgs) -> anyhow::Result<()> {
     let text = std::fs::read_to_string(&args.spec).map_err(|e| anyhow!("{}: {e}", args.spec.display()))?;
     let drawing = Drawing::from_json(&text).map_err(|e| anyhow!("{}: {e}", args.spec.display()))?;
-    let svg = drawing.svg(&read_table(&args.input)?)?;
+    let svg = drawing.svg(&garnish_pipeline::plots::data(&read_table(&args.input)?)?)?;
     protect_raw(&args.input, &args.output)?;
-    garnish_plot::export::write(&svg, &args.output)?;
+    lienzo::export::write(&svg, &args.output)?;
     println!("{}", args.output.display());
     Ok(())
 }

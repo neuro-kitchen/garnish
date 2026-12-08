@@ -1,7 +1,7 @@
 //! The session (its curation, analyses, step columns and figures) as a pipeline (`pipeline.json`): the same ops, run headless or chained in
 //! `kitchen-orchestrate`.
 
-use garnish_model::PortType;
+use garnish_data::PortType;
 use kitchen_contract::{Endpoint, Node, ParamValue, Pipeline};
 
 use crate::SessionDoc;
@@ -11,7 +11,7 @@ impl SessionDoc {
     /// `kitchen-orchestrate`: the table as its source, each analysis a node writing its result,
     /// each plot's column steps (PCA, clustering) nodes writing the columns they add.
     pub fn compile_pipeline(&self) -> Pipeline {
-        let mut g = Pipeline::new(garnish_model::APP);
+        let mut g = Pipeline::new(garnish_data::APP);
         g.sources.insert("table".into(), PortType::Table.contract());
         // Everything reads the curated table
         let mut table = Endpoint::source("table");
@@ -21,7 +21,7 @@ impl SessionDoc {
             g.connect(table, Endpoint::port("curate", "table"));
             table = Endpoint::port("curate", "result");
         }
-        let defs = garnish_operations::defs();
+        let defs = garnish_pipeline::defs();
         let takes = |op: &str, k: &str| {
             defs.iter().find(|d| d.spec.id == op).is_some_and(|d| d.spec.params.iter().any(|p| p.name == k))
         };

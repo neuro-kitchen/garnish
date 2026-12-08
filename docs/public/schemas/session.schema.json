@@ -260,6 +260,24 @@
             "keys",
             "aggregates"
           ]
+        },
+        {
+          "description": "A SQL query over the table, named `t` (`SELECT class, count(*) FROM t GROUP BY class`),\nby DataFusion (feature `sql`; without it the step is refused).",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "sql"
+            },
+            "query": {
+              "description": "The query.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "query"
+          ]
         }
       ]
     },
@@ -814,7 +832,7 @@
       ]
     },
     "Drawing": {
-      "description": "How a plot is drawn.",
+      "description": "How a plot is drawn. A figure is the larger variant; one is drawn at a time, so it is not boxed.",
       "anyOf": [
         {
           "description": "A figure of the grammar (box, violin, bars, histogram, scatter, lines).",

@@ -1,5 +1,5 @@
 //! `garnish.run(op, table, **params)`: any built-in op on a table file, through
-//! `garnish-operations` (the same code the app, the CLI and a pipeline run). A result table comes
+//! `garnish-pipeline` (the same code the app, the CLI and a pipeline run). A result table comes
 //! back as a dictionary of columns (numbers as floats, missing as NaN; text as strings); a figure
 //! as `{"svg": …}`.
 
@@ -8,7 +8,7 @@ use std::path::Path;
 
 use garnish::core::Table;
 use garnish::core::compute::ComputeTarget;
-use garnish_operations::{OpOutput, execute, parse_params};
+use garnish_pipeline::{OpOutput, execute, parse_params};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;

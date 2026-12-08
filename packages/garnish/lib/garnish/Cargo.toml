@@ -21,4 +21,4 @@ garnish-core.workspace = true
 garnish-ops.workspace = true
 garnish-io.workspace = true
 kitchen-math = { workspace = true, features = ["device"] }
-garnish-plot.workspace = true
+lienzo.workspace = true

@@ -1,5 +1,5 @@
-//! garnish in a browser tab: the entry point only. The screens are `garnish-views` and
-//! `garnish-viewmodels`, the same as the desktop's; what differs is the runtime that does the work:
+//! garnish in a browser tab: the entry point only. The screens are `garnish-app-views` and
+//! `garnish-app-viewmodels`, the same as the desktop's; what differs is the runtime that does the work:
 //! the server that served the page (`garnish serve`, kitchen's runtime API over WebTransport,
 //! Connect where UDP is blocked), or, for a page alone (GitHub Pages), its own engine worker
 //! (garnish-engine-web) on the files the user picks. The page holds only what is on screen.
@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use garnish_app_runtime::platform::remote;
-use garnish_viewmodels::AppViewModel;
+use garnish_app_viewmodels::AppViewModel;
 use gpui_kit::component::TitleBar;
 use gpui_kit::{App, TitlebarOptions, WindowOptions};
 use kitchen_ui::icons::AppAssets;
@@ -124,7 +124,7 @@ pub fn start() {
             .and_then(|w| w.match_media("(prefers-color-scheme: light)").ok().flatten())
             .is_none_or(|m| !m.matches());
         theme::use_look(Look::new(Palette::PAPRIKA).with_dark(dark), cx);
-        garnish_views::bind_keys(cx);
+        garnish_app_views::bind_keys(cx);
         // The runtime first (the screens ask it for everything), then the window
         cx.spawn(async move |cx| {
             let said = connect().await;
@@ -147,7 +147,7 @@ pub fn start() {
                     titlebar: Some(TitlebarOptions { title: Some("garnish".into()), ..TitleBar::title_bar_options() }),
                     ..Default::default()
                 };
-                let _ = garnish_views::open_shell(vm, options, cx);
+                let _ = garnish_app_views::open_shell(vm, options, cx);
             });
         })
         .detach();

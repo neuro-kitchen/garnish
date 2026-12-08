@@ -13,20 +13,22 @@ place, what it may depend on, its licence, and that no Rust file passes 1000 lin
 
 A fix to infrastructure is made once, in kitchen. garnish never copies it in: the Pipeline and
 Code workspaces are kitchen's (`kitchen-pipeline`, `kitchen-editor`); garnish supplies its ops and
-a runner (`apps/desktop/views/src/pipeline_host.rs`).
+a runner (`apps/desktop/views/src/screens/pipeline/host.rs`).
 
 ## Places
 
 ```
 packages/garnish/lib/        pure libraries: tables, statistics, linear algebra, clustering, figures
-packages/garnish/domain/     garnish on kitchen's contract: its ops, its session, its runtime
+packages/garnish/domain/     garnish on kitchen's contract: its data types, formats, ops (pipeline), session
+packages/runtime/domain/     garnish on kitchen's runtime: the runner and local runtime, the service screens ask
 packages/python/bindings/    the Python extension
 apps/cli/                    the `garnish` command
-apps/desktop/                the app: viewmodels (no GPUI), views (GPUI), app (the binary)
+apps/desktop/                the app (kitchen-template's MVVM): runtime → viewmodels (no GPUI) → api
+                             (what a plugin sees) → views (GPUI: app/, screens/, ui/) → app (the binary), web
 xtask/                       garnish's own tasks
 ```
 
-A package sees itself and the packages before it (`garnish`, then `python`); inside one, a part
+A package sees itself and the packages before it (`garnish`, then `runtime`, then `python`); inside one, a part
 sees the parts before it (`lib`, then `domain`, then `bindings`). An app sees packages and its own
 crates, never another app. `lib` names no `kitchen-*` crate but `kitchen-compute` and `kitchen-table`, and no GPUI;
 `domain` and `bindings` no GPUI or kitchen's UI. The view-models never draw; the views never reach
@@ -39,22 +41,32 @@ the runtime.
 | `garnish-core` | `kitchen-table`'s `Table` re-exported (Arrow columns, each with its role, unit, label), curation (a list of `kitchen_table::Step`), input roles (`input`: what a column input takes), errors, compute (`kitchen-compute`) |
 | `garnish-io` | reading and writing tables (CSV, TSV, Parquet, Arrow, JSON, Zarr) |
 | `garnish-ops` | statistics on slices, checked against SciPy and statsmodels; `*_table` per group |
-| `garnish-plot` | figures in ggplot's grammar (`spec`, `build/`, `layout`, `svg`, `export`); gallery charts (`gallery/`); the plot catalog (`catalog/`: every plot's family, inputs by role, how it is drawn); colour science (`color/`); brackets from `garnish-ops`' pairwise tests |
 | `garnish` | all of the above in one crate |
 
 ### packages/garnish/domain
 
 | Crate | Owns |
 |---|---|
-| `garnish-model` | garnish's port types on `kitchen-contract` (`table`, `figure`, `garnish:stats`, `garnish:fit`) |
+| `garnish-data` | garnish's port types on `kitchen-contract` (`table`, `figure`, `garnish:stats`, `garnish:fit`) |
 | `garnish-formats` | tables as kitchen sources |
-| `garnish-operations` | every built-in op: its contract, kind and explainer (`catalog/`, a file per family); running it (`exec/`, a file per family); parameters from text (`params`); the guide and its checks (`guide/`); input roles and the plots that show each op (`roles`) |
+| `garnish-pipeline` | every built-in op: its contract, kind and explainer (`catalog/`, a file per family); running it (`exec/`, a file per family); parameters from text (`params`); the guide and its checks (`guide/`); input roles and the plots that show each op (`roles`); the plot catalog (`plots/`: every plot's family, inputs by role, grammar or gallery) and significance brackets from `garnish-ops`' pairwise tests; a table as lienzo's data (`plots::data`) |
 | `garnish-session` | the session document (`session.json`): views, analyses, palettes; its version and migrations; curation steps and saved figures; views drawn as figures or charts (`draw`); compiled to a `pipeline.json` (`compile`); the reproduction text |
+
+### packages/runtime/domain
+
+| Crate | Owns |
+|---|---|
 | `garnish-runtime` | garnish on `kitchen-client`: script ops, the catalog, the runner, a local runtime |
+| `garnish-service` | a screen's work, the same in the desktop, `garnish serve` and a page's worker: tables opened, rows on screen, views drawn, figures, tables saved as new files |
+
+Figures are drawn by [lienzo](https://github.com/neuro-kitchen/lienzo), a standalone library (it was
+`garnish-plot` until 12-08): the grammar of graphics, gallery charts, SVG, PDF and PNG, from any Arrow
+table. It runs no statistics: garnish keeps its plot catalog and runs the tests behind brackets.
+`garnish.plot` in Python re-exports `lienzo.plot`.
 
 ### Front ends
 
-Every front end runs an op the same way: `garnish_operations::execute`, by id, with the op's
+Every front end runs an op the same way: `garnish_pipeline::execute`, by id, with the op's
 parameters.
 
 | Front end | How |
@@ -74,8 +86,8 @@ schema is stale; `GARNISH_BLESS=1` rewrites them.
 | Document | Type | Version |
 |---|---|---|
 | `session.json` | `garnish_session::SessionDoc` | `SESSION_VERSION`; older ones read through `migrate` |
-| figure | `garnish_plot::Figure` | `FIGURE_VERSION` |
-| chart | `garnish_plot::Chart` | `CHART_VERSION` |
+| figure | `lienzo::Figure` | `FIGURE_VERSION` |
+| chart | `lienzo::Chart` | `CHART_VERSION` |
 | `pipeline.json` | `kitchen_contract::Pipeline` | kitchen's `PIPELINE_VERSION` |
 
 ## Raw is never touched
@@ -97,7 +109,7 @@ The raw file itself is never mapped: another program shortening a mapped file wo
 - **Steps** on a mapped table run in batches; their result is a new mapped table in a `step-<hash>`
   folder, reused when the same steps run again. Sorting and filling gaps read one column whole; a
   median per group reads the named columns.
-- **Operations** read their columns into memory. `garnish_operations::memory` estimates what an
+- **Operations** read their columns into memory. `garnish_pipeline::memory` estimates what an
   operation needs and refuses one that will not fit, with the reason; `--anyway` (CLI),
   `GARNISH_RUN_ANYWAY=1` or the app's Table menu runs it anyway.
 

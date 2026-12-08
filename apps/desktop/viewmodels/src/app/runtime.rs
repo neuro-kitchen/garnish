@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use garnish_model::PortType;
+use garnish_data::PortType;
 use kitchen_client::{RuntimeError, Source, Target};
 use kitchen_contract::{Format, ParamValue, RunRecord};
 
@@ -33,8 +33,8 @@ impl AppViewModel {
 
     /// Whether work that may not fit in memory runs too, the other way than now.
     pub fn toggle_run_anyway(&mut self) {
-        let on = !garnish_operations::memory::runs_anyway();
-        garnish_operations::memory::run_anyway(on);
+        let on = !garnish_pipeline::memory::runs_anyway();
+        garnish_pipeline::memory::run_anyway(on);
         self.status =
             if on { "Work that may not fit in memory runs too" } else { "Work that may not fit in memory is refused" }
                 .into();
@@ -53,7 +53,7 @@ impl AppViewModel {
 
     /// Returns the shipped Markdown explainer for any `garnish:*` operation.
     pub fn op_explainer(&self, op_id: &str) -> &'static str {
-        garnish_operations::defs()
+        garnish_pipeline::defs()
             .iter()
             .find(|d| d.spec.id == op_id)
             .map(|d| d.doc)

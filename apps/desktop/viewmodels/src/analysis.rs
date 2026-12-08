@@ -7,8 +7,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use garnish_model::PortType;
-use garnish_operations::roles::{self, ColumnKind};
+use garnish_data::PortType;
+use garnish_pipeline::roles::{self, ColumnKind};
 use kitchen_client::{Caller, Runtime, Source, Target};
 use kitchen_contract::{Endpoint, Format, Node, Pipeline, RunRecord, RunStatus};
 
@@ -17,7 +17,7 @@ use crate::{AnalysisEntry, AppViewModel};
 
 /// Op `op`'s title.
 pub fn op_title(op: &str) -> String {
-    garnish_operations::defs()
+    garnish_pipeline::defs()
         .into_iter()
         .find(|d| d.spec.id == op)
         .map(|d| d.spec.title)
@@ -27,7 +27,7 @@ pub fn op_title(op: &str) -> String {
 /// Op `op`'s options: its parameters that are not inputs.
 pub fn op_options(op: &str) -> Vec<kitchen_contract::ParamSpec> {
     let ins: Vec<&str> = roles::inputs(op).iter().map(|r| r.param).collect();
-    garnish_operations::defs()
+    garnish_pipeline::defs()
         .into_iter()
         .find(|d| d.spec.id == op)
         .map(|d| d.spec.params.into_iter().filter(|p| !ins.contains(&p.name.as_str())).collect())
@@ -258,7 +258,7 @@ impl AppViewModel {
 
     /// The ops that fit what analysis `a` compares (the guide's picks, best first), with why.
     pub fn analysis_suggestions(&self, a: &AnalysisDoc) -> Vec<(String, String)> {
-        use garnish_operations::guide::{Assessment, Mapping, Var, suggest};
+        use garnish_pipeline::guide::{Assessment, Mapping, Var, suggest};
         let Some(t) = self.active_table.as_ref() else { return Vec::new() };
         let var = |k: &str| -> Option<Var> {
             let n = a.inputs.get(k).filter(|s| !s.is_empty())?.clone();
@@ -279,7 +279,7 @@ impl AppViewModel {
     }
 
     /// The checks on analysis `id`'s data (from its first plot's drawing).
-    pub fn analysis_checks(&self, id: usize) -> Vec<garnish_operations::guide::DataCheckItem> {
+    pub fn analysis_checks(&self, id: usize) -> Vec<garnish_pipeline::guide::DataCheckItem> {
         self.analysis_plots(id)
             .first()
             .and_then(|v| self.view_output(v.id))
@@ -343,7 +343,7 @@ impl AnalysisJob {
         let go = || -> Result<(AnalysisEntry, RunRecord), String> {
             let path = self.table.file(self.runtime.as_ref(), &self.caller)?;
             let format = Format::parse(crate::jobs::table_format(&path)).unwrap_or_else(|_| Format("parquet".into()));
-            let def = garnish_operations::defs()
+            let def = garnish_pipeline::defs()
                 .into_iter()
                 .find(|d| d.spec.id == self.analysis.op)
                 .ok_or_else(|| format!("{} is not an operation", self.analysis.op))?;
@@ -353,7 +353,7 @@ impl AnalysisJob {
                     node = node.with(k, v);
                 }
             }
-            let mut g = Pipeline::new(garnish_model::APP);
+            let mut g = Pipeline::new(garnish_data::APP);
             g.sources.insert("table".into(), PortType::Table.contract());
             g.nodes.insert("analysis".into(), node);
             g.connect(Endpoint::source("table"), Endpoint::port("analysis", "table"));

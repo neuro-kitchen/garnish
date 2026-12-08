@@ -17,6 +17,7 @@ mod console;
 pub mod device;
 mod examples;
 pub mod jobs;
+pub mod plugin;
 mod quick;
 mod table;
 pub mod views;
@@ -29,11 +30,11 @@ use kitchen_client::Runtime;
 
 pub use garnish_core::{ArithOp, CurationOpKind, CurationStep, CurationStepReport, FilterCmp};
 /// How garnish reads scripts (`@garnish.op`).
-pub use garnish_model::script_options;
+pub use garnish_data::script_options;
 /// The ops' catalog, input roles and guide.
-pub use garnish_operations as operations;
+pub use garnish_pipeline as operations;
 /// Colour science for the palette editor (Lab, ΔE, colour-vision simulation, harmonies).
-pub use garnish_plot::color;
+pub use lienzo::color;
 /// The session document (`session.json`): views, analyses, palettes.
 pub use garnish_session as session;
 /// The runtime the screens ask (rows on screen, off the UI thread).
@@ -49,7 +50,7 @@ pub use quick::{PipelineStep, QuickPlot, StatOp, op_title};
 pub use table::{ColumnSummary, LoadedTable, TableGrid, role_label};
 
 /// Factory closure provided by `garnish-app` to hot-rebuild the runtime when the user changes
-/// compute backend in Settings → Compute (keeps `garnish-viewmodels` free of `garnish-runtime`).
+/// compute backend in Settings → Compute (keeps `garnish-app-viewmodels` free of `garnish-runtime`).
 pub type RuntimeFactory = Arc<dyn Fn(&Path, ComputeTarget) -> Result<Arc<dyn Runtime>, String> + Send + Sync>;
 
 /// The top-level workspaces of the garnish application (`knowledge/app-design/apps.md`).

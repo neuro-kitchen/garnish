@@ -1,5 +1,5 @@
 [package]
-name = "garnish-viewmodels"
+name = "garnish-app-viewmodels"
 description = "Headless-testable MVVM view-models for garnish: state, screen offers, and commands over kitchen-client::Runtime"
 version.workspace = true
 edition.workspace = true
@@ -10,10 +10,10 @@ repository.workspace = true
 
 [dependencies]
 garnish-core = { workspace = true, features = ["compute"] }
-garnish-model.workspace = true
-garnish-operations.workspace = true
+garnish-data.workspace = true
+garnish-pipeline.workspace = true
 # Figures as specs and scenes (the runtime writes SVG, PDF and PNG)
-garnish-plot.workspace = true
+lienzo.workspace = true
 garnish-session.workspace = true
 # The example tables; what the runtime's answers carry (DrawRequest, Drawn, Extra)
 garnish-service.workspace = true
@@ -24,6 +24,8 @@ kitchen-contract.workspace = true
 kitchen-scripts.workspace = true
 kitchen-client.workspace = true
 serde.workspace = true
+# A plugin registered twice is logged
+tracing.workspace = true
 serde_json.workspace = true
 
 # The Console reads tables itself (mapped files): the desktop's only

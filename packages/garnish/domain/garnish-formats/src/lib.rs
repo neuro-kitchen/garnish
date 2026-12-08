@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use garnish_core::Table;
 use garnish_io::{open_table, read_table, variables, write_table};
-use garnish_model::PortType;
-use garnish_plot::{Figure, render_svg};
+use garnish_data::PortType;
+use lienzo::{Figure, render_svg};
 use kitchen_contract::Format;
 use serde_json::{Value, json};
 
@@ -103,6 +103,8 @@ pub fn save_table(table: &Table, path: &Path) -> Result<(), String> {
 
 /// Renders `figure` over `table` and exports to `.svg`, `.pdf`, or `.png`.
 pub fn export_figure(figure: &Figure, table: &Table, output: &Path) -> Result<(), String> {
-    let svg = render_svg(figure, table).map_err(|e| e.to_string())?;
-    garnish_plot::export::write(&svg, output).map_err(|e| e.to_string())
+    // Arrow with each column's unit and label in its metadata (lienzo's axis titles)
+    let data = lienzo::Data::from(table.to_batch().map_err(|e| e.to_string())?);
+    let svg = render_svg(figure, &data).map_err(|e| e.to_string())?;
+    lienzo::export::write(&svg, output).map_err(|e| e.to_string())
 }

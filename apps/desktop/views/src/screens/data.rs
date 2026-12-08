@@ -8,7 +8,7 @@ use gpui::{
 };
 use std::sync::Arc;
 
-use garnish_viewmodels::kitchen_client::{Caller, Runtime};
+use garnish_app_viewmodels::kitchen_client::{Caller, Runtime};
 use kitchen_table::{Column, Page, RowSource, RowView, TableData, TableEvent, TableView};
 use kitchen_ui::theme::{self, color};
 
@@ -19,7 +19,7 @@ use crate::{SharedVm, WorkbenchEvent};
 pub struct DataScreen {
     vm: SharedVm,
     table: Entity<TableView>,
-    /// The table shown (its [`garnish_viewmodels::LoadedTable::id`]).
+    /// The table shown (its [`garnish_app_viewmodels::LoadedTable::id`]).
     shown: Option<u64>,
 }
 
@@ -61,7 +61,7 @@ impl DataScreen {
             return;
         };
         let roles: Vec<Option<SharedString>> =
-            loaded.columns.iter().map(|c| Some(garnish_viewmodels::role_label(c.role).into())).collect();
+            loaded.columns.iter().map(|c| Some(garnish_app_viewmodels::role_label(c.role).into())).collect();
         self.table.update(cx, |t, cx| t.set_roles(roles, cx));
         if self.shown == Some(loaded.id) {
             return;
@@ -79,7 +79,7 @@ impl DataScreen {
 }
 
 /// A table's columns, no rows: what the table view lays out before rows come.
-pub(crate) fn columns_of(loaded: &garnish_viewmodels::LoadedTable) -> TableData {
+pub(crate) fn columns_of(loaded: &garnish_app_viewmodels::LoadedTable) -> TableData {
     let columns = loaded
         .columns
         .iter()
@@ -114,7 +114,7 @@ impl RowSource for HandleRows {
         let sort = view.sort.map(|(j, ascending)| name(j).map(|n| (n, !ascending))).transpose()?;
         let only = view.only.clone().map(|(j, v)| name(j).map(|n| (n, v.to_string()))).transpose()?;
         let page =
-            garnish_viewmodels::table_rows(self.runtime.as_ref(), &self.caller, &self.handle, sort, only, start, len)?;
+            garnish_app_viewmodels::table_rows(self.runtime.as_ref(), &self.caller, &self.handle, sort, only, start, len)?;
         Ok(Page { start, total: page.total, data: TableData::from_table("", &page.table), rows: page.rows })
     }
 }

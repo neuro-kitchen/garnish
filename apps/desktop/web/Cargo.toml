@@ -15,8 +15,8 @@ crate-type = ["cdylib", "rlib"]
 # Everything is for the browser; on other targets the crate is empty (so the workspace builds)
 [target.'cfg(target_family = "wasm")'.dependencies]
 garnish-app-runtime.workspace = true
-garnish-viewmodels.workspace = true
-garnish-views.workspace = true
+garnish-app-viewmodels.workspace = true
+garnish-app-views.workspace = true
 garnish-core.workspace = true
 gpui-kit.workspace = true
 kitchen-ui.workspace = true

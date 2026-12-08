@@ -49,8 +49,8 @@ code. In a container: [deploy/README.md](deploy/README.md).
 
 | Folder | What |
 |---|---|
-| `packages/garnish/lib/` | the library: `garnish-core` (tables on `kitchen-table`), `garnish-io` (formats), `garnish-ops` (statistics), `garnish-plot` (figures, charts, the plot catalog), `garnish` (all of them) |
-| `packages/garnish/domain/` | garnish on kitchen's contract: `garnish-operations` (every op), `garnish-session` (`session.json`: views, steps, figures), `garnish-runtime`, `garnish-model`, `garnish-formats` |
+| `packages/garnish/lib/` | the library: `garnish-core` (tables on `kitchen-table`), `garnish-io` (formats), `garnish-ops` (statistics), `garnish` (all of them). Figures come from [lienzo](https://github.com/neuro-kitchen/lienzo) |
+| `packages/garnish/domain/` | garnish on kitchen's contract: `garnish-pipeline` (every op), `garnish-session` (`session.json`: views, steps, figures), `garnish-runtime`, `garnish-data`, `garnish-formats` |
 | `packages/python/` | the Python package and its extension |
 | `apps/cli/`, `apps/desktop/` | the `garnish` command; the app: view-models, views, the desktop binary, the page (`web`) and its worker (`engine-web`) |
 | `xtask/` | the one build, the layout check |

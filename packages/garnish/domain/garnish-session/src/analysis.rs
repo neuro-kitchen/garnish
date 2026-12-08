@@ -31,12 +31,12 @@ fn garnish_provider() -> String {
 impl AnalysisDoc {
     /// Its name for people: the op and what it compares ("Welch's ANOVA · sepal_length by species").
     pub fn title(&self) -> String {
-        let op = garnish_operations::defs()
+        let op = garnish_pipeline::defs()
             .into_iter()
             .find(|d| d.spec.id == self.op)
             .map(|d| d.spec.title)
             .unwrap_or_else(|| self.op.clone());
-        let ins: Vec<&str> = garnish_operations::roles::inputs(&self.op)
+        let ins: Vec<&str> = garnish_pipeline::roles::inputs(&self.op)
             .iter()
             .filter_map(|r| self.inputs.get(r.param).map(String::as_str))
             .filter(|c| !c.is_empty())
@@ -57,7 +57,7 @@ impl AnalysisDoc {
 
     /// Every required input is filled.
     pub fn ready(&self) -> bool {
-        garnish_operations::roles::inputs(&self.op)
+        garnish_pipeline::roles::inputs(&self.op)
             .iter()
             .all(|r| r.optional || self.inputs.get(r.param).is_some_and(|v| !v.is_empty()))
     }

@@ -24,7 +24,8 @@ anyhow.workspace = true
 gpui-kit.workspace = true
 garnish-core = { workspace = true, features = ["compute"] }
 garnish-runtime.workspace = true
-garnish-viewmodels.workspace = true
-garnish-views.workspace = true
+garnish-app-viewmodels.workspace = true
+garnish-app-api.workspace = true
+garnish-app-views.workspace = true
 kitchen-client.workspace = true
 kitchen-ui.workspace = true

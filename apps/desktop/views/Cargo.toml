@@ -1,5 +1,5 @@
 [package]
-name = "garnish-views"
+name = "garnish-app-views"
 description = "GPUI views for garnish on kitchen-ui, kitchen-views, and kitchen-shell (never calls runtime directly)"
 version.workspace = true
 edition.workspace = true
@@ -17,8 +17,10 @@ kitchen-shell.workspace = true
 # The Pipeline workspace every app shares
 kitchen-pipeline.workspace = true
 kitchen-contract.workspace = true
-garnish-plot.workspace = true
-garnish-viewmodels.workspace = true
+lienzo.workspace = true
+garnish-app-viewmodels.workspace = true
+# The command ids and the plugin panels (what plugins see of the app)
+garnish-app-api.workspace = true
 serde_json.workspace = true
 # Instant on a page too
 web-time.workspace = true

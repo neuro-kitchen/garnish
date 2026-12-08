@@ -10,7 +10,7 @@
 //!
 //! A [`Format`] opens a file as a [`Source`] of the base data; [`Formats`] is the registry the front
 //! ends open files through. The generic formats are registered by
-//! [`Formats::builtin`]; the domain (`garnish-plot`) and plugins add theirs with
+//! [`Formats::builtin`]; the domain (lienzo's figures) and plugins add theirs with
 //! [`Formats::register`], before the generic ones when they are more specific.
 //!
 //! Formats read in pieces (`read`): a file is never assumed to fit in memory, and a browser page

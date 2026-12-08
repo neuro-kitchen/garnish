@@ -18,9 +18,9 @@ default = []
 [dependencies]
 garnish.workspace = true
 # Figures, with their PDF and PNG export
-garnish-plot = { workspace = true, features = ["pdf", "png"] }
+lienzo = { workspace = true, features = ["pdf", "png"] }
 # Ops run as the app runs them; sessions saved by the app
-garnish-operations.workspace = true
+garnish-pipeline.workspace = true
 garnish-session.workspace = true
 kitchen-contract.workspace = true
 # `garnish serve`: garnish's runtime on kitchen-server (WebTransport, Connect)

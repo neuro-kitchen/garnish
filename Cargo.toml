@@ -8,20 +8,22 @@ members = [
     "packages/garnish/lib/garnish-core",
     "packages/garnish/lib/garnish-io",
     "packages/garnish/lib/garnish-ops",
-    "packages/garnish/lib/garnish-plot",
 
     # ---- packages/garnish/domain: garnish described to kitchen's contract & runtime ----
-    "packages/garnish/domain/garnish-model",
+    "packages/garnish/domain/garnish-data",
     "packages/garnish/domain/garnish-formats",
-    "packages/garnish/domain/garnish-operations",
+    "packages/garnish/domain/garnish-pipeline",
     "packages/garnish/domain/garnish-session",
-    "packages/garnish/domain/garnish-service",
-    "packages/garnish/domain/garnish-runtime",
+
+    # ---- packages/runtime/domain: garnish on kitchen's runtime (the desktop, the CLI, the server) ----
+    "packages/runtime/domain/garnish-runtime",
+    "packages/runtime/domain/garnish-service",
 
     # ---- apps/: the command line and the desktop app (MVVM) ----
     "apps/cli",
     "apps/desktop/runtime",
     "apps/desktop/viewmodels",
+    "apps/desktop/api",
     "apps/desktop/views",
     "apps/desktop/app",
     "apps/desktop/web",
@@ -30,7 +32,6 @@ members = [
     # ---- packages/python/bindings: the Python extension and its binding crates ----
     "packages/python/bindings/garnish-py",
     "packages/python/bindings/garnish-py-core",
-    "packages/python/bindings/garnish-py-plot",
 
     # ---- tools/: never published ----
     "xtask",
@@ -51,18 +52,20 @@ garnish = { path = "packages/garnish/lib/garnish", version = "0.0.1" }
 garnish-core = { path = "packages/garnish/lib/garnish-core", version = "0.0.1", default-features = false }
 garnish-io = { path = "packages/garnish/lib/garnish-io", version = "0.0.1", default-features = false }
 garnish-ops = { path = "packages/garnish/lib/garnish-ops", version = "0.0.1", default-features = false }
-garnish-plot = { path = "packages/garnish/lib/garnish-plot", version = "0.0.1", default-features = false }
-garnish-model = { path = "packages/garnish/domain/garnish-model", version = "0.0.1" }
+# Figures (grammar of graphics, gallery, SVG/PDF/PNG): neuro-kitchen/lienzo, garnish-plot until 12-08;
+# the git branch until 0.0.1 is on crates.io
+lienzo = { git = "https://github.com/neuro-kitchen/lienzo", branch = "versions/v0.0.1", version = "0.0.1", default-features = false }
+garnish-data = { path = "packages/garnish/domain/garnish-data", version = "0.0.1" }
 garnish-formats = { path = "packages/garnish/domain/garnish-formats", version = "0.0.1" }
-garnish-operations = { path = "packages/garnish/domain/garnish-operations", version = "0.0.1", default-features = false }
+garnish-pipeline = { path = "packages/garnish/domain/garnish-pipeline", version = "0.0.1", default-features = false }
 garnish-session = { path = "packages/garnish/domain/garnish-session", version = "0.0.1" }
-garnish-service = { path = "packages/garnish/domain/garnish-service", version = "0.0.1" }
-garnish-runtime = { path = "packages/garnish/domain/garnish-runtime", version = "0.0.1", default-features = false }
-garnish-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.1" }
-garnish-views = { path = "apps/desktop/views", version = "0.0.1" }
+garnish-service = { path = "packages/runtime/domain/garnish-service", version = "0.0.1" }
+garnish-runtime = { path = "packages/runtime/domain/garnish-runtime", version = "0.0.1", default-features = false }
+garnish-app-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.1" }
+garnish-app-api = { path = "apps/desktop/api", version = "0.0.1" }
+garnish-app-views = { path = "apps/desktop/views", version = "0.0.1" }
 garnish-app-runtime = { path = "apps/desktop/runtime", version = "0.0.1" }
 garnish-py-core = { path = "packages/python/bindings/garnish-py-core", default-features = false }
-garnish-py-plot = { path = "packages/python/bindings/garnish-py-plot", default-features = false }
 
 # ---- Kitchen shared contract, runtime and interface (versions/v0.0.16 until it is tagged) ----
 # Polars and mapped columns are added off wasm by garnish-core (a browser has neither)
@@ -99,10 +102,6 @@ polars = { version = "0.55.2", default-features = false, features = ["lazy", "fm
 sysinfo = { version = "0.40.4", default-features = false, features = ["system"] }
 zarrs = { version = "0.23.14", default-features = false, features = ["blosc", "crc32c", "gzip", "sharding", "zstd", "filesystem"] }
 
-# ---- Figures exported in pure Rust: PNG through resvg, PDF through svg2pdf ----
-resvg = { version = "0.50.0", default-features = false, features = ["text", "system-fonts"] }
-svg2pdf = "0.13.0"
-
 # ---- Statistics: probability distributions (CDFs and quantiles for p-values and intervals) ----
 statrs = "0.19.1"
 
@@ -129,7 +128,7 @@ pyo3-stub-gen = "0.23.3"
 
 # ---- Common ----
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 toml = "1.2.3"
 schemars = "1.2.3"
 thiserror = "2.0.21"

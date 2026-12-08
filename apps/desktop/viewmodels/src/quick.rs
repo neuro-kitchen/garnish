@@ -83,7 +83,7 @@ pub struct PipelineStep {
 
 /// An op's name for people ("Welch's ANOVA"), or its id when it is not garnish's.
 pub fn op_title(id: &str) -> String {
-    garnish_operations::defs()
+    garnish_pipeline::defs()
         .into_iter()
         .find(|d| d.spec.id == id)
         .map(|d| d.spec.title)

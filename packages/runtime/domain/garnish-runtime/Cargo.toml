@@ -1,0 +1,33 @@
+[package]
+name = "garnish-runtime"
+description = "Garnish wired into kitchen's shared runtime: catalog, .garnish/ops scripts, .garnish/ store, and GarnishRunner for kitchen-client::Local"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["garnish-pipeline/wgpu"]
+cpu = ["garnish-pipeline/cpu"]
+cuda = ["garnish-pipeline/cuda"]
+hip = ["garnish-pipeline/hip"]
+
+[dependencies]
+garnish-core = { workspace = true, features = ["compute"] }
+garnish-data.workspace = true
+garnish-formats.workspace = true
+garnish-pipeline = { workspace = true, default-features = false }
+garnish-session.workspace = true
+# The screens' work (tables by rows, views drawn), shared with `garnish serve` and the page's engine
+garnish-service.workspace = true
+kitchen-contract.workspace = true
+kitchen-scripts.workspace = true
+kitchen-store.workspace = true
+kitchen-client.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+lienzo.workspace = true

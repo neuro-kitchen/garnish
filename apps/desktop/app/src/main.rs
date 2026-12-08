@@ -1,12 +1,13 @@
 //! `garnish-app`: desktop binary assembling `garnish-runtime` (`kitchen-client::Local`),
-//! `garnish-viewmodels`, and `garnish-views` (GPUI on `kitchen-shell`).
+//! `garnish-app-viewmodels`, `garnish-app-views` (GPUI on `kitchen-shell`) and the plugins this
+//! build has (`garnish-app-api`).
 
 extern crate gpui_kit as gpui;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use garnish_viewmodels::AppViewModel;
+use garnish_app_viewmodels::AppViewModel;
 use gpui::component::TitleBar;
 use gpui::{
     Bounds, TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, px, size,
@@ -14,8 +15,16 @@ use gpui::{
 use kitchen_ui::icons::AppAssets;
 use kitchen_ui::theme::{self, Look, Palette};
 
+/// The plugins this build has (none yet: a domain plugin goes in `apps/desktop/plugins/<domain>`
+/// and is pushed here).
+fn register_plugins() {
+    let plugins: Vec<Arc<dyn garnish_app_api::plugin::Plugin>> = Vec::new();
+    garnish_app_api::register(plugins);
+}
+
 fn main() -> anyhow::Result<()> {
     garnish_core::init();
+    register_plugins();
     let arg_path = std::env::args().nth(1).filter(|a| !a.starts_with('-')).map(PathBuf::from);
     let (workspace, initial_file) = match arg_path {
         Some(p) if p.is_file() || p.extension().is_some_and(|e| e.eq_ignore_ascii_case("zarr")) => {
@@ -26,12 +35,12 @@ fn main() -> anyhow::Result<()> {
         None => (std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), None),
     };
     let light = std::env::args().any(|a| a == "--light");
-    let probed = garnish_viewmodels::device::probe_compute(None);
+    let probed = garnish_app_viewmodels::device::probe_compute(None);
     let runtime = Arc::new(
         garnish_runtime::local(&workspace, probed.active, 2)
             .map_err(|e| anyhow::anyhow!("failed to open garnish runtime: {e}"))?,
     );
-    let factory: garnish_viewmodels::RuntimeFactory = Arc::new(|ws, target| {
+    let factory: garnish_app_viewmodels::RuntimeFactory = Arc::new(|ws, target| {
         garnish_runtime::local(ws, target, 2)
             .map(|r| Arc::new(r) as Arc<dyn kitchen_client::Runtime>)
             .map_err(|e| e.to_string())
@@ -45,7 +54,7 @@ fn main() -> anyhow::Result<()> {
         gpui_kit::init(cx);
         theme::fonts::load(cx);
         theme::use_look(Look::new(Palette::PAPRIKA).with_dark(!light), cx);
-        garnish_views::bind_keys(cx);
+        garnish_app_views::bind_keys(cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions { title: Some("garnish".into()), ..TitleBar::title_bar_options() }),
@@ -56,7 +65,7 @@ fn main() -> anyhow::Result<()> {
             window_decorations: Some(WindowDecorations::Client),
             ..TitleBar::window_options()
         };
-        let _ = garnish_views::open_shell(vm, options, cx);
+        let _ = garnish_app_views::open_shell(vm, options, cx);
         cx.activate(true);
     });
     Ok(())

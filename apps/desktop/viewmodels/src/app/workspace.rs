@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use garnish_core::Role;
-use garnish_model::PortType;
+use garnish_data::PortType;
 use kitchen_client::{Caller, OpsFilter, Request, Runtime, RuntimeError};
 use kitchen_contract::Type;
 use serde_json::{Value, json};

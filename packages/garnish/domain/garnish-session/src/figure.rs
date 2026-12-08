@@ -2,7 +2,7 @@
 
 use garnish_core::Table;
 use garnish_core::compute::ComputeTarget;
-use garnish_plot::{Drawing, ThemeName};
+use lienzo::{Drawing, ThemeName};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

@@ -1,7 +1,7 @@
 //! The example datasets the welcome screen offers.
 
 use garnish_core::Table;
-use garnish_plot::scene::{Scene, Shape};
+use lienzo::scene::{Scene, Shape};
 
 use garnish_service::examples as datasets;
 

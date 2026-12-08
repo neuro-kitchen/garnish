@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use garnish_plot::color::relative_luminance;
+use lienzo::color::relative_luminance;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -41,7 +41,7 @@ pub struct PaletteSpec {
 
 impl PaletteSpec {
     /// Applies the palette's background to a plot style that sets none (with text that reads on it).
-    pub fn apply_background(&self, style: &mut garnish_plot::PlotStyle) {
+    pub fn apply_background(&self, style: &mut lienzo::PlotStyle) {
         if style.background.is_none()
             && let Some(bg) = &self.background
         {

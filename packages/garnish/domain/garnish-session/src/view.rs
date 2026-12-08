@@ -2,7 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use garnish_plot::{BracketLabel, PlotKind, PlotStyle};
+use garnish_pipeline::PlotKind;
+use lienzo::{BracketLabel, PlotStyle};
 use kitchen_contract::ParamValue;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -142,7 +143,7 @@ impl ViewDoc {
 
     /// Its steps in words (`PCA → k-means`), from the ops' titles.
     pub fn steps_label(&self) -> String {
-        let defs = garnish_operations::defs();
+        let defs = garnish_pipeline::defs();
         let title = |id: &str| {
             defs.iter().find(|d| d.spec.id == id).map(|d| d.spec.title.clone()).unwrap_or_else(|| id.to_string())
         };

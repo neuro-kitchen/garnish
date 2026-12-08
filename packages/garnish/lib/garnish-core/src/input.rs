@@ -1,6 +1,6 @@
 //! What a column input asks for: the kind of column (a measure, a grouping, several measures) and
 //! its role in an operation or a plot ("Dependent variable", "Source"). Operations
-//! (`garnish-operations::roles`) and plots (`garnish-plot::catalog`) describe their inputs with
+//! (`garnish-pipeline::roles`) and plots (`garnish-pipeline::plots`) describe their inputs with
 //! these, and a front end draws its fields from them.
 
 /// What kind of column an input takes.

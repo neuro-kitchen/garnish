@@ -4,7 +4,7 @@ pub fn run() -> anyhow::Result<()> {
     println!("tables: csv, tsv, parquet, ipc/arrow/feather, json, ndjson/jsonl, zarr");
     let devices: Vec<&str> = garnish::core::compute::ComputeTarget::usable().iter().map(|t| t.name()).collect();
     println!("compute: {} (runs on {})", devices.join(", "), super::run::target().name());
-    println!("ops: {} built in (garnish ops lists them)", garnish_operations::defs().len());
-    println!("figures: svg, pdf, png; {} plot kinds", garnish_plot::PlotKind::ALL.len());
+    println!("ops: {} built in (garnish ops lists them)", garnish_pipeline::defs().len());
+    println!("figures: svg, pdf, png; {} plot kinds", garnish_pipeline::PlotKind::ALL.len());
     Ok(())
 }

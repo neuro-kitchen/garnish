@@ -10,7 +10,7 @@ use kitchen_shell::frame::fit;
 use kitchen_ui::theme::{self, color};
 
 use crate::ui::{muted, section_label, status_dot};
-use crate::{SharedVm, Workbench, WorkbenchEvent, plot_canvas};
+use crate::{SharedVm, Workbench, WorkbenchEvent};
 
 /// VS Code-style Welcome overlay (shown on launch without taking a tab in the title-bar switcher;
 /// reopened anytime from `Help → Welcome` or `Ctrl+K`).
@@ -125,7 +125,7 @@ impl Render for WelcomeOverlay {
                             cx.notify();
                         });
                     }))
-                    .child(div().h(px(96.0)).w_full().child(plot_canvas::mini_canvas(scene)))
+                    .child(div().h(px(96.0)).w_full().child(crate::ui::plot::canvas::mini_canvas(scene)))
                     .child(
                         div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child(kind.title()),
                     )
