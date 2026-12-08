@@ -7,10 +7,10 @@ for features (the forms ask for what we need to reproduce). For a security probl
 ## Setup
 
 ```bash
+git clone https://github.com/neuro-kitchen/lienzo        # figures, a sibling checkout
 git clone https://github.com/neuro-kitchen/garnish && cd garnish
-uv sync                                   # Python development environment
+uv sync                                   # Python: builds and installs packages/python (editable) and ../lienzo
 cargo xtask build                         # every crate, --profile validate
-cd bindings/python && uv run --project ../.. maturin develop --profile validate && cd ../..
 ```
 
 ## One build
