@@ -78,7 +78,9 @@ __pycache__/
 *$py.class
 *.so
 .Python
-build/
+# Python build output (at the root and in the Python packages), not a source folder named build
+/build/
+packages/python/**/build/
 develop-eggs/
 dist/
 downloads/
