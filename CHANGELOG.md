@@ -5,6 +5,8 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## Unreleased
 
+## [0.0.1] - 2026-12-09
+
 ### Changed
 
 - PCA, probabilistic PCA, ICA and clustering come from `kitchen-math`, shared with dsp-kitchen.
@@ -19,6 +21,13 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
   writes over nothing.
 
 ### Added
+
+- **Code on the table** (Explore's Code tab): kitchen's Console on the table shown (Python, Rust,
+  SQL), its examples written for the table's columns; an answer opens as a new table (the source
+  is never written), an example's plot as a view, and Convert to script opens the steps in the
+  Code view. One Console session per project.
+- **The browser page reads tables ahead**: helper workers read the picked tables (up to 256 MB) as
+  Arrow while the page works (`garnish-table-helper`).
 
 - **The app in a browser**: `garnish serve` (with `serve-pair` for codes), the page, and a page that
   works alone on picked files; a container, a Quadlet and a smoke test.
