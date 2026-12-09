@@ -12,6 +12,8 @@
 #   engine/     the engine (garnish-engine-web) for a page that runs alone (GitHub Pages): a
 #               single-thread module in a worker of its own that reads the files the user picked
 #               and answers the page's calls as `garnish serve` does; a served page does not use it
+#   helper/     the helpers' module (garnish-table-helper): kitchen-web's helper workers read the
+#               picked tables ahead of their opening, on the device's other cores
 #
 # Each .wasm and .js is also written compressed (.br for `garnish serve`, .gz for a plain host).
 #
@@ -87,7 +89,10 @@ if [ "$WHICH" = all ] || [ "$WHICH" = engine ]; then
     export CARGO_TARGET_DIR="$target/web-engine"
     RUSTFLAGS='-C target-feature=+simd128' \
     build engine garnish_engine_web rustup run "$TOOLCHAIN" cargo build -p garnish-engine-web --lib --target wasm32-unknown-unknown --release
-    cp "$web/engine-worker.js" "$dist/engine/"
+    # The helpers' module (reads the picked tables ahead, on the device's other cores), one thread each
+    RUSTFLAGS='-C target-feature=+simd128' \
+    build helper garnish_table_helper rustup run "$TOOLCHAIN" cargo build -p garnish-table-helper --lib --target wasm32-unknown-unknown --release
+    cp "$web/engine-worker.js" "$web/helpers.js" "$web/helper-worker.js" "$dist/engine/"
 fi
 # The start page, the compressed copies and app.json with the module's sizes
 "$web/start/stage.sh" "$dist" "$here/app.json"

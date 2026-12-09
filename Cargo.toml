@@ -28,6 +28,7 @@ members = [
     "apps/desktop/app",
     "apps/desktop/web",
     "apps/desktop/engine-web",
+    "apps/desktop/table-helper",
 
     # ---- packages/python/bindings: the Python extension and its binding crates ----
     "packages/python/bindings/garnish-py",
