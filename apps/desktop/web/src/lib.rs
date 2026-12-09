@@ -13,7 +13,7 @@ use std::sync::Arc;
 use garnish_app_runtime::platform::remote;
 use garnish_app_viewmodels::AppViewModel;
 use gpui_kit::component::TitleBar;
-use gpui_kit::{App, TitlebarOptions, WindowOptions};
+use gpui_kit::{App, TaskExt as _, TitlebarOptions, WindowOptions};
 use kitchen_ui::icons::AppAssets;
 use kitchen_ui::theme::{self, Look, Palette};
 use kitchen_web::page as web_client;
@@ -147,7 +147,7 @@ pub fn start() {
                     titlebar: Some(TitlebarOptions { title: Some("garnish".into()), ..TitleBar::title_bar_options() }),
                     ..Default::default()
                 };
-                let _ = garnish_app_views::open_shell(vm, options, cx);
+                garnish_app_views::open_shell(vm, options, cx).detach_and_log_err(cx);
             });
         })
         .detach();

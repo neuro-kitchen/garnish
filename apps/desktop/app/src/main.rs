@@ -10,7 +10,8 @@ use std::sync::Arc;
 use garnish_app_viewmodels::AppViewModel;
 use gpui::component::TitleBar;
 use gpui::{
-    Bounds, TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, px, size,
+    Bounds, TaskExt as _, TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions,
+    px, size,
 };
 use kitchen_ui::icons::AppAssets;
 use kitchen_ui::theme::{self, Look, Palette};
@@ -65,7 +66,7 @@ fn main() -> anyhow::Result<()> {
             window_decorations: Some(WindowDecorations::Client),
             ..TitleBar::window_options()
         };
-        let _ = garnish_app_views::open_shell(vm, options, cx);
+        garnish_app_views::open_shell(vm, options, cx).detach_and_log_err(cx);
         cx.activate(true);
     });
     Ok(())

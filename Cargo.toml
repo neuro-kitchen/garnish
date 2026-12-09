@@ -88,9 +88,9 @@ kitchen-threads = { git = "https://github.com/neuro-kitchen/kitchen", branch = "
 kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
 
 # ---- Compute layer (decision 0018): CubeCL pinned through kitchen-compute ----
-kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.2", version = "0.0.2", default-features = false }
+kitchen-compute = { version = "0.0.2", default-features = false }
 # General math (linear algebra, clustering), shared by the projects
-kitchen-math = { git = "https://github.com/neuro-kitchen/kitchen-math", branch = "versions/v0.0.2", version = "0.0.2", default-features = false }
+kitchen-math = { version = "0.0.2", default-features = false }
 # Kernel crates name cubecl directly for `#[cube]`; version matches kitchen-compute's pin
 
 # ---- Numbers ----
@@ -107,8 +107,8 @@ zarrs = { version = "0.23.14", default-features = false, features = ["blosc", "c
 # ---- Statistics: probability distributions (CDFs and quantiles for p-values and intervals) ----
 statrs = "0.19.1"
 
-# ---- UI (GPUI through gpui-kit; must match kitchen's pin, 0.11.0 in v0.0.13: 0.12 waits for kitchen) ----
-gpui-kit = "0.11.0"
+# ---- UI (GPUI through gpui-kit; must match kitchen's pin: 0.13.0 in v0.0.16) ----
+gpui-kit = "0.13.0"
 
 # ---- the web apps (apps/desktop/web, engine-web, runtime) and `garnish serve` ----
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "io-util", "sync", "macros"] }
