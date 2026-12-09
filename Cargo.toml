@@ -68,27 +68,27 @@ garnish-app-views = { path = "apps/desktop/views", version = "0.0.1" }
 garnish-app-runtime = { path = "apps/desktop/runtime", version = "0.0.1" }
 garnish-py-core = { path = "packages/python/bindings/garnish-py-core", default-features = false }
 
-# ---- Kitchen shared contract, runtime and interface (versions/v0.0.16 until it is tagged) ----
+# ---- Kitchen shared contract, runtime and interface (the v0.0.16 tag) ----
 # Polars and mapped columns are added off wasm by garnish-core (a browser has neither)
-kitchen-dataframe = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
-kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
-kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
-kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
-kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
-kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
+kitchen-dataframe = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
+kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
+kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
+kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
+kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
 # cargo vb | vt | vc (xtask only, never published)
-kitchen-xtask = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
-kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
-kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
-kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
+kitchen-xtask = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
+kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
 # The project folder every app uses (`ProjectLayout`: .garnish/, results/, project.json)
-kitchen-services = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
-kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
+kitchen-services = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
+kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
 # Served (`garnish serve`) and the page's link (kitchen-web)
-kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
-kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
-kitchen-threads = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
-kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
+kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
+kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
+kitchen-threads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
+kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
 
 # ---- Compute layer (decision 0018): CubeCL pinned through kitchen-compute ----
 kitchen-compute = { version = "0.0.2", default-features = false }
