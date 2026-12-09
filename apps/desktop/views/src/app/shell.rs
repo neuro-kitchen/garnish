@@ -57,7 +57,7 @@ pub fn open_shell(
     // The project's Python environment (its venv, else the one for every project) for Code, the
     // Console and the table-code view
     kitchen_shell::python_env::set_project(Some(vm.workspace.clone()));
-    let wb: SharedVm = cx.new(|_| Workbench { vm, busy: false });
+    let wb: SharedVm = cx.new(|_| Workbench { vm, busy: false, open_script: None });
     Workbench::watch_raw(&wb, cx);
     Workbench::watch_calls(&wb, cx);
     kitchen_ui::window::open(
@@ -104,6 +104,7 @@ pub fn open_shell(
             // One Console, in Explore and in Code
             let console = crate::screens::code::console(&wb, window, cx);
             code_view.update(cx, |w, _| w.set_console(console.clone()));
+            let code_w = code_view.downgrade();
             let explore_view = cx.new(|cx| explore::ExploreWorkspace::new(wb.clone(), console, window, cx));
 
             let change = |id: &'static str, title: &'static str, f: fn(&mut AppViewModel)| {
@@ -288,7 +289,7 @@ pub fn open_shell(
 
             let (shell_w, home_w, pal_w) = (shell_entity.downgrade(), home_view.clone(), palette_modal.clone());
             window
-                .subscribe(&wb, cx, move |_, e: &WorkbenchEvent, window, cx| {
+                .subscribe(&wb, cx, move |wb_e, e: &WorkbenchEvent, window, cx| {
                     let e = *e;
                     let home = home_w.clone();
                     let pal = pal_w.clone();
@@ -319,6 +320,10 @@ pub fn open_shell(
                         WorkbenchEvent::ShowCode => {
                             s.set_overlay(None, window, cx);
                             s.set_workspace("code", cx);
+                            // A script waiting (the table's steps, converted) opens
+                            if let Some(path) = wb_e.update(cx, |w, _| w.open_script.take()) {
+                                let _ = code_w.update(cx, |c, cx| c.open_path(&path, window, cx));
+                            }
                         }
                         WorkbenchEvent::ClosePalette => s.set_overlay(None, window, cx),
                         WorkbenchEvent::OpenPaletteCreator => {

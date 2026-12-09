@@ -42,7 +42,7 @@ pub struct ExploreWorkspace {
     console: Entity<kitchen_editor::ConsoleView>,
     /// Python, Rust or SQL steps on the table shown (kitchen-editor's; a computer only).
     #[cfg(not(target_family = "wasm"))]
-    table_code: Entity<kitchen_editor::table_code::TableCode>,
+    table_code: Entity<kitchen_editor::ConsoleView>,
     plot_settings: Entity<crate::ui::plot::settings::PlotSettingsPanel>,
     last_selected_view_id: usize,
     shown_key: Option<(u64, bool)>,
@@ -99,7 +99,11 @@ impl ExploreWorkspace {
         })
         .detach();
         #[cfg(not(target_family = "wasm"))]
-        let table_code = code::table_code(&wb, window, cx);
+        let table_code = {
+            // The Code view's session: one Console for the project, each view its own history
+            let session = console.read(cx).session().clone();
+            code::table_code(&wb, session, window, cx)
+        };
         let mut me = Self {
             wb,
             #[cfg(not(target_family = "wasm"))]

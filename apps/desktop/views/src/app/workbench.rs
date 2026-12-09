@@ -10,6 +10,9 @@ pub struct Workbench {
     pub vm: AppViewModel,
     /// Work in progress off the UI thread (a table being read, a run).
     pub busy: bool,
+    /// A script to open when the Code workspace shows next ([`WorkbenchEvent::ShowCode`]): the
+    /// table's steps, converted.
+    pub open_script: Option<std::path::PathBuf>,
 }
 
 /// What the frame does on the workbench's behalf.
