@@ -445,7 +445,9 @@ impl ExploreWorkspace {
                     }
                     // Made in code and summarised, not edited here (a SQL step's editor is kitchen's
                     // table-code view)
-                    CurationOpKind::GroupBy { .. } | CurationOpKind::Sql { .. } => pbox = pbox.child(muted(step.summary())),
+                    CurationOpKind::GroupBy { .. } | CurationOpKind::Sql { .. } => {
+                        pbox = pbox.child(muted(step.summary()))
+                    }
                 }
                 card = card.child(pbox);
             }

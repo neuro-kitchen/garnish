@@ -39,7 +39,6 @@ pub struct ExploreWorkspace {
     pub(super) wb: SharedVm,
     table_view: Entity<TableView>,
     dock: Entity<crate::app::studio_dock::StudioDock>,
-    console: Entity<kitchen_editor::ConsoleView>,
     /// Python, Rust or SQL steps on the table shown (kitchen-editor's; a computer only).
     #[cfg(not(target_family = "wasm"))]
     table_code: Entity<kitchen_editor::ConsoleView>,
@@ -98,6 +97,8 @@ impl ExploreWorkspace {
             cx.notify();
         })
         .detach();
+        #[cfg(target_family = "wasm")]
+        let _ = console;
         #[cfg(not(target_family = "wasm"))]
         let table_code = {
             // The Code view's session: one Console for the project, each view its own history
@@ -110,7 +111,6 @@ impl ExploreWorkspace {
             table_code,
             table_view,
             dock,
-            console,
             plot_settings,
             last_selected_view_id,
             shown_key: None,
@@ -475,21 +475,19 @@ impl Render for ExploreWorkspace {
                     .p(px(12.0))
                     .child(self.plot_settings.clone())
                     .into_any_element(),
+                // One Console on the table shown, as lucem's Analyze (the project's session: the
+                // Code view shows the same history)
+                #[cfg(not(target_family = "wasm"))]
                 ExploreRightTab::Code => {
-                    let code = v_flex().flex_1().min_h_0().w_full();
-                    // Steps on the table above, the Console (garnish's tables by name) below
-                    #[cfg(not(target_family = "wasm"))]
-                    let code = code.child(div().flex_1().min_h_0().child(self.table_code.clone()));
-                    code.child(
-                        div()
-                            .flex_none()
-                            .h(px(240.0))
-                            .border_t_1()
-                            .border_color(color::border())
-                            .child(self.console.clone()),
-                    )
-                    .into_any_element()
+                    div().flex_1().min_h_0().w_full().child(self.table_code.clone()).into_any_element()
                 }
+                #[cfg(target_family = "wasm")]
+                ExploreRightTab::Code => kitchen_ui::widgets::EmptyState::new(
+                    IconName::SquareTerminal,
+                    "Code on the table",
+                    "Steps run programs: open the table in garnish's desktop app.",
+                )
+                .into_any_element(),
                 ExploreRightTab::Ops => self.render_ops_panel(&displayed, raw_rows, &steps, &reports, cx),
             };
 
