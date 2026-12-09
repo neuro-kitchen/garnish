@@ -170,7 +170,7 @@ impl AppViewModel {
     /// Where a step's answer is kept so it opens as a table: `.garnish/cache/table-code/`
     /// (remade by running the step again; the source is never written).
     pub fn code_answer_path(&self, step: usize) -> PathBuf {
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+        let stamp = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
         self.layout().cached("table-code").join(format!("step-{step}-{stamp}.parquet"))
     }
 }

@@ -24,6 +24,7 @@ garnish-app-runtime.workspace = true
 kitchen-contract.workspace = true
 # The Console's tables
 kitchen-scripts.workspace = true
+web-time.workspace = true
 kitchen-client.workspace = true
 serde.workspace = true
 # A plugin registered twice is logged

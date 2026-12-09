@@ -211,8 +211,11 @@ impl AppViewModel {
         // Tables of no file are this run of the app's own: ids start again with the next
         static RUN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
         let run = RUN.get_or_init(|| {
-            let now =
-                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+            // web_time: std's clock panics in a browser page, and it has no process id
+            let now = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+            #[cfg(target_family = "wasm")]
+            return format!("page-{now}");
+            #[cfg(not(target_family = "wasm"))]
             format!("{}-{now}", std::process::id())
         });
         let enabled: Vec<CurationStep> = self.curation_steps.iter().filter(|s| s.enabled).cloned().collect();
