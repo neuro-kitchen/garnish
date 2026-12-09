@@ -118,6 +118,11 @@ pub fn start() {
     let application = gpui_kit::Application::with_platform(platform);
     log::info!("garnish: threads in this build: {threads}, drawing: {:?}", backend());
     application.with_assets(AppAssets::new().all_icons()).run(|cx: &mut App| {
+        // A page has no system fonts: without one of its own, the first text drawn panics
+        // (Adwaita Sans, SIL Open Font License, as lucem's page; gpui falls back to it by name)
+        cx.text_system()
+            .add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!("AdwaitaSans-Regular.ttf").as_slice())])
+            .expect("the font");
         gpui_kit::init(cx);
         theme::fonts::load(cx);
         let dark = web_sys::window()
