@@ -5,14 +5,14 @@ pub mod code;
 pub mod data;
 pub mod explore;
 pub mod figures;
+pub mod home;
 pub mod palette;
 pub mod pipeline;
 pub mod settings;
 pub mod statistics;
 pub mod tables_pane;
-pub mod home;
 
 pub use analyses::AnalysesScreen;
 pub use data::DataScreen;
-pub use tables_pane::TablesSidePane;
 pub use home::HomeScreen;
+pub use tables_pane::TablesSidePane;

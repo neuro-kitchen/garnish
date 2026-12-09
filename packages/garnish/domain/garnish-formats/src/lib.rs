@@ -3,10 +3,10 @@
 use std::path::{Path, PathBuf};
 
 use garnish_core::Table;
-use garnish_io::{open_table, read_table, variables, write_table};
 use garnish_data::PortType;
-use lienzo::{Figure, render_svg};
+use garnish_io::{open_table, read_table, variables, write_table};
 use kitchen_contract::Format;
+use lienzo::{Figure, render_svg};
 use serde_json::{Value, json};
 
 /// File/folder extensions garnish recognizes as input tables.

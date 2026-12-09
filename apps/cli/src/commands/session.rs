@@ -85,8 +85,10 @@ pub fn run(args: SessionArgs) -> anyhow::Result<()> {
         if let Some(p) = palette {
             p.apply_background(&mut view.style);
         }
-        let drawn = view_table(&table, &view, target)
-            .and_then(|t| view.drawing(&t, args.dark, &colors).and_then(|d| garnish_pipeline::plots::data(&t).and_then(|t| d.svg(&t)).map_err(|e| e.to_string())));
+        let drawn = view_table(&table, &view, target).and_then(|t| {
+            view.drawing(&t, args.dark, &colors)
+                .and_then(|d| garnish_pipeline::plots::data(&t).and_then(|t| d.svg(&t)).map_err(|e| e.to_string()))
+        });
         match drawn {
             Ok(svg) => {
                 let path = args.output.join(format!("view{}.svg", view.id));
@@ -102,7 +104,9 @@ pub fn run(args: SessionArgs) -> anyhow::Result<()> {
     }
 
     for figure in &doc.figures {
-        match figure.table(&table, target).and_then(|t| garnish_pipeline::plots::data(&t).and_then(|t| figure.drawing.svg(&t)).map_err(|e| e.to_string())) {
+        match figure.table(&table, target).and_then(|t| {
+            garnish_pipeline::plots::data(&t).and_then(|t| figure.drawing.svg(&t)).map_err(|e| e.to_string())
+        }) {
             Ok(svg) => {
                 let path = args.output.join(format!("figure{}.svg", figure.id));
                 protect_raw(&source, &path)?;

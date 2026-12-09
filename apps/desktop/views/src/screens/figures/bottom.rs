@@ -1,6 +1,5 @@
 //! The panel under the artboard: the shown figure's summary, its result table, its text and code.
 
-use lienzo::ThemeName;
 use garnish_app_viewmodels::AnalysisEntry;
 use gpui::component::button::{Button, ButtonVariants as _};
 use gpui::component::{Sizable as _, h_flex, v_flex};
@@ -9,6 +8,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, div, px,
 };
 use kitchen_ui::theme::{self, color};
+use lienzo::ThemeName;
 
 use super::FiguresScreen;
 use super::controls::{FigBottomTab, chip};

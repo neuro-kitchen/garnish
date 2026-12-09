@@ -15,7 +15,7 @@ pub mod ui;
 
 pub use app::shell::{bind_keys, file_kinds, open_shell};
 pub use app::workbench::{SharedVm, Workbench, WorkbenchEvent};
-pub use screens::{AnalysesScreen, DataScreen, TablesSidePane, HomeScreen};
+pub use screens::{AnalysesScreen, DataScreen, HomeScreen, TablesSidePane};
 
 pub(crate) use app::workbench::export_figure;
 pub(crate) use ui::{muted, render_table_grid, section_label};

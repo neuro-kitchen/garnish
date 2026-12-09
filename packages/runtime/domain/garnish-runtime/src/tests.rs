@@ -5,9 +5,9 @@ use garnish_core::compute::ComputeTarget;
 use garnish_core::{ColumnData, Table};
 use garnish_pipeline::OpOutput;
 use garnish_pipeline::PlotKind;
-use lienzo::ThemeName;
 use garnish_session::{FigureSettings, ViewDoc, builtin_palettes};
 use kitchen_contract::ParamValue;
+use lienzo::ThemeName;
 
 use crate::node;
 use crate::script::Scripts;

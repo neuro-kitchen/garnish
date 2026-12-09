@@ -1,7 +1,6 @@
 //! The Figure node's section in the Pipeline inspector: a preview, the theme, and the settings
 //! Statistics shows ([`PlotSettingsPanel`]). A change is written into the node's `view` parameter.
 
-use lienzo::ThemeName;
 use gpui::component::v_flex;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -12,6 +11,7 @@ use kitchen_contract::ParamValue;
 use kitchen_pipeline::PipelineDoc;
 use kitchen_ui::theme::{self, color};
 use kitchen_ui::widgets::MenuSelect;
+use lienzo::ThemeName;
 
 use crate::ui::plot::settings::PlotSettingsPanel;
 use crate::{SharedVm, Workbench};
@@ -150,7 +150,9 @@ impl Render for FigureEditor {
                         .child("This figure was saved as it is. Changing a setting below replaces it."),
                 )
             })
-            .when_some(scene, |d, s| d.child(div().w_full().h(px(200.0)).child(crate::ui::plot::canvas::scene_canvas(&s))))
+            .when_some(scene, |d, s| {
+                d.child(div().w_full().h(px(200.0)).child(crate::ui::plot::canvas::scene_canvas(&s)))
+            })
             .when_some(error, |d, e| d.child(div().text_xs().text_color(color::danger()).child(e)))
             .child(
                 v_flex()

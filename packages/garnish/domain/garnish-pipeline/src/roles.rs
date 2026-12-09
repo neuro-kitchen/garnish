@@ -2,8 +2,8 @@
 //! measure, a grouping, two paired columns, a list of measures) and the plots that show its
 //! question. The Statistics workspace draws its input fields and its plots from these.
 
-pub use garnish_core::input::{ColumnKind, InputRole};
 use crate::plots::PlotKind;
+pub use garnish_core::input::{ColumnKind, InputRole};
 
 const fn role(param: &'static str, label: &'static str, kind: ColumnKind) -> InputRole {
     InputRole::new(param, label, kind)

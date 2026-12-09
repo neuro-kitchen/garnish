@@ -10,7 +10,6 @@ use gpui::{
 
 use kitchen_ui::theme::{self, color};
 
-
 /// One figure panel hosted inside the shared `kitchen_shell::container` `DockArea`.
 pub struct FigurePanel {
     pub figure_id: usize,

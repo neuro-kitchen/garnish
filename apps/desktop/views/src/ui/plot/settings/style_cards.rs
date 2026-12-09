@@ -3,7 +3,6 @@
 //! Features a Background dropdown (instead of 5 wrapped boxes), Font family selector,
 //! Tick angle (0° / 30° / 45° / 90°), Tick marks (Out / In / None), and quiet neutral segmented tracks.
 
-use lienzo::TickDirection;
 use garnish_app_viewmodels::session::{BracketLabel, ViewDoc};
 use gpui::assets::IconName;
 use gpui::component::button::{Button, ButtonVariants as _};
@@ -12,6 +11,7 @@ use gpui::component::{Icon, Sizable as _, h_flex};
 use gpui::{AnyElement, App, Context, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div, px};
 use kitchen_ui::theme::{self, color};
 use kitchen_ui::widgets::MenuSelect;
+use lienzo::TickDirection;
 
 use super::{PlotSettingsPanel, collapsible_header, field_row, section_box, seg_item, seg_track};
 use crate::SharedVm;
@@ -242,47 +242,46 @@ impl PlotSettingsPanel {
             )
         };
 
-        let stepper =
-            |key: &'static str, label: &'static str, value: String, f: fn(&mut lienzo::PlotStyle, i8)| {
-                let (a, b) = (set(self.wb.clone(), f, -1), set(self.wb.clone(), f, 1));
-                field_row(
-                    label,
-                    h_flex()
-                        .justify_end()
-                        .child(
-                            h_flex()
-                                .p(px(2.0))
-                                .gap(px(2.0))
-                                .items_center()
-                                .bg(color::canvas())
-                                .rounded(px(theme::RADIUS_SM))
-                                .child(
-                                    Button::new(SharedString::from(format!("ps-{key}-dn-{id}")))
-                                        .ghost()
-                                        .xsmall()
-                                        .icon(Icon::new(IconName::Minus))
-                                        .on_click(move |_, w, cx| a(w, cx)),
-                                )
-                                .child(
-                                    div()
-                                        .w(px(44.0))
-                                        .text_center()
-                                        .text_xs()
-                                        .font_family(theme::fonts::MONO)
-                                        .text_color(color::text())
-                                        .child(value),
-                                )
-                                .child(
-                                    Button::new(SharedString::from(format!("ps-{key}-up-{id}")))
-                                        .ghost()
-                                        .xsmall()
-                                        .icon(Icon::new(IconName::Plus))
-                                        .on_click(move |_, w, cx| b(w, cx)),
-                                ),
-                        )
-                        .into_any_element(),
-                )
-            };
+        let stepper = |key: &'static str, label: &'static str, value: String, f: fn(&mut lienzo::PlotStyle, i8)| {
+            let (a, b) = (set(self.wb.clone(), f, -1), set(self.wb.clone(), f, 1));
+            field_row(
+                label,
+                h_flex()
+                    .justify_end()
+                    .child(
+                        h_flex()
+                            .p(px(2.0))
+                            .gap(px(2.0))
+                            .items_center()
+                            .bg(color::canvas())
+                            .rounded(px(theme::RADIUS_SM))
+                            .child(
+                                Button::new(SharedString::from(format!("ps-{key}-dn-{id}")))
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(Icon::new(IconName::Minus))
+                                    .on_click(move |_, w, cx| a(w, cx)),
+                            )
+                            .child(
+                                div()
+                                    .w(px(44.0))
+                                    .text_center()
+                                    .text_xs()
+                                    .font_family(theme::fonts::MONO)
+                                    .text_color(color::text())
+                                    .child(value),
+                            )
+                            .child(
+                                Button::new(SharedString::from(format!("ps-{key}-up-{id}")))
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(Icon::new(IconName::Plus))
+                                    .on_click(move |_, w, cx| b(w, cx)),
+                            ),
+                    )
+                    .into_any_element(),
+            )
+        };
 
         let legend_on = s0.legend != lienzo::LegendPosition::None;
 
@@ -299,11 +298,7 @@ impl PlotSettingsPanel {
                     .child(toggle("grid", "Grid", s0.grid.unwrap_or(true), |s, v| s.grid = Some(v != 0)))
                     .child(toggle("axes", "Axes", s0.axis_lines.unwrap_or(true), |s, v| s.axis_lines = Some(v != 0)))
                     .child(toggle("legend", "Legend", legend_on, |s, v| {
-                        s.legend = if v != 0 {
-                            lienzo::LegendPosition::Right
-                        } else {
-                            lienzo::LegendPosition::None
-                        }
+                        s.legend = if v != 0 { lienzo::LegendPosition::Right } else { lienzo::LegendPosition::None }
                     })),
             )
             .child(stepper("ticks", "Ticks", s0.ticks.unwrap_or(6).to_string(), |s, v| {

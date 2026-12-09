@@ -55,7 +55,10 @@ impl PlotSettingsPanel {
     }
 
     /// The view edited.
-    fn shown<'a>(&self, vm: &'a garnish_app_viewmodels::AppViewModel) -> Option<&'a garnish_app_viewmodels::session::ViewDoc> {
+    fn shown<'a>(
+        &self,
+        vm: &'a garnish_app_viewmodels::AppViewModel,
+    ) -> Option<&'a garnish_app_viewmodels::session::ViewDoc> {
         match self.target {
             Some(id) => vm.view(id),
             None => vm.selected_view(),

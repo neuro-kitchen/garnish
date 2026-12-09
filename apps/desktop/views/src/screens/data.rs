@@ -113,8 +113,15 @@ impl RowSource for HandleRows {
         let name = |j: usize| self.names.get(j).cloned().ok_or_else(|| format!("no column {j}"));
         let sort = view.sort.map(|(j, ascending)| name(j).map(|n| (n, !ascending))).transpose()?;
         let only = view.only.clone().map(|(j, v)| name(j).map(|n| (n, v.to_string()))).transpose()?;
-        let page =
-            garnish_app_viewmodels::table_rows(self.runtime.as_ref(), &self.caller, &self.handle, sort, only, start, len)?;
+        let page = garnish_app_viewmodels::table_rows(
+            self.runtime.as_ref(),
+            &self.caller,
+            &self.handle,
+            sort,
+            only,
+            start,
+            len,
+        )?;
         Ok(Page { start, total: page.total, data: TableData::from_table("", &page.table), rows: page.rows })
     }
 }

@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use garnish_pipeline::PlotKind;
-use lienzo::{BracketLabel, PlotStyle};
 use kitchen_contract::ParamValue;
+use lienzo::{BracketLabel, PlotStyle};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

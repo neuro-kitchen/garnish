@@ -33,12 +33,12 @@ pub use garnish_core::{ArithOp, CurationOpKind, CurationStep, CurationStepReport
 pub use garnish_data::script_options;
 /// The ops' catalog, input roles and guide.
 pub use garnish_pipeline as operations;
-/// Colour science for the palette editor (Lab, ΔE, colour-vision simulation, harmonies).
-pub use lienzo::color;
 /// The session document (`session.json`): views, analyses, palettes.
 pub use garnish_session as session;
 /// The runtime the screens ask (rows on screen, off the UI thread).
 pub use kitchen_client;
+/// Colour science for the palette editor (Lab, ΔE, colour-vision simulation, harmonies).
+pub use lienzo::color;
 
 pub use app::{
     AnalysisEntry, AppViewModel, OpenedSession, PipelineFigure, RawCheck, SavedFigure, SessionJob, SystemInfo,

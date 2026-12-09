@@ -11,10 +11,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use garnish_pipeline::guide::DataCheckItem;
-use lienzo::ThemeName;
-use lienzo::scene::Scene;
 use kitchen_client::{Answer, Caller, Reply, Request, Runtime, TableInfo};
 use kitchen_contract::OpSpec;
+use lienzo::ThemeName;
+use lienzo::scene::Scene;
 use serde_json::{Value, json};
 
 use crate::{AppViewModel, ExampleKind, LoadedTable, SavedFigure};

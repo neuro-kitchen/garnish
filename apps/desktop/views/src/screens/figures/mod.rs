@@ -9,7 +9,6 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use lienzo::ThemeName;
 use garnish_app_viewmodels::SavedFigure;
 use gpui::assets::IconName;
 use gpui::base::Placement;
@@ -22,6 +21,7 @@ use gpui::{
 };
 use kitchen_shell::container::{self, Arrangement};
 use kitchen_ui::theme::{self, color};
+use lienzo::ThemeName;
 
 use crate::{SharedVm, Workbench};
 use bottom::Shown;

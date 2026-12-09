@@ -4,12 +4,12 @@
 
 use garnish_core::Table;
 use garnish_core::compute::ComputeTarget;
-use garnish_pipeline::{ColumnStep, ColumnSteps};
+use garnish_pipeline::PlotKind;
 use garnish_pipeline::plots::brackets::Pairwise;
+use garnish_pipeline::{ColumnStep, ColumnSteps};
 use lienzo::builder::{
     aes, figure, geom_boxplot, geom_histogram, geom_line, geom_point, geom_violin, jitter, stat_summary,
 };
-use garnish_pipeline::PlotKind;
 use lienzo::{Chart, ChartKind, Drawing, Figure, Geom, Interval, ThemeName};
 
 use crate::ViewDoc;
@@ -125,8 +125,9 @@ impl ViewDoc {
             && let Some(g) = &groups
         {
             // `garnish_ops::pairwise` (Welch, Holm): the p-values the Statistics tests report; up to six groups
-            fig.brackets = garnish_pipeline::significance_brackets(t, &y, g, Pairwise::default(), self.bracket_style, 6)
-                .unwrap_or_default();
+            fig.brackets =
+                garnish_pipeline::significance_brackets(t, &y, g, Pairwise::default(), self.bracket_style, 6)
+                    .unwrap_or_default();
         }
         Ok(fig)
     }

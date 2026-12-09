@@ -190,7 +190,8 @@ impl ConsoleTables {
         }
         // Whole or not at all. Nothing depends on it: a failed write is tried again with the next change
         let part = dir.join(format!("workspace.json.part-{}", std::process::id()));
-        if layout.ensure()
+        if layout
+            .ensure()
             .and_then(|_| std::fs::write(&part, text))
             .and_then(|_| std::fs::rename(&part, &path))
             .is_err()
@@ -212,7 +213,8 @@ impl AppViewModel {
         static RUN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
         let run = RUN.get_or_init(|| {
             // web_time: std's clock panics in a browser page, and it has no process id
-            let now = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+            let now =
+                web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
             #[cfg(target_family = "wasm")]
             return format!("page-{now}");
             #[cfg(not(target_family = "wasm"))]

@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use garnish_core::compute::ComputeTarget;
-use garnish_formats::{describe_table, discover_tables, load_table_in, save_table, table_format};
 use garnish_data::{APP, PortType};
+use garnish_formats::{describe_table, discover_tables, load_table_in, save_table, table_format};
 use garnish_pipeline::{OpOutput, specs};
 use kitchen_client::{Cancel, Job, Local, Produced, Runner, RuntimeError, SourceEntry, Target};
 use kitchen_contract::{Catalog, Endpoint, Type};

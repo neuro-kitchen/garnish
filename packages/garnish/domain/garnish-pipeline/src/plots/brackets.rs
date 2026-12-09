@@ -41,9 +41,9 @@ pub fn significance_brackets(
     // `pairwise` gives the pairs in order: first with second, first with third, …
     let pairs = (0..groups.len()).flat_map(|i| ((i + 1)..groups.len()).map(move |j| (i, j)));
     Ok(lienzo::annotate::brackets(
-        pairs.zip(results).map(|((i, j), (_, r))| {
-            (groups[i].0.clone(), groups[j].0.clone(), r.p_adjusted.unwrap_or(r.p_value))
-        }),
+        pairs
+            .zip(results)
+            .map(|((i, j), (_, r))| (groups[i].0.clone(), groups[j].0.clone(), r.p_adjusted.unwrap_or(r.p_value))),
         label,
     ))
 }

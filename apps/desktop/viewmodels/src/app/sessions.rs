@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lienzo::scene::Scene;
 use kitchen_client::{Caller, Runtime};
+use lienzo::scene::Scene;
 use serde_json::{Value, json};
 
 use crate::calls::{app_call, open_table};

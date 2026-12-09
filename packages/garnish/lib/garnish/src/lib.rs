@@ -17,8 +17,8 @@
 pub use garnish_core as core;
 pub use garnish_io as io;
 pub use garnish_ops as ops;
-pub use lienzo as plot;
 /// General math, shared by the projects (kitchen-math).
 pub use kitchen_math::{cluster, linalg};
+pub use lienzo as plot;
 
 pub use garnish_core::init;

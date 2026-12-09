@@ -3,12 +3,12 @@
 //! Draws rects, lines, circles, polygons, and GPU-shaped text labels on `color::canvas()`, scaled
 //! uniformly to fit the available viewport while preserving aspect ratio.
 
-use lienzo::scene::{Anchor, Scene, Shape};
 use gpui::{
     Bounds, Corners, Font, FontWeight, Hsla, IntoElement, ParentElement, PathBuilder, Pixels, Point, SharedString,
     Styled, TextAlign, TextRun, canvas, div, fill, point, px, rgb, size,
 };
 use kitchen_ui::theme::{self, color};
+use lienzo::scene::{Anchor, Scene, Shape};
 
 /// Parses a `#RRGGBB` or `#RGB` CSS hex string with an opacity factor into GPUI `Hsla`.
 fn parse_color(hex: &str, opacity: f64) -> Hsla {

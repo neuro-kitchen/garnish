@@ -53,5 +53,4 @@ impl ExampleKind {
             Self::StudentSleep => datasets::student_sleep_table(),
         }
     }
-
 }

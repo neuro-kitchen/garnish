@@ -3,9 +3,9 @@
 //! table and over the workspaces from Help → Welcome and Data's empty state; a table opened
 //! closes it.
 
+use gpui::assets::IconName;
 use gpui::component::h_flex;
 use gpui::{Context, IntoElement, ParentElement as _, Render, Styled as _, Window, div, px};
-use gpui::assets::IconName;
 use kitchen_shell::home::{Home, HomeAction, HomeEntry, HomeList};
 use kitchen_ui::theme::{self, color};
 
@@ -56,7 +56,8 @@ impl Render for HomeScreen {
 
         let recent = vm.opened_paths.iter().map(|path| {
             let (wb, p) = (wb.clone(), path.clone());
-            let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+            let name =
+                path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
             let folder = path.parent().map(|d| d.display().to_string()).unwrap_or_default();
             HomeEntry::new(IconName::File, name, folder, move |_, cx| Workbench::open(&wb, p.clone(), cx))
         });

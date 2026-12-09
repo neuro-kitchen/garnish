@@ -18,10 +18,10 @@
 
 use garnish_core::{Role, Table};
 use garnish_pipeline::guide::{DataCheckItem, Mapping, Var, assess, compute_data_checks, suggest};
-use lienzo::scene::Scene;
-use lienzo::{Drawing, ThemeName};
 use garnish_session::ViewDoc;
 use garnish_session::draw::view_table;
+use lienzo::scene::Scene;
+use lienzo::{Drawing, ThemeName};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -132,19 +132,24 @@ impl Service {
                 let mut drawing = ask.view.drawing(&t, false, &ask.palette)?;
                 drawing.set_theme(ask.theme);
                 drawing.set_size(ask.size.0, ask.size.1);
-                let scene = garnish_pipeline::plots::data(&t).and_then(|t| drawing.scene(&t)).map_err(|e| e.to_string())?;
+                let scene =
+                    garnish_pipeline::plots::data(&t).and_then(|t| drawing.scene(&t)).map_err(|e| e.to_string())?;
                 let kept = self.keep(&ask.table, &what, &ask.view.title(), t);
                 answer(MadeFigure { table: kept.id, drawing, scene })
             }
             "garnish.figure.scene" => {
                 let t = self.table(&text(body, "table")?)?;
                 let drawing: Drawing = of(body, "drawing")?;
-                Ok(json!({ "scene": garnish_pipeline::plots::data(&t).and_then(|t| drawing.scene(&t)).map_err(|e| e.to_string())? }))
+                Ok(
+                    json!({ "scene": garnish_pipeline::plots::data(&t).and_then(|t| drawing.scene(&t)).map_err(|e| e.to_string())? }),
+                )
             }
             "garnish.figure.svg" => {
                 let t = self.table(&text(body, "table")?)?;
                 let drawing: Drawing = of(body, "drawing")?;
-                Ok(json!({ "svg": garnish_pipeline::plots::data(&t).and_then(|t| drawing.svg(&t)).map_err(|e| e.to_string())? }))
+                Ok(
+                    json!({ "svg": garnish_pipeline::plots::data(&t).and_then(|t| drawing.svg(&t)).map_err(|e| e.to_string())? }),
+                )
             }
             "garnish.figure.save" => {
                 let t = self.table(&text(body, "table")?)?;

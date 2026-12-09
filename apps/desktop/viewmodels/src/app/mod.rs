@@ -26,10 +26,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use garnish_core::{CurationStep, CurationStepReport};
-use lienzo::scene::Scene;
-use lienzo::{Drawing, Figure, ThemeName};
 use kitchen_client::{Caller, Runtime, SourceEntry};
 use kitchen_contract::{OpSpec, RunRecord};
+use lienzo::scene::Scene;
+use lienzo::{Drawing, Figure, ThemeName};
 
 use crate::{ExampleKind, LoadedTable, PipelineStep, QuickPlot, RuntimeFactory, Screen, StatOp, TableGrid};
 use crate::{device, session, views};
