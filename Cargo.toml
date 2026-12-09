@@ -75,6 +75,8 @@ kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", branch = 
 kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
 kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
 kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
+# cargo vb | vt | vc (xtask only, never published)
+kitchen-xtask = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
 kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
 kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
 kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }

@@ -14,6 +14,8 @@ license = "MIT OR Apache-2.0"
 # share what they compiled
 [build]
 profile = "validate"
+# What `cargo vr` starts
+run = "garnish-app"
 # Built by their own tools: the Python extension (maturin), the browser builds (wasm32, build.sh)
 exclude = ["garnish-py", "garnish-app-web", "garnish-engine-web"]
 # The desktop binary has no tests of its own (its UI tests are garnish-app-views')

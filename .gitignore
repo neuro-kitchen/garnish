@@ -60,7 +60,7 @@ secrets.yml
 .pypirc
 .cargo/credentials
 .cargo/credentials.toml
-# .cargo/config.toml is committed (aliases); local overrides go in the parent folder's
+# .cargo/config.toml is committed (aliases); the local kitchen patch is .cargo/kitchen-patch.toml (below)
 .streamlit/secrets.toml
 *.kdbx
 
@@ -187,3 +187,5 @@ deploy/prebuilt/
 
 # The built page (apps/desktop/web/build.sh)
 apps/desktop/web/dist/
+# The local kitchen patch (a copy of .cargo/kitchen-patch.toml.off; .cargo/config.toml includes it)
+.cargo/kitchen-patch.toml

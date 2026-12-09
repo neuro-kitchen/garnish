@@ -1,0 +1,20 @@
+# Kitchen from the checkout beside this one (../kitchen), while both change: copy this file to
+# kitchen-patch.toml (git-ignored); .cargo/config.toml includes it. Every kitchen crate this
+# workspace uses, so none comes from git while the others come from the checkout.
+[patch."https://github.com/neuro-kitchen/kitchen"]
+kitchen-client = { path = "../kitchen/runtime/kitchen-client" }
+kitchen-contract = { path = "../kitchen/data/kitchen-contract" }
+kitchen-dataframe = { path = "../kitchen/data/kitchen-dataframe" }
+kitchen-editor = { path = "../kitchen/interface/kitchen-editor" }
+kitchen-network = { path = "../kitchen/runtime/kitchen-network" }
+kitchen-pipeline = { path = "../kitchen/interface/kitchen-pipeline" }
+kitchen-scripts = { path = "../kitchen/runtime/kitchen-scripts" }
+kitchen-server = { path = "../kitchen/runtime/kitchen-server" }
+kitchen-services = { path = "../kitchen/runtime/kitchen-services" }
+kitchen-shell = { path = "../kitchen/interface/kitchen-shell" }
+kitchen-store = { path = "../kitchen/runtime/kitchen-store" }
+kitchen-table = { path = "../kitchen/interface/kitchen-table" }
+kitchen-threads = { path = "../kitchen/runtime/kitchen-threads" }
+kitchen-ui = { path = "../kitchen/interface/kitchen-ui" }
+kitchen-web = { path = "../kitchen/runtime/kitchen-web" }
+kitchen-xtask = { path = "../kitchen/tools/kitchen-xtask" }
