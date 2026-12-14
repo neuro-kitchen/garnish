@@ -98,7 +98,7 @@ anstyle = "1.0.14"
 # ---- UI (GPUI through gpui-kit). Pinned exactly: gpui-kit pins a weekly GPUI snapshot; update it
 # together with kitchen-ui (the two must share one gpui-kit) ----
 gpui-kit = { version = "=0.10.0", features = ["syntect"] }
-wgpu = "30.0.1"
+wgpu = "31.0.1"
 sysinfo = { version = "0.40.3", default-features = false, features = ["system"] }
 rfd = "0.18.0"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
